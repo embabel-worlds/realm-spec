@@ -310,6 +310,23 @@ unknown filter returns everything with a 200.
 *Why:* field selection (`fields`, `$select`, sparse fieldsets) is the cheapest saving most APIs offer.
 Set it in `args`.
 
+### R12 — MUST: every view reads through the pushdown. *Checked.*
+
+*Why:* a declared rule helps only when a view lets it fire. A view that reaches a scanning producer
+(a SQL `scan`, a publisher or Elasticsearch scan) with no filter, row cap or aggregate pushed reads
+the source from the top until its cap, and answers over that prefix. It is right on the rows it was
+tested with and refused, or wrong, once the source passes the cap, so a realm with such a view is
+useless however well it tested. Filter a fetched label in a `WHERE` on its match, on a property its
+`pushdown:` names, and never `collect()` it to filter the list afterwards. Read a figure per entity
+through a keyed producer joined from the entity, with the total pushed as an `aggregates` measure.
+A ranking across every entity needs the source to group. A door read whole on purpose, a small
+reference table, says so with `readWhole: true`.
+
+*Checked by the host, from the plan rather than the data:* saving such a view is refused,
+`realm_install` and `realm_status` list a realm's as `unboundedViews`, and
+`GET /api/v1/admin/kg/views/unbounded?realm=<name>` answers `{}` for a realm that passes. A realm's tests
+assert that answer.
+
 ---
 
 ## 6. Efficiency
