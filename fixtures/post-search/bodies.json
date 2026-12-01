@@ -2,6 +2,7 @@
   "contactsByEmail": {
     "objectType": "contacts",
     "body": {
+      "limit": 100,
       "properties": [
         "hs_object_id",
         "email",
@@ -24,7 +25,7 @@
     "schema": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["properties", "filterGroups"],
+      "required": ["limit", "properties", "filterGroups"],
       "properties": {
         "properties": {
           "type": "array",
@@ -81,6 +82,7 @@
             }
           }
         },
+        "limit": {"type": "integer", "enum": [100]},
         "after": {"type": "string", "format": "hubspot-after", "maxLength": 2048}
       }
     }
@@ -88,6 +90,7 @@
   "companiesByDomain": {
     "objectType": "companies",
     "body": {
+      "limit": 100,
       "properties": [
         "hs_object_id",
         "domain",
@@ -104,7 +107,7 @@
     "schema": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["properties", "filterGroups"],
+      "required": ["limit", "properties", "filterGroups"],
       "properties": {
         "properties": {
           "type": "array",
@@ -155,6 +158,7 @@
             }
           }
         },
+        "limit": {"type": "integer", "enum": [100]},
         "after": {"type": "string", "format": "hubspot-after", "maxLength": 2048}
       }
     }
@@ -162,6 +166,7 @@
   "companiesById": {
     "objectType": "companies",
     "body": {
+      "limit": 100,
       "properties": [
         "hs_object_id",
         "domain",
@@ -178,7 +183,7 @@
     "schema": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["properties", "filterGroups"],
+      "required": ["limit", "properties", "filterGroups"],
       "properties": {
         "properties": {
           "type": "array",
@@ -229,6 +234,7 @@
             }
           }
         },
+        "limit": {"type": "integer", "enum": [100]},
         "after": {"type": "string", "format": "hubspot-after", "maxLength": 2048}
       }
     }
@@ -236,6 +242,7 @@
   "contactsByOwner": {
     "objectType": "contacts",
     "body": {
+      "limit": 100,
       "properties": [
         "hs_object_id",
         "email",
@@ -258,7 +265,7 @@
     "schema": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["properties", "filterGroups"],
+      "required": ["limit", "properties", "filterGroups"],
       "properties": {
         "properties": {
           "type": "array",
@@ -315,6 +322,7 @@
             }
           }
         },
+        "limit": {"type": "integer", "enum": [100]},
         "after": {"type": "string", "format": "hubspot-after", "maxLength": 2048}
       }
     }
