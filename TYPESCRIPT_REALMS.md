@@ -534,10 +534,10 @@ belongs in `writeOperationIds`, even if some calls to it only read.
 declared on the path item or on the operation, must have `required: true` and a nonempty `enum`
 with **exactly one value**. Its inline schema contains only `type` and `enum`; the value must
 have that scalar type. Neither omission nor a choice of value may switch the provider operation.
-Otherwise the host must refuse the entry. On any entry listing POST reads, refuse method-override
-headers, whether fixed or used to carry a credential. Header names are case-insensitive; this
-includes `X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override` and any other header the
-provider uses to override the verb.
+Otherwise the host must refuse the entry. On an entry listing POST reads, check fixed and
+credential header names for an exact, case-insensitive match with `X-HTTP-Method-Override`,
+`X-HTTP-Method` or `X-Method-Override`. Refuse the entry on any match. This method-override
+check is in addition to the general header rules above.
 
 A POST-only search API may omit `operationIds`. An `auth: "none"` entry may not use
 `postReadOperationIds`. A host without this extension must refuse the entry, not ignore the list.
@@ -598,23 +598,29 @@ In an `observe` trigger invocation the host refuses these POSTs before sending, 
 grant, including calls through producers or sibling handlers. Both restrictions apply because the
 host cannot verify the author's claim that the provider has no side effects.
 
-**HubSpot continuation.** `after` is absent on page one. A continuation is permitted only on the
-next page scheduled by the host in the same [bounded producer fetch](HOSTED_EXECUTION.md#captured-producer-paging-profile)
-(`maxPages` 1–16). The host retains, out of band, the chain identity and the `paging.next.after`
-string from the immediately preceding admitted provider response. The handler returns that string
-as `next` and supplies it unchanged as `body.after` on the next call. Neither a handler's `next`
-nor a matching string alone confers authority. The host never follows `paging.next.link` or any
-response URL.
+**HubSpot continuation.** A chain is **(fetch, qualified operation, body without `after`)**: one
+host-retained [bounded producer fetch](HOSTED_EXECUTION.md#captured-producer-paging-profile), one
+operation in its API namespace, and the JSON body with the top-level `after` removed. Compare
+JSON values: ignore object member order, preserve array order and scalar types. There is at most
+one pending cursor per chain, not one per handler or operation.
 
-Before sending, require the same installation and revision, credential binding, qualified
-operation, and otherwise unchanged request (same arguments and body except `after`, comparing
-JSON values, including array order). On page two and later, omission of `after` is an error, not
-a restart. Require the pending cursor of **this** chain and consume its permission once, atomically
-before sending. No cursor from a direct call, another fetch or a
-redelivered handler starts or resumes a chain. No `paging.next.after` means end of results, not
-permission to invent a cursor. Refuse non-string, empty, control-containing, invalid Unicode,
-oversized or previously seen cursors, or a continuation past the page cap. Retire
-chain state at completion, failure or revocation; recheck the read grant on every page.
+A call without `after` is a page-one lookup. A new chain may start mid-fetch while other chains
+have pending pages. A duplicate start for an active tuple must not overwrite its pending or
+in-flight page; refuse it before sending. Keep the existing fetch budgets: a new lookup neither
+gives another chain more pages nor resets the fetch's call or row limits.
+
+For each chain, retain `paging.next.after` from its immediately preceding admitted provider
+response. The producer's `next` schedules a handler invocation; it does not authorize an API
+cursor. Before continuing, require the same installation and revision, credential binding and
+otherwise unchanged request. Check `body.after` against **that chain's** pending value and consume
+the permission atomically before sending. Different chains can independently earn the same string.
+Never follow `paging.next.link` or any response URL.
+
+No `paging.next.after` ends that chain. Refuse a non-string, empty, control-containing, invalid
+Unicode or oversized cursor, a cursor repeated within the chain, or a page past `maxPages`
+(1–16). Recheck the read grant for each page. A chain's pending permission expires when the
+chain or its fetch ends or its grant is revoked. A direct call, another fetch or a redelivery
+cannot resume it.
 
 **Conformance examples.** Each row names an operation in a credentialed API and gives the `body`
 argument. Outside `observe` mode, assume the owner approved the listed reads but no writes. The
@@ -630,9 +636,10 @@ The HubSpot row shows the **resolved path** for `objectType: "contacts"`, not th
 OpenAPI template. To re-vendor `objectsSearch` from `realm-hubspot/apis/hubspot-crm.json`, keep
 `/crm/v3/objects/{objectType}/search` and replace the `#/components/parameters/ObjectType`
 reference with the inline parameter `{"name":"objectType","in":"path","required":true,"schema":{"type":"string","enum":["contacts"]}}`.
-Remove `requestBody.required` so only `content` remains; keep its local JSON schema reference
-`#/components/schemas/PublicObjectSearchRequest`. Replace that component in the vendored copy
-with the closed schema below. It admits the contact lookup shown, not every HubSpot search:
+Remove `requestBody.required`: the captured OpenAPI profile admits only `content` on
+`requestBody`. The gateway body argument remains mandatory for a POST read. Keep the local
+JSON schema reference `#/components/schemas/PublicObjectSearchRequest`. Replace that component
+in the vendored copy with the closed schema below. It admits the contact lookup shown, not every HubSpot search:
 property and operator are fixed, but the caller supplies the email address. This single-address
 example is separate from the four batch producer shapes below.
 
@@ -654,13 +661,21 @@ example is separate from the four batch producer shapes below.
 ```
 
 **Four HubSpot batch lookups.** The [conformance fixtures](fixtures/post-search/bodies.json)
-give each lookup's complete body schema and first request. Use a separate captured API entry
-and vendored OpenAPI 3.1 document for each row, with the lookup name as its namespace. Each
-can name `objectsSearch`: the qualified operations and read grants are distinct. Pin the
-`objectType` enum to the indicated object and replace the search component with that row's
-schema. Unlike the single-value `EQ` example, all four fix the operator to `IN` and take 1–256
-`values`. Each fixes the exact projection (`properties` tuple), one filter group and one filter.
-Do not combine the rows into one schema with independent choices of property and value format.
+give each lookup's complete body schema and first request. All four fix `limit` to the integer
+`100` on every page. Refuse an omitted `limit` rather than relying on HubSpot's default of 10.
+Each fixes the projection
+(`properties` tuple), one filter group and one `IN` filter, with 1–256 `values`. Do not combine
+rows into a schema with independent choices of property and value format.
+
+One entry per shape is not required. To keep the templated path and vendor id `objectsSearch`,
+use a separate document and namespace per shape, pin `objectType` to the indicated object and
+use that row's body schema. To share an entry and document, use literal paths: one OpenAPI 3.1
+document can put `contactsByEmail` on `POST /crm/v3/objects/contacts/search` and
+`companiesByDomain` on `POST /crm/v3/objects/companies/search`, with distinct operation ids and
+body schemas. List both ids in the entry's `postReadOperationIds`; each still needs its own
+grant. Two shapes for the same literal POST path cannot share that slot in one document.
+Put `contactsByOwner` and `companiesById` in a second document and entry. This uses two entries
+under the 32-entry cap and four operations under the 128-operation cap.
 
 | Approved lookup | Object | Fixed `propertyName` | Example `values` | Expected |
 | --- | --- | --- | --- | --- |
@@ -674,6 +689,10 @@ OpenAPI 3.1 `domain` triple has three `prefixItems`: the singleton field `id`, t
 operator `in`, then 1–256 integer IDs between 1 and 2,147,483,647. `items: false` excludes a
 tail. `["id","in",[42]]` passes; a string `"42"`, a fourth item or another operator does not.
 
+**Not yet covered.** Partners-by-id is not a migration of realm-odoo's 38 producers. Their other
+searches need `name ilike` free text, dates, decimal comparisons, `order`, and a variable number
+of conditions in an Odoo domain. Those forms are outside this proposal.
+
 **Call and paging checks.** Assume only the read grants above. Refusals send no request.
 
 | Case | Expected before network access |
@@ -684,7 +703,9 @@ tail. `["id","in",[42]]` passes; a string `"42"`, a fourth item or another opera
 | Page two: page one of `companiesByDomain` returned `paging.next.after` equal to `"200"`; the same chain supplies `"after":"200"` on the unchanged request. | Send once to the original search endpoint, never to the response URL. |
 | Forged: supply `"after":"200"` on page one, or a value other than the pending cursor. | Refuse: no matching continuation. |
 | Repeated: reuse a consumed cursor, or the provider returns a cursor already seen in the chain. | Refuse: no further send. |
-| Cross-chain: use a cursor from another fetch, credential or operation, or change the search values between pages. | Refuse: the continuation belongs only to its original chain and request. |
+| Concurrent: in one fetch, `companiesById` searches for `"41"` and `"42"` in parallel. Each first page returns `"100"`. | Send both continuations, once each, in either order. One does not consume the other's permission. |
+| Fresh page one: while `"41"` has a pending cursor, search for `"43"` without `after` in the same fetch. | Send page one for `"43"`; leave the `"41"` cursor pending. |
+| Cross-chain replay: the `"41"` search earned `"100"` and `"42"` earned `"200"`. Submit `"after":"100"` for `"42"`. | Refuse before sending: the `"42"` chain did not earn `"100"`. |
 
 **Installation refusals.** Each row assumes an otherwise valid entry declaring one POST read.
 The host refuses the entry before any grant or call.
@@ -694,9 +715,9 @@ The host refuses the entry before any grant or call.
 | Use `POST /json/2/{model}/{method}` with `model` limited to `res.partner` but `method` an unrestricted string. | Refuse: without an enum on `method`, a caller could select `unlink` instead of `search_read`. |
 | Allow Odoo method values `["search_read","unlink"]` in a path enum. | Refuse: not a singleton. No knowledge of Odoo verbs is needed; disclosure cannot approve a variable method. |
 | Add `default`, even behind a local `$ref`, or use `oneOf` or `if` in a filter schema. | Refuse: none is on the keyword list. |
-| Declare `action` as an unconstrained `number` or `validateOnly` as an unconstrained `boolean`. | Refuse: these controls require singleton typed enums. |
+| Declare `action` as an unconstrained `number` or `validateOnly` as an unconstrained `boolean`. | Refuse: neither bare scalar schema is admitted, regardless of the property name. |
 | Declare GitHub `POST /graphql` with a free string `query` property. | Refuse: it admits a caller's `mutation` document. Use [persisted GraphQL queries](#graphql). |
-| Declare a JSON-RPC `method` as a free string. | Refuse: the caller could choose `eth_sendRawTransaction`. |
+| Declare a JSON-RPC `method` as a free string, admitting e.g. `eth_sendRawTransaction`. | Refuse: the string schema has neither a singleton enum nor an admitted data format. |
 | Add an unrestricted `op` query parameter to `POST /api/records`. | Refuse: without an enum the caller could send `?op=delete`. |
 | Declare no `requestBody`. | Refuse: there is no JSON request schema. |
 | Use an external `$ref` for the JSON body schema. | Refuse: the schema is outside the vendored document. |
@@ -704,6 +725,11 @@ The host refuses the entry before any grant or call.
 | Use a keyless entry (`auth: "none"`, no credential or security requirement). | Refuse: keyless entries are GET-only. |
 | Put `searchPartners` in both `postReadOperationIds` and `writeOperationIds`. | Refuse: the same id cannot request both grants. |
 | Install on a host without support for this extension. | Refuse: the host must not ignore the list or reinterpret it as writes. |
+
+These checks reject schema shapes, not provider method names. An author could declare `action`
+as `dns-name` or as an `x-realm-data` integer from 0–3. The owner sees the slot and its bounds;
+the host cannot tell from either schema whether the provider treats the value as data or as a
+command. If it selects a mutation, declaring the operation a read is a false claim.
 
 ## GraphQL
 
