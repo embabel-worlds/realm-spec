@@ -446,11 +446,11 @@ apis: {
 },
 ```
 
-The typed gateway has one method per listed operation under `ctx.gateway.<name>`. A read takes
-an untyped arguments object: `ctx.gateway.statuspage.listIncidents({ services })`. A write takes
-an arguments interface built from the vendored document, holding its path and query parameters
-and its request body under the reserved `body` argument, and a field the operation does not
-declare is a compile error:
+The typed gateway has one method per listed operation under `ctx.gateway.<name>`. A GET takes
+an untyped arguments object: `ctx.gateway.statuspage.listIncidents({ services })`. A write or
+proposed `postReadOperationIds` read takes typed arguments from the vendored document: its path
+and query parameters and its request body under the reserved `body` argument. For a POST read,
+`body` is required. An undeclared field is a compile error:
 
 ```typescript
 await ctx.gateway.statuspage.acknowledgeIncident({
@@ -484,10 +484,11 @@ The host checks at installation:
   either spelling (see [credentials and databases](HOSTED_EXECUTION.md#credentials-and-databases)).
   Two entries reading one `tokenEnv` must declare the same `auth`. An `auth: "path"` entry
   cannot use `tokenEnv`.
-- `operationIds` lists 1 to 128 reads, each a `GET` with no request body. `writeOperationIds`
-  lists up to 64 writes, each a `POST`, `PUT`, `PATCH` or `DELETE`. An operation is in one list,
-  never both, and every listed id must exist in the document. For a proposed third list, see
-  [POST searches under a read grant](#post-searches-under-a-read-grant-proposed).
+- `operationIds` lists bodyless `GET`s. Each entry must list at least one read, counting both
+  `operationIds` and, under the [POST search proposal](#post-searches-under-a-read-grant-proposed),
+  `postReadOperationIds`. `writeOperationIds` lists up to 64 writes per entry, each a `POST`,
+  `PUT`, `PATCH` or `DELETE`. Each listed id must exist in the document and appear only once
+  across the entry's lists. All lists count toward the same 128-operation realm limit.
 - The document has exactly one `https` server on port 443, with no user info, query, fragment,
   server variables, percent-encoded path, `.` or `..` segment or `{` placeholder (other than
   `{credential}` under `auth: "path"`), and no per-path or per-operation server override.
@@ -528,33 +529,61 @@ fields and paging, but must not be able to select a mutating provider method or 
 through the path, query or body. An operation that changes provider data or triggers an action
 belongs in `writeOperationIds`, even if some calls to it only read.
 
-At installation the host checks that each `postReadOperationIds` id resolves to a `POST` with an
-admitted `application/json` request schema. An id may appear only once in an entry's three lists.
-The two read lists together must name at least one operation: a POST-only search API may omit
-`operationIds`. The 128-operation ceiling still counts all three lists. `operationIds` still admits
-only bodyless `GET`s, and `auth: "none"` remains GET-only. An unlisted operation is not callable;
-a host without this extension must refuse an entry using it.
+**At installation**, every id in `postReadOperationIds` must resolve to a `POST` with an admitted
+`application/json` request schema. Every path parameter, whether declared on the path item or on
+the operation, must have a nonempty `enum` in its inline schema. Otherwise the host must refuse
+the entry. A POST-only search API may omit `operationIds`. An `auth: "none"` entry may not use
+`postReadOperationIds`. A host without this extension must refuse the entry, not ignore the list.
+An unlisted operation remains unavailable.
 
 **What the owner approves.** At install, before granting access, the host shows the operation id,
-`POST`, destination and path (without credential values), and labels it **“read-only as declared
-by the realm author.”** Neither a JSON body that passes schema validation nor a path ending in
-`search` proves what the provider will do. Approval grants that operation alone, not other POSTs.
+`POST`, destination and path (without credential values), and each path parameter and all its
+allowed values. It labels the operation **“read-only as declared by the realm author.”** An enum
+limits what a caller can select; it does not prove that the listed choices only read. Neither a
+JSON body that passes schema validation nor a path ending in `search` proves what the provider
+will do. Approval grants that operation alone, not other POSTs.
 
 On each call the host requires the operation's read grant and validates the caller's `body` against
-its admitted schema under the existing 64 KiB argument limit. A missing or invalid body is refused
-before network access. The host applies ordinary read semantics, not the write-specific idempotency
-key, no-retry rule or “outcome unknown” result. Credential, destination and revocation checks still
-apply.
+its admitted schema under the existing 64 KiB argument limit. A missing or invalid body or a
+path value outside its enum is refused before network access. Credential, destination and
+revocation checks still apply.
+
+The host must not automatically retry a POST read: a lost response is a read failure, not a
+reason to send the request again. No write idempotency key or write-outcome status applies.
+In an `observe` trigger invocation the host refuses these POSTs before sending, even with a read
+grant, including calls through producers or sibling handlers. Both restrictions apply because the
+host cannot verify the author's claim that the provider has no side effects.
 
 **Conformance examples.** Each row names an operation in a credentialed API and gives the `body`
-argument. Assume the owner approved the listed reads but no writes. The two Odoo rows belong to
-the same API entry; the provider method is fixed in each path.
+argument. Outside `observe` mode, assume the owner approved the listed reads but no writes. The
+two Odoo rows belong to the same API entry; the provider method is fixed in each path.
 
-| Vendored operation | Declaration in the API entry | `body` | Expected result |
+| Request to the provider | Declaration in the API entry | `body` | Expected result |
 | --- | --- | --- | --- |
-| HubSpot: `POST /crm/v3/objects/contacts/search` | `postReadOperationIds: ["searchContacts"]` | `{"filterGroups":[{"filters":[{"propertyName":"email","operator":"EQ","value":"ada@example.org"}]}]}` | Send under the read grant; no write approval. |
+| HubSpot: `POST /crm/v3/objects/contacts/search` | `postReadOperationIds: ["objectsSearch"]` | `{"filterGroups":[{"filters":[{"propertyName":"email","operator":"EQ","value":"ada@example.org"}]}]}` | Send under the read grant; no write approval. |
 | Odoo: `POST /json/2/res.partner/search_read` | `postReadOperationIds: ["searchPartners"]` | `{"domain":[["name","=","Ada"]],"fields":["name"]}` | Send under the read grant; no write approval. |
 | Odoo: `POST /json/2/res.partner/write` | `writeOperationIds: ["updatePartners"]` | `{"ids":[42],"vals":{"name":"Ada"}}` | Refuse before sending: renaming a partner requires a separate write grant. |
+
+The HubSpot row shows the **resolved path** for `objectType: "contacts"`, not the original
+OpenAPI template. To re-vendor `objectsSearch` from `realm-hubspot/apis/hubspot-crm.json`, keep
+`/crm/v3/objects/{objectType}/search` and replace the `#/components/parameters/ObjectType`
+reference with the inline parameter `{"name":"objectType","in":"path","required":true,"schema":{"type":"string","enum":["contacts"]}}`.
+Remove `requestBody.required` so only `content` remains; keep its local JSON schema reference
+`#/components/schemas/PublicObjectSearchRequest`. The profile still requires `body` on the call.
+
+**Installation refusals.** Start with an otherwise valid entry listing only the Odoo
+`searchPartners` POST read above. Each row makes one independent change. The host refuses the
+entry before any grant or call.
+
+| Change to the declaration, document or host | Expected at installation |
+| --- | --- |
+| Use `POST /json/2/{model}/{method}` with `model` limited to `res.partner` but `method` an unrestricted string. | Refuse: without an enum on `method`, a caller could select `unlink` instead of `search_read`. |
+| Declare no `requestBody`. | Refuse: there is no JSON request schema. |
+| Use an external `$ref` for the JSON body schema. | Refuse: the schema is outside the vendored document. |
+| Change the operation to `GET`. | Refuse: this list admits only POST. |
+| Use a keyless entry (`auth: "none"`, no credential or security requirement). | Refuse: keyless entries are GET-only. |
+| Put `searchPartners` in both `postReadOperationIds` and `writeOperationIds`. | Refuse: the same id cannot request both grants. |
+| Install on a host without support for this extension. | Refuse: the host must not ignore the list or reinterpret it as writes. |
 
 ## GraphQL
 
@@ -827,9 +856,9 @@ triggers: {
   which the host checks.
 - `input` picks from `offset`, `eventId`, `streamId`, `type`, `occurredAt`, `gap` and `payload`,
   each once; left out, the consumer gets all seven. `description` is at most 512 characters.
-- `mode: "observe"` lets the handler read and refuses, for the whole invocation, every publish,
-  every write proposal and every approved API write. `mode: "apply"` type-checks, and the host
-  refuses it at bind time.
+- `mode: "observe"` lets the handler read **except** for the proposed `postReadOperationIds`.
+  It refuses those POST reads, every publish, every write proposal and every approved API write
+  for the whole invocation. `mode: "apply"` type-checks, and the host refuses it at bind time.
 - One trigger naming a missing source, consumer or handler stops delivery to every consumer of
   that installation until it is fixed, so check trigger names with care. The full behaviour is in
   the [trigger profile](HOSTED_EXECUTION.md#captured-trigger-profile).
@@ -1501,7 +1530,7 @@ do not require generated files from a TypeScript realm.
 | Captured names (goal, trigger, lens, watch, channel, source, consumer, credential keys) | `[a-z][a-z0-9-]{0,63}` |
 | Channel file | 64 KiB; `{credential}` at most once, nothing else in braces |
 | Credentials | 32; description 512 characters; 1 to 32 oauth2 scopes |
-| API entries / operations | 32 / 128; 64 writes; 64 parameters per operation; 256 paths and 1 MiB per document; 64 KiB `apis.yml`; 16 fixed headers |
+| API entries / operations | 32 entries; 128 operations per realm across `operationIds`, proposed `postReadOperationIds` and `writeOperationIds`; at least one read and at most 64 writes per entry; 64 parameters per operation; 256 paths and 1 MiB per document; 64 KiB `apis.yml`; 16 fixed headers |
 | GraphQL | 1 to 32 operations, 32 variables each, 16 KiB per document, 64 KiB file, 16 fixed headers, 128 enum values |
 | Data-pipe sources, consumers | 128 each; 256 bytes per source field; 64 KiB file |
 | Websocket keepalive | 10 seconds to 5 minutes |
