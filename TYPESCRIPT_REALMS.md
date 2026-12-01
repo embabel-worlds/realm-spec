@@ -530,26 +530,57 @@ through the path, query or body. An operation that changes provider data or trig
 belongs in `writeOperationIds`, even if some calls to it only read.
 
 **At installation**, every id in `postReadOperationIds` must resolve to a `POST` with an admitted
-`application/json` request schema. Every path parameter, whether declared on the path item or on
-the operation, must have a nonempty `enum` in its inline schema. Otherwise the host must refuse
-the entry. A POST-only search API may omit `operationIds`. An `auth: "none"` entry may not use
+`application/json` request schema. Every path parameter and every query parameter, whether
+declared on the path item or on the operation, must have a nonempty `enum` in its inline schema.
+Otherwise the host must refuse the entry. On any entry listing POST reads, refuse method-override
+headers, whether fixed or used to carry a credential. Header names are case-insensitive; this
+includes `X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override` and any other header the
+provider uses to override the verb.
+
+A POST-only search API may omit `operationIds`. An `auth: "none"` entry may not use
 `postReadOperationIds`. A host without this extension must refuse the entry, not ignore the list.
 An unlisted operation remains unavailable.
 
+**Body admission.** The host checks the entire request schema at install, including optional
+fields, array items and resolved local references. The root must be a typed object. At every
+depth an object must list its properties and set `additionalProperties: false`; an array must
+specify one admitted `items` schema. Refuse unconstrained nodes, cycles, and schema constructs
+outside this subset that could admit other keys, types or values. Numeric and boolean leaves
+follow the existing scalar rules. For a string, admit only:
+
+- A nonempty string enum of at most 128 distinct values.
+- A data value with `format: "email"` and an explicit `maxLength` from 1 to 254. Here `email`
+  requires a full ASCII match of `[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`, not
+  just a format annotation. This narrow form supports a variable contact address without
+  admitting a query document. A length limit, author-supplied pattern or other format alone
+  does not qualify a string.
+
+Only an enum may select a provider operation or method, and **every choice must be a read**.
+The email form is for data, never for a selector. The host must refuse an operation with a
+known mutating choice, even if the owner sees that choice. GraphQL documents belong in the [persisted query
+profile](#graphql), not in REST POST reads, even as enumerated strings.
+
 **What the owner approves.** At install, before granting access, the host shows the operation id,
 `POST`, destination and path (without credential values), and each path parameter and all its
-allowed values. It labels the operation **“read-only as declared by the realm author.”** An enum
-limits what a caller can select; it does not prove that the listed choices only read. Neither a
+allowed values. For each query parameter and body field it shows the admitted shape, including
+all enum values and any string format and length bound. It labels the operation **“read-only as
+declared by the realm author.”** An enum limits what a caller can select; it does not prove that
+the listed choices only read. Neither a
 JSON body that passes schema validation nor a path ending in `search` proves what the provider
 will do. Approval grants that operation alone, not other POSTs.
 
 On each call the host requires the operation's read grant and validates the caller's `body` against
 its admitted schema under the existing 64 KiB argument limit. A missing or invalid body or a
-path value outside its enum is refused before network access. Credential, destination and
-revocation checks still apply.
+path value outside its enum is refused before network access. The same applies to a query value
+outside its enum, undeclared parameters, unknown properties at any body depth, or a string that
+fails its enum or email bound. Credential, destination and revocation checks still apply.
 
-The host must not automatically retry a POST read: a lost response is a read failure, not a
-reason to send the request again. No write idempotency key or write-outcome status applies.
+The host must not automatically retry a POST read. The limit is one send per gateway call: a
+lost response is a read failure, not a reason for the transport to resend it. No write idempotency key or
+write-outcome status applies. Handler redelivery is different: delivery is at least once, so a
+rerun handler may make a new call under the current grant and the same checks, as for a GET.
+The provider can receive the lookup again; only operations safe to repeat qualify as reads.
+
 In an `observe` trigger invocation the host refuses these POSTs before sending, even with a read
 grant, including calls through producers or sibling handlers. Both restrictions apply because the
 host cannot verify the author's claim that the provider has no side effects.
@@ -569,15 +600,41 @@ OpenAPI template. To re-vendor `objectsSearch` from `realm-hubspot/apis/hubspot-
 `/crm/v3/objects/{objectType}/search` and replace the `#/components/parameters/ObjectType`
 reference with the inline parameter `{"name":"objectType","in":"path","required":true,"schema":{"type":"string","enum":["contacts"]}}`.
 Remove `requestBody.required` so only `content` remains; keep its local JSON schema reference
-`#/components/schemas/PublicObjectSearchRequest`. The profile still requires `body` on the call.
+`#/components/schemas/PublicObjectSearchRequest`. Replace that component in the vendored copy
+with the closed schema below. It admits the contact lookup shown, not every HubSpot search:
+property and operator are fixed, but the caller supplies the email address. No provider exception
+is needed. The profile still requires `body` on the call.
 
-**Installation refusals.** Start with an otherwise valid entry listing only the Odoo
-`searchPartners` POST read above. Each row makes one independent change. The host refuses the
-entry before any grant or call.
+```json
+{
+  "type": "object", "additionalProperties": false, "required": ["filterGroups"],
+  "properties": {"filterGroups": {"type": "array", "items": {
+    "type": "object", "additionalProperties": false, "required": ["filters"],
+    "properties": {"filters": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["propertyName", "operator", "value"],
+      "properties": {
+        "propertyName": {"type":"string","enum":["email"]},
+        "operator": {"type":"string","enum":["EQ"]},
+        "value": {"type":"string","format":"email","maxLength":254}
+      }
+    }}}
+  }}}
+}
+```
+
+The Odoo `search_read` example uses a closed root with `fields` (array of strings from `["name"]`)
+and `domain` (array of arrays of strings from `["name","=","Ada"]`). Neither accepts free text.
+
+**Installation refusals.** Each row assumes an otherwise valid entry declaring one POST read.
+The host refuses the entry before any grant or call.
 
 | Change to the declaration, document or host | Expected at installation |
 | --- | --- |
 | Use `POST /json/2/{model}/{method}` with `model` limited to `res.partner` but `method` an unrestricted string. | Refuse: without an enum on `method`, a caller could select `unlink` instead of `search_read`. |
+| Allow Odoo method values `["search_read","unlink"]` in a path enum. | Refuse: `unlink` deletes records; disclosure does not make it a read. |
+| Declare GitHub `POST /graphql` with a free string `query` property. | Refuse: it admits a caller's `mutation` document. Use [persisted GraphQL queries](#graphql). |
+| Declare a JSON-RPC `method` as a free string. | Refuse: the caller could choose `eth_sendRawTransaction`. |
+| Add an unrestricted `op` query parameter to `POST /api/records`. | Refuse: without an enum the caller could send `?op=delete`. |
 | Declare no `requestBody`. | Refuse: there is no JSON request schema. |
 | Use an external `$ref` for the JSON body schema. | Refuse: the schema is outside the vendored document. |
 | Change the operation to `GET`. | Refuse: this list admits only POST. |
@@ -743,7 +800,8 @@ socket: {
 - `handshake` is for a provider that hands out its socket URL from an API call. The host calls
   the named operation, reads `field` from the answer and connects there. Under `defineRealm`, a
   realm that declares `apis` gets a compile error for an operation none of them lists as a read
-  or a write; the operation is written `<name>.<operationId>`.
+  or a write; the operation is written `<name>.<operationId>`. Refuse a handshake naming a
+  `postReadOperationIds` operation at install: a handshake cannot supply its required body.
 - `ctx.stream.send(text)` writes a frame; write `{credential}` where the token belongs and the
   host substitutes it on the way out. `ctx.stream.close()` ends the connection once the handler
   returns; the next frames are a `close` with reason `guest` and then an `open`.
@@ -758,7 +816,8 @@ socket: {
   the value and `cursorParam` the query parameter it travels as. Return `cursorParam` on every
   response so a restart keeps it.
 - A handler that throws leaves the cursor where it was, so the same batch is fetched again.
-  Make the handler safe to run twice on one batch.
+  Make the handler safe to run twice on one batch: a redelivered handler may issue a fresh
+  approved POST read, even though the transport cannot retry an individual call.
 - The host keeps a cursor only if it carries no secret. A cursor or parameter name that spells
   the credential refuses the request.
 - A 429 or 5xx waits out the backoff. A 401 or 403 stops the channel and tells the owner.

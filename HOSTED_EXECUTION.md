@@ -180,7 +180,8 @@ agree: its http security scheme is the declared word, or the usual one when none
 and a document that spells another word is refused at install in either direction. A socket
 channel may declare a handshake whose named reply field supplies the url it connects to; the
 handshake goes out under the channel's own credential rather than the one serving the named
-operation, and borrowing that operation does not borrow its approval. A reply missing the
+operation, and borrowing that operation does not borrow its approval. A handshake cannot name
+an author-declared POST read: it supplies no request body. A reply missing the
 declared field refuses rather than connecting somewhere unnamed, and a handshake url outside
 the operator's allowed origins is refused. Redirects are never followed.
 
@@ -409,8 +410,10 @@ consumers may bind to any one source; registration or delivery can refuse at the
 even while the journal still has byte capacity to spare.
 
 Delivery is at least once. A failed or interrupted handler keeps its durable offer for retry;
-external effects need their own stable idempotency key. A completed Signal Bus handoff does
-not confirm completion by every bus listener.
+external effects need their own stable idempotency key. A redelivered handler may make a new call
+to an [author-declared POST read](TYPESCRIPT_REALMS.md#post-searches-under-a-read-grant-proposed),
+subject to the same grant and mode checks. That is not a transport retry of the original request.
+A completed Signal Bus handoff does not confirm completion by every bus listener.
 
 The reference implementation restores Realm source bindings on World load and rebuild.
 After restart, replay begins when the owner World loads through startup warming or first
@@ -815,7 +818,7 @@ with no client attached and no owner session open:
 - scheduled handlers, on their declared cron, and scheduled API-to-channel pollers;
 - channel transports: a socket stays connected and reconnects, a polled endpoint keeps
   polling, an inbound webhook keeps being served, and each frame is dispatched;
-- journal replay to every approved consumer, including triggers, and the retries an
+- [journal replay](#replay) to every approved consumer, including triggers, and the retries an
   at-least-once delivery owes, resuming after a restart once the World loads;
 - watches, on their schedule;
 - the assistant call a granted consumer makes from a dispatch.
