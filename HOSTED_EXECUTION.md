@@ -665,8 +665,9 @@ the network; an omitted or null `body` is accepted when the operation declares n
 schema, since a declared request body is not itself compulsory. This check is bounded
 transitively by the 64 KiB argument cap above, since the body is a subset of that payload.
 
-Pagination and an MCP transport remain a separate contract; GraphQL operations have their own
-[captured GraphQL operation profile](#captured-graphql-operation-profile).
+The [proposed TypeScript POST search profile](TYPESCRIPT_REALMS.md#post-searches-under-a-read-grant-proposed)
+specifies a bounded HubSpot `after` continuation. General API pagination and an MCP transport
+remain separate; GraphQL operations have their own [profile](#captured-graphql-operation-profile).
 
 ### Result admission
 
