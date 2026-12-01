@@ -531,7 +531,9 @@ belongs in `writeOperationIds`, even if some calls to it only read.
 
 **At installation**, every id in `postReadOperationIds` must resolve to a `POST` with an admitted
 `application/json` request schema. Every path parameter and every query parameter, whether
-declared on the path item or on the operation, must have a nonempty `enum` in its inline schema.
+declared on the path item or on the operation, must have `required: true` and a nonempty `enum`
+with **exactly one value**. Its inline schema contains only `type` and `enum`; the value must
+have that scalar type. Neither omission nor a choice of value may switch the provider operation.
 Otherwise the host must refuse the entry. On any entry listing POST reads, refuse method-override
 headers, whether fixed or used to carry a credential. Header names are case-insensitive; this
 includes `X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override` and any other header the
@@ -541,39 +543,50 @@ A POST-only search API may omit `operationIds`. An `auth: "none"` entry may not 
 `postReadOperationIds`. A host without this extension must refuse the entry, not ignore the list.
 An unlisted operation remains unavailable.
 
-**Body admission.** The host checks the entire request schema at install, including optional
-fields, array items and resolved local references. The root must be a typed object. At every
-depth an object must list its properties and set `additionalProperties: false`; an array must
-specify one admitted `items` schema. Refuse unconstrained nodes, cycles, and schema constructs
-outside this subset that could admit other keys, types or values. Numeric and boolean leaves
-follow the existing scalar rules. For a string, admit only:
+**Body admission.** One qualified operation has one closed request shape. Fix all controls
+(method, property, operator, projection and flags) at install. Only lookup data may vary.
+GraphQL documents belong in the [persisted query profile](#graphql), not in REST POST reads.
 
-- A nonempty string enum of at most 128 distinct values.
-- A data value with `format: "email"` and an explicit `maxLength` from 1 to 254. Here `email`
-  requires a full ASCII match of `[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`, not
-  just a format annotation. This narrow form supports a variable contact address without
-  admitting a query document. A length limit, author-supplied pattern or other format alone
-  does not qualify a string.
+The body resolves to an object. At every node, including array items and resolved local
+references, admit only the keywords in **one** row below; all listed keys are required. Refuse
+all other keywords, including annotations, `default`, combinators and conditionals. The host
+checks the whole schema before approval and all supplied values before sending. It never coerces
+values, never inserts missing values, and never strips unknown properties.
 
-Only an enum may select a provider operation or method, and **every choice must be a read**.
-The email form is for data, never for a selector. The host must refuse an operation with a
-known mutating choice, even if the owner sees that choice. GraphQL documents belong in the [persisted query
-profile](#graphql), not in REST POST reads, even as enumerated strings.
+| Request schema node | Exact keys | Admission rule |
+| --- | --- | --- |
+| Reference | `$ref` | Under `#/components/schemas/` in this document, with no siblings. Resolve recursively; refuse unresolved references and cycles. |
+| Object | `type`, `properties`, `required`, `additionalProperties` | `type: object`, `additionalProperties: false`. Require every named property exactly once, except the optional root `after` described below; no other names. |
+| List | `type`, `items`, `minItems`, `maxItems` | `type: array`, one item schema; integer bounds `1 ≤ minItems ≤ maxItems ≤ 256`. Only lists of lookup data may vary in length. |
+| Tuple (OpenAPI 3.1 only) | `type`, `prefixItems`, `minItems`, `maxItems`, `items` | `type: array`, 1–256 positional schemas, both bounds equal their count, `items: false` (no tail). |
+| Fixed scalar | `type`, `enum` | One value of the declared `string`, `integer`, `number` or `boolean` type. Even a nonempty string enum is refused if it has two choices. Numbers must be finite; integers signed 64-bit. |
+| Variable string | `type`, `format`, `maxLength` | `type: string`; positive integer length cap and one of the checked formats below. No free text or author-supplied pattern. |
+| Variable integer data | `type`, `x-realm-data`, `minimum`, `maximum` | `type: integer`, `x-realm-data: true`, both inclusive bounds signed 64-bit, minimum ≤ maximum. This exact data slot and range must be explicitly approved. No range alternative for numbers or booleans. |
+
+**String formats** are checks, not hints. Apply the declared length bound as well as the format:
+
+- `digits`: one or more ASCII digits (`0`–`9`), at most 2,048 characters. A string ID stays a string, including leading zeroes.
+- `dns-name`: one or more dot-separated labels of 1–63 ASCII letters, digits or hyphens; no leading or trailing hyphen, empty label or trailing dot. At most 253 characters.
+- `email`: an RFC 5322 ASCII dot-atom local part (at most 64 characters), `@`, then a `dns-name`; at most 254 characters total. Require a full ASCII match of `[A-Za-z0-9!#$%&'*+/=?^_\x60{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_\x60{|}~-]+)*@[A-Za-z0-9.-]+` **and** the DNS and length checks. `o'brien@x.com` qualifies; `a..b@x.com` does not.
+- `hubspot-after`: only the optional `after` property of the root object, and the only form allowed there. It is an opaque cursor, not caller-chosen data. It requires the paging checks below.
+
+`maxLength` cannot exceed the format's cap (2,048 for `hubspot-after`; cursors are also limited
+to 2,048 UTF-8 bytes). In declaring variable data slots, the author asserts that the provider
+uses them as values, never as method selectors.
 
 **What the owner approves.** At install, before granting access, the host shows the operation id,
 `POST`, destination and path (without credential values), and each path parameter and all its
 allowed values. For each query parameter and body field it shows the admitted shape, including
-all enum values and any string format and length bound. It labels the operation **“read-only as
-declared by the realm author.”** An enum limits what a caller can select; it does not prove that
-the listed choices only read. Neither a
-JSON body that passes schema validation nor a path ending in `search` proves what the provider
-will do. Approval grants that operation alone, not other POSTs.
+all enum values and any string format and length bound. Show list and tuple bounds, each variable
+data slot and integer range, and any provider-sourced cursor. Label it **“read-only as declared
+by the realm author.”** Validation constrains inputs, not provider behaviour: it does not prove
+that even a fixed method only reads. Approval grants that operation alone, not other POSTs.
 
 On each call the host requires the operation's read grant and validates the caller's `body` against
 its admitted schema under the existing 64 KiB argument limit. A missing or invalid body or a
 path value outside its enum is refused before network access. The same applies to a query value
-outside its enum, undeclared parameters, unknown properties at any body depth, or a string that
-fails its enum or email bound. Credential, destination and revocation checks still apply.
+outside its enum, undeclared parameters, unknown properties at any body depth, or a value that
+fails its type, shape, format or bounds. Credential, destination and revocation checks still apply.
 
 The host must not automatically retry a POST read. The limit is one send per gateway call: a
 lost response is a read failure, not a reason for the transport to resend it. No write idempotency key or
@@ -585,6 +598,24 @@ In an `observe` trigger invocation the host refuses these POSTs before sending, 
 grant, including calls through producers or sibling handlers. Both restrictions apply because the
 host cannot verify the author's claim that the provider has no side effects.
 
+**HubSpot continuation.** `after` is absent on page one. A continuation is permitted only on the
+next page scheduled by the host in the same [bounded producer fetch](HOSTED_EXECUTION.md#captured-producer-paging-profile)
+(`maxPages` 1–16). The host retains, out of band, the chain identity and the `paging.next.after`
+string from the immediately preceding admitted provider response. The handler returns that string
+as `next` and supplies it unchanged as `body.after` on the next call. Neither a handler's `next`
+nor a matching string alone confers authority. The host never follows `paging.next.link` or any
+response URL.
+
+Before sending, require the same installation and revision, credential binding, qualified
+operation, and otherwise unchanged request (same arguments and body except `after`, comparing
+JSON values, including array order). On page two and later, omission of `after` is an error, not
+a restart. Require the pending cursor of **this** chain and consume its permission once, atomically
+before sending. No cursor from a direct call, another fetch or a
+redelivered handler starts or resumes a chain. No `paging.next.after` means end of results, not
+permission to invent a cursor. Refuse non-string, empty, control-containing, invalid Unicode,
+oversized or previously seen cursors, or a continuation past the page cap. Retire
+chain state at completion, failure or revocation; recheck the read grant on every page.
+
 **Conformance examples.** Each row names an operation in a credentialed API and gives the `body`
 argument. Outside `observe` mode, assume the owner approved the listed reads but no writes. The
 two Odoo rows belong to the same API entry; the provider method is fixed in each path.
@@ -592,7 +623,7 @@ two Odoo rows belong to the same API entry; the provider method is fixed in each
 | Request to the provider | Declaration in the API entry | `body` | Expected result |
 | --- | --- | --- | --- |
 | HubSpot: `POST /crm/v3/objects/contacts/search` | `postReadOperationIds: ["objectsSearch"]` | `{"filterGroups":[{"filters":[{"propertyName":"email","operator":"EQ","value":"ada@example.org"}]}]}` | Send under the read grant; no write approval. |
-| Odoo: `POST /json/2/res.partner/search_read` | `postReadOperationIds: ["searchPartners"]` | `{"domain":[["name","=","Ada"]],"fields":["name"]}` | Send under the read grant; no write approval. |
+| Odoo: `POST /json/2/res.partner/search_read` | `postReadOperationIds: ["searchPartners"]` | `{"domain":[["id","in",[42]]],"fields":["name"]}` | Send under the read grant; no write approval. |
 | Odoo: `POST /json/2/res.partner/write` | `writeOperationIds: ["updatePartners"]` | `{"ids":[42],"vals":{"name":"Ada"}}` | Refuse before sending: renaming a partner requires a separate write grant. |
 
 The HubSpot row shows the **resolved path** for `objectType: "contacts"`, not the original
@@ -602,15 +633,15 @@ reference with the inline parameter `{"name":"objectType","in":"path","required"
 Remove `requestBody.required` so only `content` remains; keep its local JSON schema reference
 `#/components/schemas/PublicObjectSearchRequest`. Replace that component in the vendored copy
 with the closed schema below. It admits the contact lookup shown, not every HubSpot search:
-property and operator are fixed, but the caller supplies the email address. No provider exception
-is needed. The profile still requires `body` on the call.
+property and operator are fixed, but the caller supplies the email address. This single-address
+example is separate from the four batch producer shapes below.
 
 ```json
 {
   "type": "object", "additionalProperties": false, "required": ["filterGroups"],
-  "properties": {"filterGroups": {"type": "array", "items": {
+  "properties": {"filterGroups": {"type": "array", "minItems": 1, "maxItems": 1, "items": {
     "type": "object", "additionalProperties": false, "required": ["filters"],
-    "properties": {"filters": {"type": "array", "items": {
+    "properties": {"filters": {"type": "array", "minItems": 1, "maxItems": 1, "items": {
       "type": "object", "additionalProperties": false, "required": ["propertyName", "operator", "value"],
       "properties": {
         "propertyName": {"type":"string","enum":["email"]},
@@ -622,8 +653,38 @@ is needed. The profile still requires `body` on the call.
 }
 ```
 
-The Odoo `search_read` example uses a closed root with `fields` (array of strings from `["name"]`)
-and `domain` (array of arrays of strings from `["name","=","Ada"]`). Neither accepts free text.
+**Four HubSpot batch lookups.** The [conformance fixtures](fixtures/post-search/bodies.json)
+give each lookup's complete body schema and first request. Use a separate captured API entry
+and vendored OpenAPI 3.1 document for each row, with the lookup name as its namespace. Each
+can name `objectsSearch`: the qualified operations and read grants are distinct. Pin the
+`objectType` enum to the indicated object and replace the search component with that row's
+schema. Unlike the single-value `EQ` example, all four fix the operator to `IN` and take 1–256
+`values`. Each fixes the exact projection (`properties` tuple), one filter group and one filter.
+Do not combine the rows into one schema with independent choices of property and value format.
+
+| Approved lookup | Object | Fixed `propertyName` | Example `values` | Expected |
+| --- | --- | --- | --- | --- |
+| `contactsByEmail` | contacts | `email` | `["o'brien@x.com"]` | Send: `email` data. |
+| `companiesByDomain` | companies | `domain` | `["acme-1.example"]` | Send: `dns-name` data. |
+| `companiesById` | companies | `hs_object_id` | `["42001"]` | Send: `digits` data. |
+| `contactsByOwner` | contacts | `hubspot_owner_id` | `["314"]` | Send: `digits` data. |
+
+The `searchPartners` fixture pins the literal `/json/2/res.partner/search_read` path. Its
+OpenAPI 3.1 `domain` triple has three `prefixItems`: the singleton field `id`, the singleton
+operator `in`, then 1–256 integer IDs between 1 and 2,147,483,647. `items: false` excludes a
+tail. `["id","in",[42]]` passes; a string `"42"`, a fourth item or another operator does not.
+
+**Call and paging checks.** Assume only the read grants above. Refusals send no request.
+
+| Case | Expected before network access |
+| --- | --- |
+| Add `"action":3` to a search body. | Refuse: undeclared key, even though its value is a number. |
+| Add `"validateOnly":false` to a search body. | Refuse: undeclared key, even though its value is a boolean. |
+| Use `propertyName: "domain"` with the `companiesById` schema. | Refuse: the property is fixed to `hs_object_id`. |
+| Page two: page one of `companiesByDomain` returned `paging.next.after` equal to `"200"`; the same chain supplies `"after":"200"` on the unchanged request. | Send once to the original search endpoint, never to the response URL. |
+| Forged: supply `"after":"200"` on page one, or a value other than the pending cursor. | Refuse: no matching continuation. |
+| Repeated: reuse a consumed cursor, or the provider returns a cursor already seen in the chain. | Refuse: no further send. |
+| Cross-chain: use a cursor from another fetch, credential or operation, or change the search values between pages. | Refuse: the continuation belongs only to its original chain and request. |
 
 **Installation refusals.** Each row assumes an otherwise valid entry declaring one POST read.
 The host refuses the entry before any grant or call.
@@ -631,7 +692,9 @@ The host refuses the entry before any grant or call.
 | Change to the declaration, document or host | Expected at installation |
 | --- | --- |
 | Use `POST /json/2/{model}/{method}` with `model` limited to `res.partner` but `method` an unrestricted string. | Refuse: without an enum on `method`, a caller could select `unlink` instead of `search_read`. |
-| Allow Odoo method values `["search_read","unlink"]` in a path enum. | Refuse: `unlink` deletes records; disclosure does not make it a read. |
+| Allow Odoo method values `["search_read","unlink"]` in a path enum. | Refuse: not a singleton. No knowledge of Odoo verbs is needed; disclosure cannot approve a variable method. |
+| Add `default`, even behind a local `$ref`, or use `oneOf` or `if` in a filter schema. | Refuse: none is on the keyword list. |
+| Declare `action` as an unconstrained `number` or `validateOnly` as an unconstrained `boolean`. | Refuse: these controls require singleton typed enums. |
 | Declare GitHub `POST /graphql` with a free string `query` property. | Refuse: it admits a caller's `mutation` document. Use [persisted GraphQL queries](#graphql). |
 | Declare a JSON-RPC `method` as a free string. | Refuse: the caller could choose `eth_sendRawTransaction`. |
 | Add an unrestricted `op` query parameter to `POST /api/records`. | Refuse: without an enum the caller could send `?op=delete`. |
