@@ -583,7 +583,9 @@ channel alike.
 - **Logs and errors.** The key never appears in a log line, an error or a refusal: not under its
   parameter name as written or URL-encoded, and not as its value as written or encoded.
 
-The reference profile supports:
+The reference profile below describes bodyless GET reads. The proposed captured `realm.ts`
+[POST search rule and conformance examples](TYPESCRIPT_REALMS.md#post-searches-under-a-read-grant-proposed)
+add author-declared JSON lookups under a read grant; they do not extend legacy `apis/apis.yml`.
 
 | Declaration | Support |
 | --- | --- |

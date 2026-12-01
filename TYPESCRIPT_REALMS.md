@@ -486,7 +486,8 @@ The host checks at installation:
   cannot use `tokenEnv`.
 - `operationIds` lists 1 to 128 reads, each a `GET` with no request body. `writeOperationIds`
   lists up to 64 writes, each a `POST`, `PUT`, `PATCH` or `DELETE`. An operation is in one list,
-  never both, and every listed id must exist in the document.
+  never both, and every listed id must exist in the document. For a proposed third list, see
+  [POST searches under a read grant](#post-searches-under-a-read-grant-proposed).
 - The document has exactly one `https` server on port 443, with no user info, query, fragment,
   server variables, percent-encoded path, `.` or `..` segment or `{` placeholder (other than
   `{credential}` under `auth: "path"`), and no per-path or per-operation server override.
@@ -518,6 +519,42 @@ The host checks at installation:
 Each operation is approved by the owner on its own, reads and writes under separate grants; see
 [captured API operations](HOSTED_EXECUTION.md#captured-api-operations) for what the host does on
 every call.
+
+### POST searches under a read grant (proposed)
+
+In a captured `realm.ts` API entry, the realm author may list a vendored `POST` operation in
+`postReadOperationIds` **only if every admitted call is a lookup**. Callers may supply filters,
+fields and paging, but must not be able to select a mutating provider method or submit a command
+through the path, query or body. An operation that changes provider data or triggers an action
+belongs in `writeOperationIds`, even if some calls to it only read.
+
+At installation the host checks that each `postReadOperationIds` id resolves to a `POST` with an
+admitted `application/json` request schema. An id may appear only once in an entry's three lists.
+The two read lists together must name at least one operation: a POST-only search API may omit
+`operationIds`. The 128-operation ceiling still counts all three lists. `operationIds` still admits
+only bodyless `GET`s, and `auth: "none"` remains GET-only. An unlisted operation is not callable;
+a host without this extension must refuse an entry using it.
+
+**What the owner approves.** At install, before granting access, the host shows the operation id,
+`POST`, destination and path (without credential values), and labels it **“read-only as declared
+by the realm author.”** Neither a JSON body that passes schema validation nor a path ending in
+`search` proves what the provider will do. Approval grants that operation alone, not other POSTs.
+
+On each call the host requires the operation's read grant and validates the caller's `body` against
+its admitted schema under the existing 64 KiB argument limit. A missing or invalid body is refused
+before network access. The host applies ordinary read semantics, not the write-specific idempotency
+key, no-retry rule or “outcome unknown” result. Credential, destination and revocation checks still
+apply.
+
+**Conformance examples.** Each row names an operation in a credentialed API and gives the `body`
+argument. Assume the owner approved the listed reads but no writes. The two Odoo rows belong to
+the same API entry; the provider method is fixed in each path.
+
+| Vendored operation | Declaration in the API entry | `body` | Expected result |
+| --- | --- | --- | --- |
+| HubSpot: `POST /crm/v3/objects/contacts/search` | `postReadOperationIds: ["searchContacts"]` | `{"filterGroups":[{"filters":[{"propertyName":"email","operator":"EQ","value":"ada@example.org"}]}]}` | Send under the read grant; no write approval. |
+| Odoo: `POST /json/2/res.partner/search_read` | `postReadOperationIds: ["searchPartners"]` | `{"domain":[["name","=","Ada"]],"fields":["name"]}` | Send under the read grant; no write approval. |
+| Odoo: `POST /json/2/res.partner/write` | `writeOperationIds: ["updatePartners"]` | `{"ids":[42],"vals":{"name":"Ada"}}` | Refuse before sending: renaming a partner requires a separate write grant. |
 
 ## GraphQL
 
