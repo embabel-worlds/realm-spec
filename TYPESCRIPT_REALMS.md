@@ -626,7 +626,8 @@ JSON values: ignore object member order, preserve array order and scalar types. 
 one pending cursor per chain, not one per handler or operation.
 
 A call without `after` is a page-one lookup. A new chain may start mid-fetch while other chains
-have pending pages. A duplicate start for an active tuple must not overwrite its pending or
+have pending pages. A tuple is **active** only while it holds a pending cursor or has a page in
+flight; any refused or failed page ends its chain. A duplicate start for an active tuple must not overwrite its pending or
 in-flight page; refuse it before sending. Keep the existing fetch budgets: a new lookup neither
 gives another chain more pages nor resets the fetch's call or row limits.
 
@@ -727,6 +728,7 @@ of conditions in an Odoo domain. Those forms are outside this proposal.
 | Concurrent: in one fetch, `companiesById` searches for `"41"` and `"42"` in parallel. Each first page returns `"100"`. | Send both continuations, once each, in either order. One does not consume the other's permission. |
 | Fresh page one: while `"41"` has a pending cursor, search for `"43"` without `after` in the same fetch. | Send page one for `"43"`; leave the `"41"` cursor pending. |
 | Cross-chain replay: the `"41"` search earned `"100"` and `"42"` earned `"200"`. Submit `"after":"100"` for `"42"`. | Refuse before sending: the `"42"` chain did not earn `"100"`. |
+| Restart after failure: page two of `"41"` fails at the provider or is refused as a repeat; the handler then searches `"41"` again without `after` in the same fetch. | Send page one: the failed or refused page ended the old chain, so the tuple is not active. |
 
 **Installation refusals.** Each row assumes an otherwise valid entry declaring one POST read.
 The host refuses the entry before any grant or call.
