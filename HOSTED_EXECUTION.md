@@ -1450,7 +1450,9 @@ In `observe` mode the handler receives its narrowed record and runs with every h
 would publish an event (`gateway.channel.publish`, `gateway.channel.publishBatch`), propose
 a write (`write_propose`), or invoke any approved write-effect API operation refused for the
 whole invocation; an otherwise-approved API write is refused the same as an unapproved one.
-Reads stay available. That refusal is fixed on the
+Reads stay available except for [author-declared POST searches](TYPESCRIPT_REALMS.md#post-searches-under-a-read-grant-proposed):
+`observe` refuses `postReadOperationIds` before network access, even if the owner approved the read.
+That refusal is fixed on the
 retained target at bind time, so it reaches everything the handler goes on to start as well
 (a query that fetches a producer, or a sibling handler reached through the host), not just the
 handler's own frame. The handler's own returned result is discarded by the delivery path
