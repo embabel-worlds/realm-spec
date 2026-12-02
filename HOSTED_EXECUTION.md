@@ -1085,8 +1085,8 @@ wheels and the pinned runtime's provided packages, and within each single wheel,
 staged paths must be unique. Two members may share a directory, as namespace packages do, but a
 path that two members supply as a file, whether from the same wheel or from different sources,
 or as a file where another supplies a directory, is refused. Each wheel's selected `.dist-info`
-directory, at its effective staged path, and each provided package's metadata directory are
-reserved for that source. A member whose effective staged path falls under a `.dist-info`
+directory, at its effective staged path, is reserved for that source.
+A member whose effective staged path falls under a `.dist-info`
 directory at the root of the staged closure is refused unless that directory is its own wheel's
 selected one. A `b-1.0` wheel therefore may not add `a-1.0.dist-info/entry_points.txt` to the
 `a-1.0` wheel's metadata, as a member or as `b-1.0.data/purelib/a-1.0.dist-info/entry_points.txt`,
