@@ -768,9 +768,13 @@ changes it. Both rows may share the same source.
 | `"wasm"` | Wasm. The host must run the handler on a supported Python Wasm runtime, or refuse it as under **Unavailable runtime** below |
 | absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists; otherwise the conflict below |
 
-For `runtime: "python"`, a `dist/handlers.wasm` beside `wasm/handlers.py` is the placement conflict
-in every row: `"wasm"`, `"docker"` and absent alike. The host never runs that bundle in place of
-the source, and never ignores it silently, so a stale bundle is always reported.
+For `runtime: "python"`, a `dist/handlers.wasm` present while the effective Python entry is the
+handler source is the placement conflict in every row: `"wasm"`, `"docker"` and absent alike. The
+effective entry is `wasm/handlers.py` by default, or the declared `entry` when one is set. The host
+never runs that bundle in place of the source, and never ignores it silently, so a stale bundle is
+always reported. This conflict is not fixed by changing `host`, so its reason names the stale
+`dist/handlers.wasm` and advises removing it. It does not suggest a `host:` value the way the README
+placement diagnostic does.
 
 A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
 and handlers declared, the host infers nothing from any other path. A custom `entry` is any path
@@ -834,10 +838,12 @@ not undone.
 **Context.** `ctx` is the admitted [handler context](TYPESCRIPT_REALMS.md#the-handler-context): the
 same members, approvals, refusals and audit as a TypeScript handler. Each is a brokered call. The
 driver adds no ambient socket, environment, credential or file authority, and nothing here widens
-the credential or file capabilities a realm is admitted with. The Python spelling of each member is
-a separate slice. Until that slice lands, a Python driver offers no context member whose result
-arrives asynchronously. Calling one is refused with the fixed refusal, so no driver returns an
-awaitable and none blocks on a promise.
+the credential or file capabilities a realm is admitted with. The Python spelling of each other
+member is a separate slice. This slice specifies one of them, `ctx.log(message)`: it is synchronous,
+takes one string, returns `None`, and means what the TypeScript `ctx.log` means. Until the other
+slices land, a Python driver offers no other context member whose result arrives asynchronously.
+Calling one is refused with the fixed refusal, so no driver returns an awaitable and none blocks on
+a promise.
 
 **Capture identity.** Admission captures the realm files, `entry` bytes included. An approved
 capture keeps invoking those immutable captured bytes after the checkout is edited, until it is
