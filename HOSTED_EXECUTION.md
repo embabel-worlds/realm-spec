@@ -766,7 +766,7 @@ changes it. Both rows may share the same source.
 | --- | --- |
 | `"docker"` | The host's own Python driver, which the host selects and provisions. Never Wasm or Node. A Wasm bundle beside it is still the [placement](README.md#placement) conflict of the README table |
 | `"wasm"` | Wasm. The host must run the handler on a supported Python Wasm runtime, or refuse it as under **Unavailable runtime** below |
-| absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists; otherwise the conflict below |
+| absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists; otherwise the missing-entry refusal below |
 
 For `runtime: "python"`, a `dist/handlers.wasm` present while the effective Python entry is the
 handler source is the placement conflict in every row: `"wasm"`, `"docker"` and absent alike. The
@@ -775,6 +775,12 @@ never runs that bundle in place of the source, and never ignores it silently, so
 always reported. This conflict is not fixed by changing `host`, so its reason names the stale
 `dist/handlers.wasm` and advises removing it. It does not suggest a `host:` value the way the README
 placement diagnostic does.
+
+**Missing entry.** When the effective entry file does not exist, the realm is refused with its own
+reason, separate from the placement conflicts. With no declared `entry`, the reason names the
+missing `wasm/handlers.py`. With a declared `entry`, it names that path. The fix is to add the file
+or point `entry` at one that exists. Setting `host` cannot supply a file, so the reason does not
+suggest a `host:` value. The absent-host row above points here.
 
 A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
 and handlers declared, the host infers nothing from any other path. A custom `entry` is any path
@@ -803,9 +809,12 @@ as a verb, because Python cannot define a function with that name. Soft keywords
 as `$ref` or `naïve`, refuses binding. The verb binds the exact module-level name in `entry`
 (default `wasm/handlers.py`), spelled and cased identically, and that name must be a synchronous
 `def`. A missing name, a non-function, an `async def` or a generator refuses binding, naming the
-handler. Binding may run `entry` to make that check. The inspection runs under the same deadline
-and host limits as a call, with no new brokered calls, and its module state is discarded
-afterward. A timeout or failure refuses binding and names the handler and the reason. No other
+handler. The function must also accept the call `verb(input, ctx)`: two positional parameters,
+with no required keyword-only parameter. Defaults and a `*args` parameter that takes those two
+positions still bind. A signature that cannot take exactly two positional arguments refuses
+binding, naming the handler and the reason. Binding may run `entry` to make that check. The
+inspection runs under the same deadline and host limits as a call, with no new brokered calls,
+and its module state is discarded afterward. A timeout or failure refuses binding and names the handler and the reason. No other
 name, attribute or file stands in for it. In this function slice a handler with
 `className`, or `onType`, is refused for Python, pending a contract for type methods.
 
