@@ -764,13 +764,14 @@ changes it. Both rows may share the same source.
 
 | `host` | Target for `runtime: "python"` |
 | --- | --- |
-| `"docker"` | The host's own Python driver, which the host selects and provisions. Never Wasm or Node |
+| `"docker"` | The host's own Python driver, which the host selects and provisions. Never Wasm or Node. A Wasm bundle beside it is still the [placement](README.md#placement) conflict of the README table |
 | `"wasm"` | Wasm. The host must run the handler on a supported Python Wasm runtime, or refuse it as under **Unavailable runtime** below |
-| absent | Wasm, only when `entry` is omitted and the default `wasm/handlers.py` exists; otherwise the conflict below |
+| absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists; otherwise the conflict below |
 
 A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
-and handlers declared, the host infers nothing from any other path. A custom `entry`, even a valid
-realm-relative `.py` file, requires an explicit `host`; without one the realm has the existing
+and handlers declared, the host infers nothing from any other path. A custom `entry` is any path
+other than `wasm/handlers.py`, and it requires an explicit `host` even when it is a valid
+realm-relative `.py` file; without one the realm has the existing
 placement conflict, with a reason that asks for `host`. An explicit `host` accepts any valid
 `entry` that exists.
 
@@ -788,7 +789,8 @@ For `runtime: "python"` the verb narrows the shared JavaScript identifier rule t
 subset `[A-Za-z_][A-Za-z0-9_]*`, excluding Python's hard keywords (`False`, `None`, `True`, `and`,
 `as`, `assert`, `async`, `await`, `break`, `class`, `continue`, `def`, `del`, `elif`, `else`,
 `except`, `finally`, `for`, `from`, `global`, `if`, `import`, `in`, `is`, `lambda`, `nonlocal`,
-`not`, `or`, `pass`, `raise`, `return`, `try`, `while`, `with`, `yield`). Soft keywords such as
+`not`, `or`, `pass`, `raise`, `return`, `try`, `while`, `with`, `yield`). `__debug__` is also refused
+as a verb, because Python cannot define a function with that name. Soft keywords such as
 `match`, `case`, `type` and `_` are valid verbs. A JavaScript identifier outside that subset, such
 as `$ref` or `naïve`, refuses binding. The verb binds the exact module-level name in `entry`
 (default `wasm/handlers.py`), spelled and cased identically, and that name must be a synchronous
@@ -809,8 +811,10 @@ The host wraps the outcome in the shared `{ result }` / `{ error }` envelope of
 
 *Failure detail.* A raised exception, a return that is not JSON-serializable, or an output the schema
 rejects becomes the envelope's fixed refusal. The caller sees no exception class, message,
-arguments, traceback, local value or payload. A host may keep the exception class name and a
-bounded diagnostic in its own log and audit, never in the response.
+arguments, traceback, local value or payload. The exception class name and a bounded diagnostic are
+text the Realm produced, so under [Observability](#observability) the host logs only their length
+and a fingerprint by default, and keeps an excerpt only under the operator opt-in that section
+describes. Never in the response.
 
 **Cancellation.** The host must enforce a deadline on every call. At the deadline, or on
 cancellation, the invocation ceases to authorize any new brokered call, and the call ends as the
