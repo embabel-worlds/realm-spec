@@ -766,7 +766,7 @@ changes it. Both rows may share the same source.
 | --- | --- |
 | `"docker"` | The host's own Python driver, which the host selects and provisions. Never Wasm or Node. A Wasm bundle beside it is still the [placement](README.md#placement) conflict of the README table |
 | `"wasm"` | Wasm. The host must run the handler on a supported Python Wasm runtime, or refuse it as under **Unavailable runtime** below |
-| absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists; otherwise the missing-entry refusal below |
+| absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists. A missing file is the missing-entry refusal below; an existing custom `entry` is the custom-entry conflict below |
 
 For `runtime: "python"`, a `dist/handlers.wasm` present while the effective Python entry is the
 handler source is the placement conflict in every row: `"wasm"`, `"docker"` and absent alike. The
@@ -812,10 +812,14 @@ as a verb, because Python cannot define a function with that name. Soft keywords
 as `$ref` or `naïve`, refuses binding. The verb binds the exact module-level name in `entry`
 (default `wasm/handlers.py`), spelled and cased identically, and that name must be a synchronous
 `def`. A missing name, a non-function, an `async def` or a generator refuses binding, naming the
-handler. The function must also accept the call `verb(input, ctx)`: two positional parameters,
-with no required keyword-only parameter. Defaults and a `*args` parameter that takes those two
-positions still bind. A signature that cannot take exactly two positional arguments refuses
-binding, naming the handler and the reason. Binding may run `entry` to make that check. The
+handler. The function must also accept the call `verb(input, ctx)`: called with exactly those two
+positional arguments and nothing else, every parameter it requires is filled. Any parameter past
+the two that receive `input` and `ctx` binds only if it has a default, or is `*args` or
+`**kwargs`. So `def greet(input, ctx, extra=1)` and `def greet(input, ctx, *rest)` bind. A
+signature that cannot take the call refuses binding, naming the handler and the reason. That
+covers `def greet(input)`, a required keyword-only parameter such as
+`def greet(input, ctx, *, mode)`, and the `*args`-only form `def greet(*args)`, which names no
+parameter for `input` or `ctx`. Binding may run `entry` to make that check. The
 inspection runs under the same deadline and host limits as a call, with no new brokered calls,
 and its module state is discarded afterward. A timeout or failure refuses binding and names the
 handler and the reason. No other name, attribute or file stands in for it. In this function
