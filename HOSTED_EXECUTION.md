@@ -828,7 +828,9 @@ not undone.
 same members, approvals, refusals and audit as a TypeScript handler. Each is a brokered call. The
 driver adds no ambient socket, environment, credential or file authority, and nothing here widens
 the credential or file capabilities a realm is admitted with. The Python spelling of each member is
-a separate slice.
+a separate slice. Until that slice lands, a Python driver offers no context member whose result
+arrives asynchronously. Calling one is refused with the fixed refusal, so no driver returns an
+awaitable and none blocks on a promise.
 
 **Capture identity.** Admission captures the realm files, `entry` bytes included. An approved
 capture keeps invoking those immutable captured bytes after the checkout is edited, until it is
@@ -837,8 +839,10 @@ the owner approved. The host's driver provenance is recorded with the dispatch, 
 capture's identity, and changing the driver does not widen any grant.
 
 **Unavailable runtime.** A realm still loads its declarative content. When the chosen driver or
-backend, or a supported Python Wasm runtime, is absent, disabled or not running, its functions are
-unavailable and attempted dispatches produce the recorded refusal that the
+backend is absent, disabled or not running, its functions are unavailable. For a realm whose
+placement, explicit or inferred, is Wasm, a missing or disabled supported Python Wasm runtime does
+the same, and a missing Python Wasm runtime never makes Docker-placed Python handlers unavailable.
+In either case the functions are unavailable and attempted dispatches produce the recorded refusal that the
 [placement](README.md#placement) notes give for a disabled Wasm host. As a target, a host should
 keep this refusal distinguishable from a handler failure; this adds no field to the envelope.
 The reference Me/Shinar host's operator-visible basis for an unbound executor is

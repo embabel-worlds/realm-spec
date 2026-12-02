@@ -3147,6 +3147,8 @@ Adding a host that consumes an existing artifact class changes nothing for a Rea
 | absent | no bundle, `wasm/handlers.js` or `wasm/handlers.ts` present | wasm, built on load: handler source under `wasm/` **is** the declaration |
 | `wasm` | neither | **conflict** |
 
+For `runtime: "python"`, the [Python handlers](HOSTED_EXECUTION.md#python-handlers) table replaces these rows.
+
 A conflict surfaces as a world-loading problem with a one-sentence reason and a suggested `host:` fix; the realm's declarative content still loads. `docker` with a bundle present is a conflict deliberately: a stale bundle must never sit silently beside a host that isn't running it.
 
 An unrecognized `host:` value fails the executable surface closed: the host records a problem and
