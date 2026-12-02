@@ -885,6 +885,10 @@ built for it. A `target` is an identifier a host's support statement publishes, 
 the runtime identity that host reports. The first-party author tool that writes the file is a
 separate slice.
 
+**Lock version.** The top-level `version` must be the integer `1`. A lock with no `version`, or
+any other value, is refused. The top level has exactly `version`, `direct` and `targets`; an
+unknown top-level field is refused.
+
 **Pins.** An entry is one of two disjoint shapes, and any other field set is refused. A wheel
 entry has exactly `name` (canonical lowercase), `version` (exact), `filename` (the original wheel
 filename), `tags` and `sha256`. `tags` is the filename's expanded compatibility tags, normalized
@@ -897,9 +901,10 @@ extras, source distributions and unknown fields are refused. A host runs no `pip
 install hook, `setup.py` or other script a wheel carries, and contacts no registry.
 
 **Driver and runtime.** The host selects and verifies its own configured pinned driver and runtime;
-a realm never supplies one. Before binding, and again before each new invocation, the host rechecks
-that runtime's identity and availability against the lock's `runtime`. If a change leaves them no
-longer matching, the host refuses that invocation and keeps the stored prior admission; it does not
+a realm never supplies one. Before binding, and again before each new invocation, the host compares
+the `(target, runtime)` pair retained at admission with the pair the dispatching backend reports
+now, and rechecks that runtime's availability. If either member of the pair differs, or the runtime
+is unavailable, the host refuses that invocation and keeps the stored prior admission; it does not
 re-admit, rewrite the lock or fall back to another runtime.
 
 **Closure.** Every requirement in a captured wheel's metadata, or in the published pinned runtime
@@ -907,7 +912,11 @@ inventory's dependency metadata for a provided entry, that applies to the target
 an entry of that target whose exact version satisfies it, and every `direct` name must have an
 entry. A requirement that requests extras, such as `foo[bar]`, is refused in this first contract.
 Under normal marker semantics no extra is requested, so an extra-gated `Requires-Dist` is
-inapplicable and ignored. Entries unreachable from `direct` and duplicate names are refused.
+inapplicable and ignored. Whether a requirement applies to the target is decided by evaluating its
+PEP 508 markers in the marker environment the published `(target, runtime)` pair fixes, never the
+host's own. A requirement whose marker uses a variable the pair does not fix, such as
+`platform_release` or `platform_version`, is refused rather than evaluated on the host. Entries
+unreachable from `direct` and duplicate names are refused.
 
 **Compatibility.** A host binds a target only when its `target` and `runtime` equal what the host
 reports and, for every wheel, at least one of its expanded tags is supported by that target and
@@ -934,11 +943,13 @@ refuses a wheel containing `.data/platlib`, `.data/scripts`, native payloads or 
 cannot classify or admit. The Wasm driver stages only admitted files and disables wheel script
 registration and dynamic loading of wheel code.
 
-**Staging and activation.** Before activation the host verifies the whole set: grammar, file
-presence and digests, tags, closure and compatibility. It then stages the complete closure into
-host-owned immutable storage and binds functions only from that. Staging is bounded by the
-host's stated limits on entries, per-file and total uncompressed bytes. Across all wheels and the
-pinned runtime's provided packages, the effective staged paths must not collide: two entries
+**Staging and activation.** Before activation the host checks grammar, file presence and digests
+for every entry of every target in the lock. Tags, closure, compatibility, the runtime inventory
+and staging apply only to the one target whose `(target, runtime)` pair matches the host; entries
+of other targets are not checked against this host's inventory. It then stages that target's
+complete closure into host-owned immutable storage and binds functions only from that. Staging is
+bounded by the host's stated limits on entries, per-file and total uncompressed bytes. Across that
+target's wheels and the pinned runtime's provided packages, the effective staged paths must not collide: two entries
 may share a directory, as namespace packages do, but a path that more than one source supplies as a
 file, or as a file where another supplies a directory, is refused. The staged closure is keyed by
 the captured artifact digest, the selected target and the pinned runtime identity. A wheel with an absolute
@@ -960,11 +971,12 @@ claimed by admission.
 **Checks.** Identical inputs give identical files and digest; each wheel hashes to its entry and
 file name; `tags` agree across the lock, filename and `WHEEL`; the closure is complete, minimal and unambiguous per
 target; provided entries match the reported inventory exactly; and a refused candidate leaves the
-prior capture invoking. Included fixtures cover the standard typing and metadata members the policy
-admits. Negative controls refuse a `WHEEL` tag differing from the filename or lock, a `foo[bar]`
-requirement, a Wasm wheel with `Root-Is-Purelib: false` or a non-pure tag, and wheels whose disguised
+prior capture invoking. A conformance suite must include fixtures covering the standard typing and
+metadata members the policy admits, and negative controls that refuse a `WHEEL` tag differing from
+the filename or lock, a `foo[bar]` requirement, a Wasm wheel with `Root-Is-Purelib: false` or a non-pure tag, and wheels whose disguised
 native member, `.data/platlib` member, script or unclassifiable member sits under pure-claiming
-metadata, while an extra-gated `Requires-Dist` stays inapplicable. These need no network.
+metadata, while an extra-gated `Requires-Dist` stays inapplicable. The suite must run without
+network access.
 
 ## Realm bundles
 
