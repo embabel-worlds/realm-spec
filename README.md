@@ -1419,6 +1419,8 @@ Two consequences follow from the fact that a reference is an INLINE of the body,
 | `materialized` | no | `false` (default) expands the body at query time, always fresh. `true` commits the result and reads the cache until the TTL expires — the interactive query then does no producer calls at all. |
 | `ttl` | no | Cache lifetime for a materialized view (`30m`, `2h`, `1d`). Default `1h`. Ignored when regular. |
 | `returns` | no | Column types, `{column: type}`, for the columns the host cannot infer from the body or infers wrongly. Each entry overrides that column's inferred type. A type is a property type (`string`, `int`, `number`, `boolean`, `date`, `datetime`, …), `list`, `list<T>`, `map` or `unknown`. See [Typed rows](#typed-rows--what-a-views-columns-are). |
+| `synonyms` | no | Other words a caller may use for what the view answers — `[deal, lead]` for a view whose description says "opportunity". A view search (`view_run` with `search`) matches them as it matches the view's name, description, parameter names and returned column names. Write the base word: the search folds plural and other simple inflections on both sides, so `deal` also finds a search for "deals". |
+| `finder` | no | `true` for a view whose rows are CANDIDATE records for a name or a fragment of one — who they are, and whether each is named exactly as asked (an `exactName` column, true rows first) — never figures. A run of a finder carries none of the near-name warnings an ordinary view's run does ("no record has that exact name", "these rows match several records"): its near names are its answer. Default `false`. |
 
 **What is refused, rather than answered wrong:** a tabular view anywhere but the head of a query (see
 below); a node view named
