@@ -1127,14 +1127,13 @@ strings, each a canonical name, none repeated), the shape of every target record
 presence, digest and identity read and agreement of every wheel entry under **Pins**, with its
 single `.dist-info` directory, its single `METADATA` and `WHEEL` members, no repeated singleton
 header, a major version `2` `Metadata-Version` and a major version `1` `Wheel-Version`, within the
-archive read limits. A failure there
-refuses the candidate even on a host with no matching runtime. When those pass but the host has no
-supported runtime, or its runtime is disabled, or no target's `(target, runtime)` pair matches it,
-the candidate is not refused. The realm still loads its declarative content and its Python
-functions are unavailable, as under **Unavailable runtime** in
+archive read limits. A failure there refuses the candidate even on a host with no matching runtime.
+When those pass but the host has no supported runtime, or its runtime is disabled, or no target's
+`(target, runtime)` pair matches it, the candidate is not refused. The realm still loads its
+declarative content and its Python functions are unavailable, as under **Unavailable runtime** in
 [Python handlers](#python-handlers). Any other failure of the rules above is an invalid package
-candidate, and it refuses the candidate as a whole with the reason named, binds no function and
-runs no package code. A realm already admitted keeps its prior approved capture until revoked or
+candidate, and it refuses the candidate as a whole with the reason named, binds no function and runs
+no package code. A realm already admitted keeps its prior approved capture until revoked or
 superseded; a refused candidate never replaces it, and nothing falls back to partial packages.
 
 **What each proves.** A host checks the lock schema and the rules above. Separately, a lock or
@@ -1191,7 +1190,8 @@ runtime admits declaratively, whose target that later matches has a `Requires-Py
 does not admit: when that runtime becomes available, no function binds, a dispatch before the
 fresh admission is refused, and the fresh admission refuses binding while the declarative content
 stays loaded. Positive controls cover a wheel with one top-level `.dist-info` and vendored
-`pex/vendor/_vendored/attrs/attrs-21.2.0.dist-info/METADATA` and `WHEEL` members, which the
+`.dist-info` members elsewhere, such as `pex-2.107.3` with
+`pex/vendor/_vendored/attrs/attrs-21.5.0.dev0.dist-info/METADATA` and `WHEEL`, which the
 `METADATA` and `WHEEL` count does not refuse, `uvicorn[standard]>=0.12.0; extra == "standard"`
 staying inapplicable rather than refused, and a lock whose non-matching Wasm target holds a
 provided entry, which a Docker host admits. The suite must run without network access.
