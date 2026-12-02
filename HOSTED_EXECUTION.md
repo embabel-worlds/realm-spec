@@ -180,7 +180,8 @@ agree: its http security scheme is the declared word, or the usual one when none
 and a document that spells another word is refused at install in either direction. A socket
 channel may declare a handshake whose named reply field supplies the url it connects to; the
 handshake goes out under the channel's own credential rather than the one serving the named
-operation, and borrowing that operation does not borrow its approval. A reply missing the
+operation, and borrowing that operation does not borrow its approval. A handshake cannot name
+an author-declared POST read: it supplies no request body. A reply missing the
 declared field refuses rather than connecting somewhere unnamed, and a handshake url outside
 the operator's allowed origins is refused. Redirects are never followed.
 
@@ -409,8 +410,10 @@ consumers may bind to any one source; registration or delivery can refuse at the
 even while the journal still has byte capacity to spare.
 
 Delivery is at least once. A failed or interrupted handler keeps its durable offer for retry;
-external effects need their own stable idempotency key. A completed Signal Bus handoff does
-not confirm completion by every bus listener.
+external effects need their own stable idempotency key. A redelivered handler may make a new call
+to an [author-declared POST read](TYPESCRIPT_REALMS.md#post-searches-under-a-read-grant-proposed),
+subject to the same grant and mode checks. That is not a transport retry of the original request.
+A completed Signal Bus handoff does not confirm completion by every bus listener.
 
 The reference implementation restores Realm source bindings on World load and rebuild.
 After restart, replay begins when the owner World loads through startup warming or first
@@ -583,7 +586,9 @@ channel alike.
 - **Logs and errors.** The key never appears in a log line, an error or a refusal: not under its
   parameter name as written or URL-encoded, and not as its value as written or encoded.
 
-The reference profile supports:
+The reference profile below describes bodyless GET reads. The proposed captured `realm.ts`
+[POST search rule and conformance examples](TYPESCRIPT_REALMS.md#post-searches-under-a-read-grant-proposed)
+add author-declared JSON lookups under a read grant; they do not extend legacy `apis/apis.yml`.
 
 | Declaration | Support |
 | --- | --- |
@@ -660,8 +665,9 @@ the network; an omitted or null `body` is accepted when the operation declares n
 schema, since a declared request body is not itself compulsory. This check is bounded
 transitively by the 64 KiB argument cap above, since the body is a subset of that payload.
 
-Pagination and an MCP transport remain a separate contract; GraphQL operations have their own
-[captured GraphQL operation profile](#captured-graphql-operation-profile).
+The [proposed TypeScript POST search profile](TYPESCRIPT_REALMS.md#post-searches-under-a-read-grant-proposed)
+specifies a bounded HubSpot `after` continuation. General API pagination and an MCP transport
+remain separate; GraphQL operations have their own [profile](#captured-graphql-operation-profile).
 
 ### Result admission
 
@@ -813,7 +819,7 @@ with no client attached and no owner session open:
 - scheduled handlers, on their declared cron, and scheduled API-to-channel pollers;
 - channel transports: a socket stays connected and reconnects, a polled endpoint keeps
   polling, an inbound webhook keeps being served, and each frame is dispatched;
-- journal replay to every approved consumer, including triggers, and the retries an
+- [journal replay](#replay) to every approved consumer, including triggers, and the retries an
   at-least-once delivery owes, resuming after a restart once the World loads;
 - watches, on their schedule;
 - the assistant call a granted consumer makes from a dispatch.
@@ -1102,8 +1108,9 @@ In `observe` mode the handler receives its narrowed record and runs with every h
 would publish an event (`gateway.channel.publish`, `gateway.channel.publishBatch`), propose
 a write (`write_propose`), or invoke any approved write-effect API operation refused for the
 whole invocation — an otherwise-approved API write is refused the same as an unapproved one.
-Reads stay available. That refusal is fixed on the
-retained target at bind time, so it reaches everything the handler goes on to start as well —
+Reads stay available except for [author-declared POST searches](TYPESCRIPT_REALMS.md#post-searches-under-a-read-grant-proposed):
+`observe` refuses `postReadOperationIds` before network access, even if the owner approved the read.
+The refusal is fixed on the retained target at bind time, so it reaches everything the handler goes on to start as well —
 a query that fetches a producer, or a sibling handler reached through the host — not just the
 handler's own frame. The handler's own returned result is discarded by the delivery path
 today rather than recorded. `apply` mode has no destination policy yet, so the host refuses

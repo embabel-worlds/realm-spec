@@ -1,0 +1,363 @@
+{
+  "contactsByEmail": {
+    "objectType": "contacts",
+    "body": {
+      "limit": 100,
+      "properties": [
+        "hs_object_id",
+        "email",
+        "firstname",
+        "lastname",
+        "jobtitle",
+        "phone",
+        "company",
+        "associatedcompanyid",
+        "createdate",
+        "hs_lead_status",
+        "notes_last_activity_date",
+        "hubspot_owner_id",
+        "notes_last_contacted",
+        "notes_next_activity_date",
+        "hs_last_sales_activity_timestamp"
+      ],
+      "filterGroups": [{"filters": [{"propertyName": "email", "operator": "IN", "values": ["o'brien@x.com"]}]}]
+    },
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limit", "properties", "filterGroups"],
+      "properties": {
+        "properties": {
+          "type": "array",
+          "minItems": 15,
+          "maxItems": 15,
+          "prefixItems": [
+            {"type": "string", "enum": ["hs_object_id"]},
+            {"type": "string", "enum": ["email"]},
+            {"type": "string", "enum": ["firstname"]},
+            {"type": "string", "enum": ["lastname"]},
+            {"type": "string", "enum": ["jobtitle"]},
+            {"type": "string", "enum": ["phone"]},
+            {"type": "string", "enum": ["company"]},
+            {"type": "string", "enum": ["associatedcompanyid"]},
+            {"type": "string", "enum": ["createdate"]},
+            {"type": "string", "enum": ["hs_lead_status"]},
+            {"type": "string", "enum": ["notes_last_activity_date"]},
+            {"type": "string", "enum": ["hubspot_owner_id"]},
+            {"type": "string", "enum": ["notes_last_contacted"]},
+            {"type": "string", "enum": ["notes_next_activity_date"]},
+            {"type": "string", "enum": ["hs_last_sales_activity_timestamp"]}
+          ],
+          "items": false
+        },
+        "filterGroups": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["filters"],
+            "properties": {
+              "filters": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["propertyName", "operator", "values"],
+                  "properties": {
+                    "propertyName": {"type": "string", "enum": ["email"]},
+                    "operator": {"type": "string", "enum": ["IN"]},
+                    "values": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 256,
+                      "items": {"type": "string", "format": "email", "maxLength": 254}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "limit": {"type": "integer", "enum": [100]},
+        "after": {"type": "string", "format": "hubspot-after", "maxLength": 2048}
+      }
+    }
+  },
+  "companiesByDomain": {
+    "objectType": "companies",
+    "body": {
+      "limit": 100,
+      "properties": [
+        "hs_object_id",
+        "domain",
+        "name",
+        "industry",
+        "website",
+        "city",
+        "country",
+        "hubspot_owner_id",
+        "notes_last_contacted"
+      ],
+      "filterGroups": [{"filters": [{"propertyName": "domain", "operator": "IN", "values": ["acme-1.example"]}]}]
+    },
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limit", "properties", "filterGroups"],
+      "properties": {
+        "properties": {
+          "type": "array",
+          "minItems": 9,
+          "maxItems": 9,
+          "prefixItems": [
+            {"type": "string", "enum": ["hs_object_id"]},
+            {"type": "string", "enum": ["domain"]},
+            {"type": "string", "enum": ["name"]},
+            {"type": "string", "enum": ["industry"]},
+            {"type": "string", "enum": ["website"]},
+            {"type": "string", "enum": ["city"]},
+            {"type": "string", "enum": ["country"]},
+            {"type": "string", "enum": ["hubspot_owner_id"]},
+            {"type": "string", "enum": ["notes_last_contacted"]}
+          ],
+          "items": false
+        },
+        "filterGroups": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["filters"],
+            "properties": {
+              "filters": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["propertyName", "operator", "values"],
+                  "properties": {
+                    "propertyName": {"type": "string", "enum": ["domain"]},
+                    "operator": {"type": "string", "enum": ["IN"]},
+                    "values": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 256,
+                      "items": {"type": "string", "format": "dns-name", "maxLength": 253}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "limit": {"type": "integer", "enum": [100]},
+        "after": {"type": "string", "format": "hubspot-after", "maxLength": 2048}
+      }
+    }
+  },
+  "companiesById": {
+    "objectType": "companies",
+    "body": {
+      "limit": 100,
+      "properties": [
+        "hs_object_id",
+        "domain",
+        "name",
+        "industry",
+        "website",
+        "city",
+        "country",
+        "hubspot_owner_id",
+        "notes_last_contacted"
+      ],
+      "filterGroups": [{"filters": [{"propertyName": "hs_object_id", "operator": "IN", "values": ["42001"]}]}]
+    },
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limit", "properties", "filterGroups"],
+      "properties": {
+        "properties": {
+          "type": "array",
+          "minItems": 9,
+          "maxItems": 9,
+          "prefixItems": [
+            {"type": "string", "enum": ["hs_object_id"]},
+            {"type": "string", "enum": ["domain"]},
+            {"type": "string", "enum": ["name"]},
+            {"type": "string", "enum": ["industry"]},
+            {"type": "string", "enum": ["website"]},
+            {"type": "string", "enum": ["city"]},
+            {"type": "string", "enum": ["country"]},
+            {"type": "string", "enum": ["hubspot_owner_id"]},
+            {"type": "string", "enum": ["notes_last_contacted"]}
+          ],
+          "items": false
+        },
+        "filterGroups": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["filters"],
+            "properties": {
+              "filters": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["propertyName", "operator", "values"],
+                  "properties": {
+                    "propertyName": {"type": "string", "enum": ["hs_object_id"]},
+                    "operator": {"type": "string", "enum": ["IN"]},
+                    "values": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 256,
+                      "items": {"type": "string", "format": "digits", "maxLength": 64}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "limit": {"type": "integer", "enum": [100]},
+        "after": {"type": "string", "format": "hubspot-after", "maxLength": 2048}
+      }
+    }
+  },
+  "contactsByOwner": {
+    "objectType": "contacts",
+    "body": {
+      "limit": 100,
+      "properties": [
+        "hs_object_id",
+        "email",
+        "firstname",
+        "lastname",
+        "jobtitle",
+        "phone",
+        "company",
+        "associatedcompanyid",
+        "createdate",
+        "hs_lead_status",
+        "notes_last_activity_date",
+        "hubspot_owner_id",
+        "notes_last_contacted",
+        "notes_next_activity_date",
+        "hs_last_sales_activity_timestamp"
+      ],
+      "filterGroups": [{"filters": [{"propertyName": "hubspot_owner_id", "operator": "IN", "values": ["314"]}]}]
+    },
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limit", "properties", "filterGroups"],
+      "properties": {
+        "properties": {
+          "type": "array",
+          "minItems": 15,
+          "maxItems": 15,
+          "prefixItems": [
+            {"type": "string", "enum": ["hs_object_id"]},
+            {"type": "string", "enum": ["email"]},
+            {"type": "string", "enum": ["firstname"]},
+            {"type": "string", "enum": ["lastname"]},
+            {"type": "string", "enum": ["jobtitle"]},
+            {"type": "string", "enum": ["phone"]},
+            {"type": "string", "enum": ["company"]},
+            {"type": "string", "enum": ["associatedcompanyid"]},
+            {"type": "string", "enum": ["createdate"]},
+            {"type": "string", "enum": ["hs_lead_status"]},
+            {"type": "string", "enum": ["notes_last_activity_date"]},
+            {"type": "string", "enum": ["hubspot_owner_id"]},
+            {"type": "string", "enum": ["notes_last_contacted"]},
+            {"type": "string", "enum": ["notes_next_activity_date"]},
+            {"type": "string", "enum": ["hs_last_sales_activity_timestamp"]}
+          ],
+          "items": false
+        },
+        "filterGroups": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["filters"],
+            "properties": {
+              "filters": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["propertyName", "operator", "values"],
+                  "properties": {
+                    "propertyName": {"type": "string", "enum": ["hubspot_owner_id"]},
+                    "operator": {"type": "string", "enum": ["IN"]},
+                    "values": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 256,
+                      "items": {"type": "string", "format": "digits", "maxLength": 64}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "limit": {"type": "integer", "enum": [100]},
+        "after": {"type": "string", "format": "hubspot-after", "maxLength": 2048}
+      }
+    }
+  },
+  "searchPartners": {
+    "path": "/json/2/res.partner/search_read",
+    "body": {"domain": [["id", "in", [42]]], "fields": ["name"]},
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "fields"],
+      "properties": {
+        "domain": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "prefixItems": [
+              {"type": "string", "enum": ["id"]},
+              {"type": "string", "enum": ["in"]},
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 256,
+                "items": {"type": "integer", "x-realm-data": true, "minimum": 1, "maximum": 2147483647}
+              }
+            ],
+            "items": false
+          }
+        },
+        "fields": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"type": "string", "enum": ["name"]}}
+      }
+    }
+  }
+}
