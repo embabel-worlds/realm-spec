@@ -1284,7 +1284,8 @@ goal when it loads. An SDK may warn earlier without treating an external type as
 
 A captured lens is a view the owner opens, produced by one of the realm's handlers. A watch
 re-reads a lens on a schedule and tells the owner about new items. A captured or conventional
-realm declares both in the form below. Declare them together with
+realm may declare `capturedLenses` on its own, or with `watches`, in the form below. Declare
+them together with
 `watching`, so a watch can only name a lens declared beside it. `watching` takes both blocks,
 `capturedLenses` and `watches`:
 
