@@ -918,22 +918,30 @@ empty. A lock lists a `(target, runtime)` pair at most once; a repeated pair is 
 checks run on every target record, whether or not its pair matches the host.
 
 **Pins.** An entry is one of two disjoint shapes, and any other field set is refused. A wheel
-entry has exactly `name` (canonical lowercase), `version` (exact), `filename` (the original wheel
-filename), `tags` and `sha256`. `tags` is the filename's expanded compatibility tags, normalized
-and sorted, and must equal what the filename yields and the wheel's `WHEEL` `Tag` entries expand to;
-any mismatch among filename, `WHEEL` and lock is refused. A provided entry has exactly `name`,
-`version` and `provided: true`. `filename` is metadata and never a path. For a wheel entry, the canonical distribution name and exact
-version must agree among the lock, the parsed wheel filename and the wheel's `METADATA`; any
-disagreement is refused. Ranges, URLs, paths,
-extras, source distributions and unknown fields are refused. A host runs no `pip`, build step,
-install hook, `setup.py` or other script a wheel carries, and contacts no registry.
+entry has exactly `name`, `version`, `filename` (the original wheel filename), `tags` and
+`sha256`. A provided entry has exactly `name`, `version` and `provided`, and `provided` must be
+the JSON boolean `true`. In both shapes `name` is a string holding a canonical lowercase
+distribution name and `version` is a string holding one exact version; a value of another JSON
+type is refused. `filename` is metadata and never a path. `tags` is the filename's expanded
+compatibility tags, normalized and sorted. For a wheel entry the lock, the parsed wheel filename
+and the wheel's own metadata must agree: the canonical distribution name and exact version among
+the lock, the filename and `METADATA`, and `tags` among the lock, what the filename yields and
+what the wheel's `WHEEL` `Tag` entries expand to. Any disagreement is refused. This identity
+agreement is a lock-wide check under **Staging and activation**, so it runs on every wheel entry
+of every target, whether or not that target matches the host. Ranges, URLs, paths, extras,
+source distributions and unknown fields are refused. A host runs no `pip`, build step, install
+hook, `setup.py` or other script a wheel carries, and contacts no registry.
 
 **Driver and runtime.** The host selects and verifies its own configured pinned driver and runtime;
-a realm never supplies one. Before binding, and again before each new invocation, the host compares
-the `(target, runtime)` pair retained at admission with the pair the dispatching backend reports
-now, and rechecks that runtime's availability. If either member of the pair differs, or the runtime
-is unavailable, the host refuses that invocation and keeps the stored prior admission; it does not
-re-admit, rewrite the lock or fall back to another runtime.
+a realm never supplies one. At admission the host retains the `(target, runtime)` pair it matched
+and the set of top-level names its driver published, which staging checked the wheels against.
+Before binding, and again before each new invocation, the host compares that pair and that name
+set with the pair the dispatching backend reports now and the name set its current driver
+publishes, and rechecks that runtime's availability. If either member of the pair differs, the
+driver's name set differs in any name, or the runtime is unavailable, the host refuses that
+invocation and keeps the stored prior admission; it does not re-admit, rewrite the lock or fall
+back to another runtime. A driver update that changes the names it owns leaves the realm's
+functions refused until the realm is admitted again under that driver.
 
 **Closure.** The rules below cover every requirement in a captured wheel's metadata, and in the
 published pinned runtime inventory's dependency metadata for a provided entry. They apply in this
@@ -973,69 +981,93 @@ and a deterministic classification rule using each member's path and content. It
 every archive member, including root files, `.dist-info` and every subtree of the wheel's
 `{distribution}-{version}.data` directory. The host refuses a wheel containing a `platlib` or
 `scripts` subtree there, such as `demo-1.0.data/platlib` or `demo-1.0.data/scripts` in a
-`demo-1.0` wheel, native payloads or members the policy cannot classify or admit. The Wasm driver stages only admitted files and disables wheel script
-registration and dynamic loading of wheel code.
+`demo-1.0` wheel, native payloads or members the policy cannot classify or admit. The Wasm
+driver stages only admitted files and disables wheel script registration and dynamic loading of
+wheel code.
 
-**Staging and activation.** Before activation the host checks the shape of every target record
-and the grammar of every entry of every target in the lock, that no `(target, runtime)` pair
-repeats, and the file presence and digest of every wheel entry of every target. A
-provided entry has no file or digest. Beyond its shape, it is checked against the pinned runtime
-inventory only when it belongs to the target whose `(target, runtime)` pair matches the host.
-Tags, closure, compatibility, the runtime inventory and staging apply only to that matching
-target; entries of other targets, provided entries included, are not checked against this host's
-backend or inventory. It then stages that target's complete closure into host-owned immutable
-storage and binds functions only from that. Staging is bounded by the host's stated limits on
-entries, per-file and total uncompressed bytes. Each wheel member has one effective staged path,
-the path the wheel format installs it at; in a `demo-1.0` wheel, for example, a
-`demo-1.0.data/purelib/pkg/data.json` member stages at `pkg/data.json`. A wheel whose archive repeats a member name is refused. Across that
-target's wheels and the pinned runtime's provided packages, and within each single wheel, the
-effective staged paths must be unique. Two members may share a directory, as namespace packages
-do, but a path that two members supply as a file, whether from the same wheel or from different
-sources, or as a file where another supplies a directory, is refused. The staged closure is keyed by
-the captured artifact digest, the selected target and the pinned runtime identity. A wheel with an absolute
-or `..` path, a link, a `.pth` file, an editable or `direct_url.json` marker, or bytes past a
-limit is refused. The only import path entries are those the host creates. Standard-library
-modules and the driver's own modules resolve before any staged path and are never shadowed. The
-pinned runtime identity publishes the top-level module and package names its standard library
-owns, and the host publishes those its driver owns. A wheel that supplies one of those top-level
-names, as a module file such as `typing.py`, a package directory or a native module, is refused
-at staging. Nothing runs at verification or staging.
+**Staging and activation.** Before activation the host runs the lock-wide checks on every target
+in the lock: the shape of every target record, the grammar of every entry, provided entries
+included, that no `(target, runtime)` pair repeats, and the file presence, digest and identity
+agreement under **Pins** of every wheel entry. A provided entry has no file or digest. Beyond its
+shape and grammar, it is checked against the pinned runtime inventory only when it belongs to the
+target whose `(target, runtime)` pair matches the host. Tag support, closure, compatibility, the
+runtime inventory and staging apply only to that matching target; entries of other targets,
+provided entries included, are not checked against this host's backend or inventory. The host's
+stated limits on archive entries and on per-file and total uncompressed bytes bound every read of
+a wheel archive from the first one, including the `METADATA` and `WHEEL` reads and the member
+classification of verification. A host stops reading a wheel at the first limit it would exceed
+and refuses it.
+
+The host then stages that target's complete closure into host-owned immutable storage. The
+closure only supplies the packages the realm imports. The driver loads the captured `entry` from
+the realm's captured files and binds handlers only from it, as **Handler identity** in
+[Python handlers](#python-handlers) says; no staged path or wheel member stands in for `entry`.
+Each wheel member has one effective staged path, the path the wheel format installs it at; in a
+`demo-1.0` wheel, for example, a `demo-1.0.data/purelib/pkg/data.json` member stages at
+`pkg/data.json`. A wheel whose archive repeats a member name is refused. Across that target's
+wheels and the pinned runtime's provided packages, and within each single wheel, the effective
+staged paths must be unique. Two members may share a directory, as namespace packages do, but a
+path that two members supply as a file, whether from the same wheel or from different sources,
+or as a file where another supplies a directory, is refused.
+
+Import names must be unique across the same sources, at the top level and for every submodule. A
+module file, such as `widget.py` or a native extension module named `widget`, and a package's
+`widget/__init__.py` each own the import name `widget`. Two owners of one import name are
+refused, as `widget.py` in one wheel and `widget/__init__.py` in another are, and so is a module
+file beside any member, from any source, under a directory of the same name at the same level,
+such as `widget.py` beside `widget/extra.py`. A directory without `__init__.py` owns no import
+name and may be shared, as namespace packages do.
+
+The staged closure is keyed by the captured artifact digest, the selected target, the pinned
+runtime identity and the driver's published name set. A wheel with an absolute or `..` path, a
+link, a `.pth` file, an editable or `direct_url.json` marker, or bytes past a limit is refused.
+The only import path entries are those the host creates. Standard-library modules and the
+driver's own modules resolve before any staged path and are never shadowed. The runtime inventory
+that the pinned runtime identity selects publishes the top-level module and package names its
+standard library owns, and the host publishes those its driver owns. A wheel that supplies one of
+those top-level names, as a module file such as `typing.py`, a package directory or a native
+module, is refused at staging. Nothing runs at verification or staging.
 
 **Refusal.** An absent runtime is not an invalid candidate. The host first runs the lock-wide
 checks: duplicate keys, lock version, the shape of every target record, a repeated
-`(target, runtime)` pair, grammar, and the file presence and digest of every wheel entry. A failure there refuses the candidate even on a host with no matching runtime. When those
-pass but the host has no supported runtime, or its runtime is disabled, or no target's
-`(target, runtime)` pair matches it, the candidate is not refused. The realm still loads its
-declarative content and its Python functions are unavailable, as under **Unavailable runtime**
-in [Python handlers](#python-handlers). Any other failure of the rules above is an invalid
-package candidate, and it refuses the candidate as a whole with the reason named, binds no
-function and runs no package code. A realm already admitted keeps its prior approved capture
-until revoked or superseded; a refused candidate never replaces it, and nothing falls back to
-partial packages.
+`(target, runtime)` pair, the grammar of every entry, provided entries included, and the file
+presence, digest and identity agreement of every wheel entry, within the archive read limits. A
+failure there refuses the candidate even on a host with no matching runtime. When those pass but
+the host has no supported runtime, or its runtime is disabled, or no target's `(target, runtime)`
+pair matches it, the candidate is not refused. The realm still loads its declarative content and
+its Python functions are unavailable, as under **Unavailable runtime** in
+[Python handlers](#python-handlers). Any other failure of the rules above is an invalid package
+candidate, and it refuses the candidate as a whole with the reason named, binds no function and
+runs no package code. A realm already admitted keeps its prior approved capture until revoked or
+superseded; a refused candidate never replaces it, and nothing falls back to partial packages.
 
 **What each proves.** A host checks the lock schema and the rules above. Separately, a lock or
 bundle that rebuilds to the same bytes from the same registry state is author-tool evidence, which
-the host neither requires nor checks. A bundle's `contentDigest` covers the captured files,
-not that reproducibility. A
-realized install, meaning the packages import and run on a backend, is later proof and is not
-claimed by admission.
+the host neither requires nor checks. A bundle's `contentDigest` covers the captured files, not
+that reproducibility. A realized install, meaning the packages import and run on a backend, is
+later proof and is not claimed by admission.
 
 **Checks.** Identical inputs give identical files and digest; each wheel hashes to its entry and
-file name; `tags` agree across the lock, filename and `WHEEL`; the closure is complete, minimal and unambiguous per
-target; provided entries match the reported inventory exactly; and a refused candidate leaves the
-prior capture invoking. A conformance suite must include fixtures covering the standard typing and
-metadata members the policy admits, and negative controls that refuse a `WHEEL` tag differing from
-the filename or lock, a `foo[bar]` requirement, a Wasm wheel with `Root-Is-Purelib: false` or a non-pure tag, and wheels whose disguised
-native member, `demo-1.0.data/platlib` member, script or unclassifiable member sits under
-pure-claiming metadata, while an extra-gated `Requires-Dist` stays inapplicable. It must also
-include negative controls that refuse an applicable direct reference, a lock with a duplicate
-key, a lock on a Docker host whose two non-matching Wasm targets repeat one `(target, runtime)`
-pair, a non-matching target with no `packages` field, a wheel that ships a top-level `typing.py`,
-and one `demo-1.0` wheel whose `pkg/data.json` and `demo-1.0.data/purelib/pkg/data.json` stage
-at the same path; a positive
-control in which `uvicorn[standard]>=0.12.0; extra == "standard"` stays inapplicable rather than
-refused; and a lock whose non-matching Wasm target holds a provided entry, which a Docker host
-admits. The suite must run without network access.
+file name; name and version agree across the lock, filename and `METADATA`, and `tags` across the
+lock, filename and `WHEEL`; the closure is complete, minimal and unambiguous per target; provided
+entries match the reported inventory exactly; and a refused candidate leaves the prior capture
+invoking. A conformance suite must include fixtures covering the standard typing and metadata
+members the policy admits, and negative controls that refuse a `WHEEL` tag differing from the
+filename or lock, a `foo[bar]` requirement, a Wasm wheel with `Root-Is-Purelib: false` or a
+non-pure tag, and wheels whose disguised native member, `demo-1.0.data/platlib` member, script or
+unclassifiable member sits under pure-claiming metadata, while an extra-gated `Requires-Dist`
+stays inapplicable. It must also include negative controls that refuse an applicable direct
+reference, a lock with a duplicate key, a lock on a Docker host whose two non-matching Wasm
+targets repeat one `(target, runtime)` pair, a non-matching target with no `packages` field, a
+wheel that ships a top-level `typing.py`, and one `demo-1.0` wheel whose `pkg/data.json` and
+`demo-1.0.data/purelib/pkg/data.json` stage at the same path. Further negative controls refuse a
+lock on a Docker host with a valid Docker target and a non-matching Wasm target whose correctly
+hashed wheel has a `METADATA` name differing from the lock, a provided entry on a non-matching
+Wasm target whose `name` or `version` is not a string or whose `provided` is not `true`, and one
+wheel supplying `widget.py` while another supplies `widget/__init__.py`. Positive controls cover
+`uvicorn[standard]>=0.12.0; extra == "standard"` staying inapplicable rather than refused, and a
+lock whose non-matching Wasm target holds a provided entry, which a Docker host admits. The suite
+must run without network access.
 
 ## Realm bundles
 
