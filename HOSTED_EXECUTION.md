@@ -932,7 +932,7 @@ no name repeated. `targets` is an array of target records. A target record has e
 (a string), `runtime` (a string) and `packages` (an array of entries); a missing field, an unknown
 field or a value of another JSON type is refused, and a missing `packages` is never read as
 empty. A lock lists a `(target, runtime)` pair at most once; a repeated pair is refused. These
-checks run on every target record, whether or not its pair matches the host.
+checks run on `direct` and on every target record, whether or not any pair matches the host.
 
 **Pins.** An entry is one of two disjoint shapes, and any other field set is refused. A wheel
 entry has exactly `name`, `version`, `filename` (the original wheel filename), `tags` and
@@ -945,9 +945,11 @@ and the wheel's own metadata must agree: the canonical distribution name and exa
 the lock, the filename and `METADATA`, and `tags` among the lock, what the filename yields and
 what the wheel's `WHEEL` `Tag` entries expand to. Any disagreement is refused. This identity
 agreement is a lock-wide check under **Staging and activation**, so it runs on every wheel entry
-of every target, whether or not that target matches the host. Ranges, URLs, paths, extras,
-source distributions and unknown fields are refused. A host runs no `pip`, build step, install
-hook, `setup.py` or other script a wheel carries, and contacts no registry.
+of every target, whether or not that target matches the host. The identity read refuses a wheel
+whose `.dist-info` holds more than one `METADATA` member or more than one `WHEEL` member; a host
+never picks one copy. Ranges, URLs, paths, extras, source distributions and unknown fields are
+refused. A host runs no `pip`, build step, install hook, `setup.py` or other script a wheel
+carries, and contacts no registry.
 
 **Driver and runtime.** The host selects and verifies its own configured pinned driver and runtime;
 a realm never supplies one. At admission the host retains the `(target, runtime)` pair it matched
@@ -1003,15 +1005,16 @@ driver stages only admitted files and disables wheel script registration and dyn
 wheel code.
 
 **Staging and activation.** Before activation the host runs the lock-wide checks on every target
-in the lock: the shape of every target record, the grammar of every entry, provided entries
-included, that no `(target, runtime)` pair repeats, and the file presence, digest and identity
-agreement under **Pins** of every wheel entry. A provided entry has no file or digest. Beyond its
-shape and grammar, it is checked against the pinned runtime inventory only when it belongs to the
-target whose `(target, runtime)` pair matches the host. Tag support, closure, compatibility, the
-runtime inventory and staging apply only to that matching target; entries of other targets,
-provided entries included, are not checked against this host's backend or inventory. The host's
-stated limits on archive entries and on per-file and total uncompressed bytes bound every read of
-a wheel archive from the first one, including the `METADATA` and `WHEEL` reads and the member
+in the lock: the shape of `direct` and of every target record, the grammar of every entry,
+provided entries included, that no `(target, runtime)` pair repeats, and the file presence,
+digest and identity agreement under **Pins** of every wheel entry, with its single `METADATA` and
+`WHEEL` member. A provided entry has no file or digest. Beyond its shape and grammar, it is
+checked against the pinned runtime inventory only when it belongs to the target whose
+`(target, runtime)` pair matches the host. Tag support, closure, compatibility, the runtime
+inventory and staging apply only to that matching target; entries of other targets, provided
+entries included, are not checked against this host's backend or inventory. The host's stated
+limits on archive entries and on per-file and total uncompressed bytes bound every read of a
+wheel archive from the first one, including the `METADATA` and `WHEEL` reads and the member
 classification of verification. A host stops reading a wheel at the first limit it would exceed
 and refuses it.
 
@@ -1046,17 +1049,19 @@ those top-level names, as a module file such as `typing.py`, a package directory
 module, is refused at staging. Nothing runs at verification or staging.
 
 **Refusal.** An absent runtime is not an invalid candidate. The host first runs the lock-wide
-checks: duplicate keys, lock version, the shape of every target record, a repeated
+checks: duplicate keys, lock version, the shape of `direct` under **Targets** (an array of
+strings, each a canonical name, none repeated), the shape of every target record, a repeated
 `(target, runtime)` pair, the grammar of every entry, provided entries included, and the file
-presence, digest and identity agreement of every wheel entry, within the archive read limits. A
-failure there refuses the candidate even on a host with no matching runtime. When those pass but
-the host has no supported runtime, or its runtime is disabled, or no target's `(target, runtime)`
-pair matches it, the candidate is not refused. The realm still loads its declarative content and
-its Python functions are unavailable, as under **Unavailable runtime** in
-[Python handlers](#python-handlers). Any other failure of the rules above is an invalid package
-candidate, and it refuses the candidate as a whole with the reason named, binds no function and
-runs no package code. A realm already admitted keeps its prior approved capture until revoked or
-superseded; a refused candidate never replaces it, and nothing falls back to partial packages.
+presence, digest and identity agreement of every wheel entry, with its single `METADATA` and
+`WHEEL` member, within the archive read limits. A failure there refuses the candidate even on a
+host with no matching runtime. When those pass but the host has no supported runtime, or its
+runtime is disabled, or no target's `(target, runtime)` pair matches it, the candidate is not
+refused. The realm still loads its declarative content and its Python functions are unavailable,
+as under **Unavailable runtime** in [Python handlers](#python-handlers). Any other failure of the
+rules above is an invalid package candidate, and it refuses the candidate as a whole with the
+reason named, binds no function and runs no package code. A realm already admitted keeps its prior
+approved capture until revoked or superseded; a refused candidate never replaces it, and nothing
+falls back to partial packages.
 
 **What each proves.** A host checks the lock schema and the rules above. Separately, a lock or
 bundle that rebuilds to the same bytes from the same registry state is author-tool evidence, which
@@ -1081,7 +1086,12 @@ wheel that ships a top-level `typing.py`, and one `demo-1.0` wheel whose `pkg/da
 lock on a Docker host with a valid Docker target and a non-matching Wasm target whose correctly
 hashed wheel has a `METADATA` name differing from the lock, a provided entry on a non-matching
 Wasm target whose `name` or `version` is not a string or whose `provided` is not `true`, and one
-wheel supplying `widget.py` while another supplies `widget/__init__.py`. Positive controls cover
+wheel supplying `widget.py` while another supplies `widget/__init__.py`. On a host with no
+matching runtime, negative controls refuse a lock whose `direct` repeats a name, one whose
+`direct` holds a non-string entry such as `1`, and one whose `direct` holds a non-canonical name
+such as `Markdown_It_Py`. A negative control refuses a lock on a Docker host with a valid Docker
+target and a non-matching Wasm target whose correctly hashed wheel has two `METADATA` members,
+only one of which agrees with the lock. Positive controls cover
 `uvicorn[standard]>=0.12.0; extra == "standard"` staying inapplicable rather than refused, and a
 lock whose non-matching Wasm target holds a provided entry, which a Docker host admits. The suite
 must run without network access.
