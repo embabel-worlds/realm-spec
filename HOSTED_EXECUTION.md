@@ -768,6 +768,10 @@ changes it. Both rows may share the same source.
 | `"wasm"` | Wasm. The host must run the handler on a supported Python Wasm runtime, or refuse it as under **Unavailable runtime** below |
 | absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists; otherwise the conflict below |
 
+For `runtime: "python"`, a `dist/handlers.wasm` beside `wasm/handlers.py` is the placement conflict
+in every row: `"wasm"`, `"docker"` and absent alike. The host never runs that bundle in place of
+the source, and never ignores it silently, so a stale bundle is always reported.
+
 A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
 and handlers declared, the host infers nothing from any other path. A custom `entry` is any path
 other than `wasm/handlers.py`, and it requires an explicit `host` even when it is a valid
@@ -795,7 +799,10 @@ as a verb, because Python cannot define a function with that name. Soft keywords
 as `$ref` or `naïve`, refuses binding. The verb binds the exact module-level name in `entry`
 (default `wasm/handlers.py`), spelled and cased identically, and that name must be a synchronous
 `def`. A missing name, a non-function, an `async def` or a generator refuses binding, naming the
-handler. No other name, attribute or file stands in for it. In this function slice a handler with
+handler. Binding may run `entry` to make that check. The inspection runs under the same deadline
+and host limits as a call, with no new brokered calls, and its module state is discarded
+afterward. A timeout or failure refuses binding and names the handler and the reason. No other
+name, attribute or file stands in for it. In this function slice a handler with
 `className`, or `onType`, is refused for Python, pending a contract for type methods.
 
 **Call.** The host calls `verb(input, ctx)` once per dispatch, in module state created for that
