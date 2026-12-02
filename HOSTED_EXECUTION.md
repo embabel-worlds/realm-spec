@@ -904,6 +904,13 @@ unknown top-level field is refused. A lock whose JSON repeats a key at any depth
 [browser app declarations](#captured-browser-apps) refuse duplicate keys. A host never keeps
 the first or the last value.
 
+**Targets.** `direct` is an array of strings, each a canonical lowercase distribution name, with
+no name repeated. `targets` is an array of target records. A target record has exactly `target`
+(a string), `runtime` (a string) and `packages` (an array of entries); a missing field, an unknown
+field or a value of another JSON type is refused, and a missing `packages` is never read as
+empty. A lock lists a `(target, runtime)` pair at most once; a repeated pair is refused. These
+checks run on every target record, whether or not its pair matches the host.
+
 **Pins.** An entry is one of two disjoint shapes, and any other field set is refused. A wheel
 entry has exactly `name` (canonical lowercase), `version` (exact), `filename` (the original wheel
 filename), `tags` and `sha256`. `tags` is the filename's expanded compatibility tags, normalized
@@ -938,8 +945,9 @@ version satisfies it, and every `direct` name must have an entry. Entries unreac
 
 **Compatibility.** A host binds a target only when its `target` and `runtime` equal what the host
 reports and, for every wheel, at least one of its expanded tags is supported by that target and
-its `Requires-Python`, when present, admits the reported runtime's Python version. A realm lists a
-`(target, runtime)` pair at most once; duplicates are refused.
+its `Requires-Python`, when present, admits the reported runtime's Python version. A repeated
+`(target, runtime)` pair is a lock-wide failure under **Targets**, refused before any target is
+matched.
 
 - A compatible pure-Python wheel is admitted on either backend; its tags need not be exactly
   `py3-none-any`. On Wasm, purity needs `WHEEL` `Root-Is-Purelib: true`, every expanded tag with
@@ -956,13 +964,15 @@ its `Requires-Python`, when present, admits the reported runtime's Python versio
 wheel file-admission policy. All hosts reporting that pair apply the same policy. Changing the
 policy requires a new target or runtime identifier. The policy defines the accepted member paths
 and a deterministic classification rule using each member's path and content. It applies to
-every archive member, including root files, `.dist-info` and every `.data` subtree. The host
-refuses a wheel containing `.data/platlib`, `.data/scripts`, native payloads or members the policy
-cannot classify or admit. The Wasm driver stages only admitted files and disables wheel script
+every archive member, including root files, `.dist-info` and every subtree of the wheel's
+`{distribution}-{version}.data` directory. The host refuses a wheel containing a `platlib` or
+`scripts` subtree there, such as `demo-1.0.data/platlib` or `demo-1.0.data/scripts` in a
+`demo-1.0` wheel, native payloads or members the policy cannot classify or admit. The Wasm driver stages only admitted files and disables wheel script
 registration and dynamic loading of wheel code.
 
-**Staging and activation.** Before activation the host checks the grammar of every entry of every
-target in the lock, and the file presence and digest of every wheel entry of every target. A
+**Staging and activation.** Before activation the host checks the shape of every target record
+and the grammar of every entry of every target in the lock, that no `(target, runtime)` pair
+repeats, and the file presence and digest of every wheel entry of every target. A
 provided entry has no file or digest. Beyond its shape, it is checked against the pinned runtime
 inventory only when it belongs to the target whose `(target, runtime)` pair matches the host.
 Tags, closure, compatibility, the runtime inventory and staging apply only to that matching
@@ -970,20 +980,24 @@ target; entries of other targets, provided entries included, are not checked aga
 backend or inventory. It then stages that target's complete closure into host-owned immutable
 storage and binds functions only from that. Staging is bounded by the host's stated limits on
 entries, per-file and total uncompressed bytes. Each wheel member has one effective staged path,
-the path the wheel format installs it at; a `.data/purelib/pkg/data.json` member, for example,
-stages at `pkg/data.json`. A wheel whose archive repeats a member name is refused. Across that
+the path the wheel format installs it at; in a `demo-1.0` wheel, for example, a
+`demo-1.0.data/purelib/pkg/data.json` member stages at `pkg/data.json`. A wheel whose archive repeats a member name is refused. Across that
 target's wheels and the pinned runtime's provided packages, and within each single wheel, the
 effective staged paths must be unique. Two members may share a directory, as namespace packages
 do, but a path that two members supply as a file, whether from the same wheel or from different
 sources, or as a file where another supplies a directory, is refused. The staged closure is keyed by
 the captured artifact digest, the selected target and the pinned runtime identity. A wheel with an absolute
 or `..` path, a link, a `.pth` file, an editable or `direct_url.json` marker, or bytes past a
-limit is refused. The only import path entries are those the host creates. Nothing runs at
-verification or staging.
+limit is refused. The only import path entries are those the host creates. Standard-library
+modules and the driver's own modules resolve before any staged path and are never shadowed. The
+pinned runtime identity publishes the top-level module and package names its standard library
+owns, and the host publishes those its driver owns. A wheel that supplies one of those top-level
+names, as a module file such as `typing.py`, a package directory or a native module, is refused
+at staging. Nothing runs at verification or staging.
 
 **Refusal.** An absent runtime is not an invalid candidate. The host first runs the lock-wide
-checks: duplicate keys, lock version, grammar, and the file presence and digest of every wheel
-entry. A failure there refuses the candidate even on a host with no matching runtime. When those
+checks: duplicate keys, lock version, the shape of every target record, a repeated
+`(target, runtime)` pair, grammar, and the file presence and digest of every wheel entry. A failure there refuses the candidate even on a host with no matching runtime. When those
 pass but the host has no supported runtime, or its runtime is disabled, or no target's
 `(target, runtime)` pair matches it, the candidate is not refused. The realm still loads its
 declarative content and its Python functions are unavailable, as under **Unavailable runtime**
@@ -1006,10 +1020,13 @@ target; provided entries match the reported inventory exactly; and a refused can
 prior capture invoking. A conformance suite must include fixtures covering the standard typing and
 metadata members the policy admits, and negative controls that refuse a `WHEEL` tag differing from
 the filename or lock, a `foo[bar]` requirement, a Wasm wheel with `Root-Is-Purelib: false` or a non-pure tag, and wheels whose disguised
-native member, `.data/platlib` member, script or unclassifiable member sits under pure-claiming
-metadata, while an extra-gated `Requires-Dist` stays inapplicable. It must also include negative
-controls that refuse an applicable direct reference, a lock with a duplicate key, and one wheel
-whose `pkg/data.json` and `.data/purelib/pkg/data.json` stage at the same path; a positive
+native member, `demo-1.0.data/platlib` member, script or unclassifiable member sits under
+pure-claiming metadata, while an extra-gated `Requires-Dist` stays inapplicable. It must also
+include negative controls that refuse an applicable direct reference, a lock with a duplicate
+key, a lock on a Docker host whose two non-matching Wasm targets repeat one `(target, runtime)`
+pair, a non-matching target with no `packages` field, a wheel that ships a top-level `typing.py`,
+and one `demo-1.0` wheel whose `pkg/data.json` and `demo-1.0.data/purelib/pkg/data.json` stage
+at the same path; a positive
 control in which `uvicorn[standard]>=0.12.0; extra == "standard"` stays inapplicable rather than
 refused; and a lock whose non-matching Wasm target holds a provided entry, which a Docker host
 admits. The suite must run without network access.
