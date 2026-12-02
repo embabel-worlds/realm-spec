@@ -4478,7 +4478,10 @@ page runs in a sandboxed frame with no network: it reaches the realm only throug
 `realm.call(handler, arguments)`, one call at a time, and everything it needs is inlined into
 the page. The rest of this section describes the conventional app runtime, which a captured
 page does not get. See [captured browser apps](HOSTED_EXECUTION.md#captured-browser-apps) for
-the declaration, the operator's size limits (10 MiB by default) and the bridge.
+the declaration, the operator's size limits (10 MiB by default) and the bridge. An app that a
+`realm.ts` declares under [`apps`](TYPESCRIPT_REALMS.md#apps), in either profile, gets the
+same sandbox, bridge, limits and approvals. Its declaration is the `apps` entry in `realm.ts`,
+and it needs no `.app.json` file.
 
 Realm apps must use the same architecture as vibe-coded apps: tool-gateway calls via `fetch('/api/v1/tools/{name}')`, no direct external fetches. They have access to all the user's tools (MCP, learned APIs, etc.) because they run in the user's authenticated session.
 

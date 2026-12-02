@@ -15,10 +15,12 @@ follow the [glossary](GLOSSARY.md#source-and-dependency-identity).
 Most examples below use `execution: "captured"`. A captured realm runs from a verified copy
 the owner has admitted, with separately approved capabilities. A conventional realm omits
 `execution` or sets it to `"conventional"`; its capabilities follow the conventional sections
-of the [main specification](README.md). `triggers`, `queries`, `apps`, `credentials`,
-`dataPipes`, `capturedLenses`, `watches`, `graphql`, `views`, `skills` and `capabilities` use
-the captured profile here. `goals`, `producers`, `apis` and `channels` have different forms
-in the two profiles. A host must refuse a declaration in the wrong profile, naming the field.
+of the [main specification](README.md). `apps`, `capturedLenses` and `watches` have the same
+form and rules in both profiles, so a conventional realm may declare them as this document
+specifies. `triggers`, `queries`, `credentials`, `dataPipes`, `graphql`, `views`, `skills`
+and `capabilities` use the captured profile here. `goals`, `producers`, `apis` and `channels`
+have different forms in the two profiles. A host must refuse a declaration in the wrong profile,
+naming the field.
 
 ### Source selection and legacy compatibility
 
@@ -82,8 +84,9 @@ supported JSON Schema subset before the host accepts the definition.
 
 In the captured profile, the host must refuse control characters, including newlines, and
 unpaired surrogates in the text fields of goals, triggers, producers, lenses, watches, data
-pipes, view references, apps, credentials and API entries. This validation applies regardless
-of SDK checks.
+pipes, view references, apps, credentials and API entries. In a conventional realm, the same
+refusal applies to the text fields of `apps`, `capturedLenses` and `watches`. This
+validation applies regardless of SDK checks.
 
 A host that cannot safely evaluate a definition must refuse it. Definition evaluation uses
 only permitted imports and explicitly referenced resources. Adjacent legacy declarations
@@ -1280,7 +1283,9 @@ goal when it loads. An SDK may warn earlier without treating an external type as
 ## Lenses and watches
 
 A captured lens is a view the owner opens, produced by one of the realm's handlers. A watch
-re-reads a lens on a schedule and tells the owner about new items. Declare them together with
+re-reads a lens on a schedule and tells the owner about new items. A captured or conventional
+realm may declare `capturedLenses` on its own, or with `watches`, in the form below. Declare
+them together with
 `watching`, so a watch can only name a lens declared beside it. `watching` takes both blocks,
 `capturedLenses` and `watches`:
 
@@ -1331,6 +1336,7 @@ watch on its own, and approving a watch approves nothing else.
 ## Apps
 
 A captured app is an HTML page the owner opens, running in a sandboxed frame with no network.
+A conventional realm may declare `apps` in the same form, and the rules below apply to it.
 
 ```typescript
 apps: {
