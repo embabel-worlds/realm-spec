@@ -778,12 +778,15 @@ orders them. This conflict is not fixed by changing `host`, so its reason names 
 placement diagnostic does.
 
 **Missing entry.** When the realm declares at least one handler and the effective entry file does
-not exist, the realm is refused with its own reason, separate from the placement conflicts. With
-no declared `entry`, the reason names the missing `wasm/handlers.py`. With a declared `entry`, it
-names that path. The fix is to add the file or point `entry` at one that exists. Setting `host`
-cannot supply a file, so the reason does not suggest a `host:` value. The absent-host row above
-points here. A data-only realm, with no handlers, needs no entry, so a missing `wasm/handlers.py`
-never refuses it. If such a realm declares an `entry` anyway, that path must still exist, as
+not exist, the host refuses handler binding with its own reason, separate from the placement
+conflicts. As with those conflicts and the unbuildable entry of
+[realm metadata](TYPESCRIPT_REALMS.md#realm-metadata), the realm registers no functions, but its
+declarative content, types included, still loads. With no declared `entry`, the reason names the
+missing `wasm/handlers.py`. With a declared `entry`, it names that path. The fix is to add the file
+or point `entry` at one that exists. Setting `host` cannot supply a file, so the reason does not
+suggest a `host:` value. The absent-host row above points here. A data-only realm, with no
+handlers, needs no entry, so a missing `wasm/handlers.py` refuses nothing. If such a realm declares
+an `entry` anyway, that path must still exist, as
 [realm metadata](TYPESCRIPT_REALMS.md#realm-metadata) requires of every explicit `entry`.
 
 A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
@@ -824,9 +827,13 @@ as `$ref` or `naïve`, refuses binding. The verb binds the exact module-level na
 `def`. A missing name, a non-function, an `async def` or a generator refuses binding, naming the
 handler. The function must also accept the call `verb(input, ctx)`. This is the only arity
 test: passing exactly two positional arguments, and nothing else, to the signature must leave no
-required parameter unfilled. It is the check Python's `inspect.signature(verb).bind(input, ctx)`
-makes. So `def greet(input, ctx)`, `def greet(input, ctx, extra=1)`,
-`def greet(input, ctx, *rest)`, `def greet(input, *rest)` and `def greet(*args)` all bind.
+required parameter unfilled. The test uses the signature reported by the object bound to the
+name, which is the callable dispatch calls, after any decorators. It never follows `__wrapped__`
+to a function a decorator wraps. It is the check Python's
+`inspect.signature(verb, follow_wrapped=False).bind(input, ctx)` makes. So `def greet(input, ctx)`,
+`def greet(input, ctx, extra=1)`, `def greet(input, ctx, *rest)`, `def greet(input, *rest)` and
+`def greet(*args)` all bind, and so does a `functools.wraps` wrapper `def wrapper(input, ctx)`
+around a one-argument function, because dispatch calls the wrapper.
 `def greet(input)` cannot take two positional arguments, and `def greet(input, ctx, extra)` and
 `def greet(input, ctx, *, mode)` leave a required parameter unfilled, so each refuses binding,
 naming the handler and the reason. Binding may run `entry` to make that check. The inspection
@@ -842,6 +849,11 @@ scratch files or the environment is observable to any later dispatch. Persistenc
 and the realm is admitted to, such as [dependency state](TYPESCRIPT_REALMS.md#dependency-state),
 may survive as its own contract says. `input` is a JSON object, checked by
 the [handler schema profile](README.md#captured-handler-schema-profile) before the call.
+A number written in the JSON text as an integer, with no fraction or exponent, reaches the handler
+as an `int` with its exact value. Every other number reaches it as a `float`, so `2.0` and `1e2`
+arrive as `float`. A number whose `float` would not be finite, such as `1e400`, is never
+delivered as an infinity: the call does not run and ends as the fixed refusal of
+*Failure detail* below. So `input` is always a JSON value as the next paragraph defines it.
 
 The return value must be a JSON value, the Python form of the JSON-serializable return a
 TypeScript handler gives. A JSON value is built only from `dict` with `str` keys, `list`, `str`,
