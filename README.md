@@ -766,7 +766,7 @@ A virtual type declares one or more `virtualJoins:`. Each says how the type is r
           id: id
 ```
 
-`virtualJoins` fields: `anchorLabel`, `relationship`, `keyField`, `recordKeyField` (defaults to `keyField` — a same-property id-match), `producer`, optional `materializedKeyField` (the property on every fetched TARGET record that holds this join's key — see *Finding a virtual node by its key* below), optional `brings` (declared sub-graph), `maxAnchors`/`maxFanoutTotal` (caps). For a join to an **external-identity node** (a bridge like `GitHubIdentity` / `HubSpotOwner`), declare a `resolve:` rule chain + `writeThrough`/`refreshAfter` instead — see **Identity bridges** below (`persist: true` is the older eager-only form, and is refused on a join that is not a bridge — VIRTUAL_CYPHER §5.2.1). There is no flag that keeps a MINTED anchor: an unbound back-hop mints one per `materializedKeyField` value for the length of the query, and keeping a discovered identity is a bridge's job. A list with more than one entry, or any join that can fan in, requires an `identity` property so convergent paths dedupe to one node.
+`virtualJoins` fields: `anchorLabel`, `relationship`, `keyField`, `recordKeyField` (defaults to `keyField` — a same-property id-match), `producer`, optional `materializedKeyField` (the property on every fetched TARGET record that holds this join's key — see *Finding a virtual node by its key* below), optional `sweepDoor` (the whole-book producer read in this join's place — see *Which book a sweep reads* below), optional `brings` (declared sub-graph), `maxAnchors`/`maxFanoutTotal` (caps). For a join to an **external-identity node** (a bridge like `GitHubIdentity` / `HubSpotOwner`), declare a `resolve:` rule chain + `writeThrough`/`refreshAfter` instead — see **Identity bridges** below (`persist: true` is the older eager-only form, and is refused on a join that is not a bridge — VIRTUAL_CYPHER §5.2.1). There is no flag that keeps a MINTED anchor: an unbound back-hop mints one per `materializedKeyField` value for the length of the query, and keeping a discovered identity is a bridge's job. A list with more than one entry, or any join that can fan in, requires an `identity` property so convergent paths dedupe to one node.
 
 The query may only reach a virtual label by **traversing a declared join from a bound anchor** — a naked `MATCH (hc:HubSpotContact)` is rejected. Every materialized node carries the extra `:Virtual` label, a `dateRetrieved` ISO-8601 timestamp, and the host-bound `worldId`, `contextId`, and access-policy revision (so the normal scope rewriter matches it) — bookkeeping that `labels()`, `keys()` and `properties()` leave out, so a fetched node reads as the stored record would ([VIRTUAL_CYPHER.md §2](VIRTUAL_CYPHER.md#2-the-execution-model)); the user's query runs through the rewriter unchanged, and the whole materialization is rolled back when the query completes.
 
@@ -786,6 +786,16 @@ A query may also reach a virtual node by **pinning the anchor with a literal** �
 ```
 
 Then the target can be matched by that property directly, with no door written: `MATCH (p:BiblePerson {name:'Moses'})` — or `WHERE p.name = 'Moses'`, `WHERE p.name IN [...]`, or a value bound upstream — is answered as if `(:BibleNameQuery {name:'Moses'})-[:NAMED]->(p)` had been written, and `p` anchors any join that leaves it (`(p)-[:FATHER*]->(a:BiblePerson)`). The query's own predicate still applies to the fetched rows with Cypher's semantics, so a producer that matches keys case-insensitively may fetch rows an exact `=` then filters out. The declaration is required: a target property that merely shares the key's name is never treated as the key, because fetching by a coincidence of spelling answers a different question with full confidence. Without it the bare match is still rejected as a naked scan, and the rejection names the keyed form when one is declared. When several joins declare a `materializedKeyField` the query pins, the first in declaration order is taken.
+
+**Which book a sweep reads: `sweepDoor`.** When a keyed join has more keys than one fetch may ask for, or the keys would cost more than reading the book, the engine reads a whole-book door in its place and links the records back by the join's `materializedKeyField` (or, on a spine edge, by `ridesHub`). Undeclared, that book is the target type's implicit door, which is right only when it holds every record the join could return. When it does not (an implicit door over ACTIVE subscriptions, beside a join over subscriptions of every status), name the book that does:
+
+```yaml
+- { anchorLabel: Customer, relationship: HAS_ANY_SUBSCRIPTION, keyField: externalId,
+    recordKeyField: customerExternalId, producer: subscriptionsByCustomerAnyStatus,
+    materializedKeyField: customerExternalId, sweepDoor: subscriptionsAnyStatus }
+```
+
+The sweep then reads that book and no other, spine edges included. The engine cannot check a population, so `sweepDoor` is the author's assertion that its records are a superset of the join's, like `ridesHub` and `implicitDoor`. Loading refuses a `sweepDoor` that names no other book join on the type, and a `sweepDoor` on a join with nothing to link the read back (no `materializedKeyField` and no `ridesHub`).
 
 ### `producers/`
 
@@ -822,6 +832,37 @@ Producers are the source-specific fetchers a `virtualJoins.producer` references 
   datasource: warehouse           # a realm/world SQL datasource (sql/datasources.yml)
   query: "SELECT id, customer_email, total FROM orders WHERE customer_email IN (:keys)"
 ```
+
+A `kind: sql` producer's `datasource` names an entry of the realm's `sql/datasources.yml` (or of the
+world's own `config/sql/datasources.yml`, for a database the owner connected). A realm's entry is
+keyed the way an API entry is, so the realm carries no host, database or user of its own and installs
+anywhere: `${VAR}` in `jdbcUrl` and `username` resolves from the realm's [`keys.yml`](#keysyml--the-keys-a-realm-needs)
+when the realm loads, as an API entry's `server-variables` do, and `passwordEnv` may name a declared
+secret key, read from the owner's keys before the process environment. `credential` (a wallet item
+named for the datasource) keeps precedence over `passwordEnv` where both are given.
+
+```yaml
+# sql/datasources.yml
+- name: warehouse
+  jdbcUrl: "${WAREHOUSE_JDBC_URL}"      # a key the realm declares; never a literal host
+  username: "${WAREHOUSE_USER}"
+  passwordEnv: WAREHOUSE_PASSWORD        # a declared secret key, else an ops environment variable
+
+# keys.yml — the datasource's connection is a key the owner sets once
+- name: warehouse
+  displayName: Warehouse database
+  fields:
+    - { variable: WAREHOUSE_JDBC_URL, displayName: JDBC URL, secret: false }
+    - { variable: WAREHOUSE_USER, displayName: User, secret: false }
+    - { variable: WAREHOUSE_PASSWORD, displayName: Password }
+  validate: { datasource: warehouse }    # the host opens it and asks SELECT 1
+```
+
+A realm names only its own keys here too: a `${VAR}` that the realm's `keys.yml` does not declare is
+refused when the realm loads, with a problem naming the datasource and the variable, and so is one
+that is declared but not set — the datasource is not registered until the key is, and a literal
+`${…}` never reaches a JDBC driver. Setting the key and refreshing the realms registers it. The
+world's own `config/sql/datasources.yml` is read as written, with no keys to resolve from.
 
 `keyArg` and a pushdown rule's `argPath` are paths into `args`: a dot descends into an object
 and a digit indexes a list, so `filterGroups.0.filters.0.values` builds the nested body above.
@@ -1015,7 +1056,7 @@ pushdown:
   - property: html_url            # the target-node property the predicate is on
     op: CONTAINS                  # CONTAINS (the default when op is left out), EQUALS, IN, or a range
     qualifier: "repo:{value}"     # native fragment; {value} ← the predicate's value
-    valuePattern: '…([\w.-]+/[\w.-]+?)(?:/|$)'   # optional regex; group 1 replaces {value}
+    valuePattern: '…([\w.-]+/[\w.-]+?)(?:/|$)'   # optional regex; group 1 replaces {value} (the whole match when it has no group)
 ```
 
 So `WHERE i.html_url CONTAINS 'acme-corp/widgets'` turns `is:issue author:X {filters}` into `is:issue author:X repo:acme-corp/widgets` — one scoped search instead of fetching the author's thousands and intersecting in the graph. The mapping is declarative and source-specific; the engine knows nothing of `repo:`.
@@ -1023,6 +1064,24 @@ So `WHERE i.html_url CONTAINS 'acme-corp/widgets'` turns `is:issue author:X {fil
 **Only a LITERAL is pushed.** `run.created_at >= '2026-09-16T00:00:00Z'` renders into the source's filter; `run.created_at >= toString(datetime() - duration({days: 7}))` does not — the value is not known when the fetch is planned, so the fetch is broad and the comparison is applied in the graph. A view's declared params become literals before the query is read (VIRTUAL_CYPHER §7.6.1), which is how a windowed view gets a pushed-down window: take `since` as a parameter and let the app or the asker supply the date. A relative window ("the last 7 days") cannot be pushed by any spelling; say so in the view's description and bound the fetch with `paging.maxPages`.
 
 **Every common spelling of a date reaches a temporal rule.** A range bound (`>`, `>=`, `<`, `<=`) that fails a rule's `valuePattern` as written is tried once more in its canonical UTC spelling, `yyyy-MM-ddTHH:mm:ssZ`, and the pattern decides again: `'2026-10-22'`, `'2026-10-22T00:00:00+00:00'`, `'2026-10-22T00:00:00.000Z'`, `'2026-10-22 00:00:00'` and `'2026-10-22T00:00:00'` all reach a `since:` rule declared on that form as `2026-10-22T00:00:00Z`. A bare date is midnight UTC; a date-time with no zone is read as UTC. The source keeps exactly the rows the graph's own comparison keeps: under `>` and `<=` the bound sent is the second before the instant, since a stored `…T00:00:00Z` sorts after the bare `'2026-10-22'`. A spelling the graph compares differently — an offset other than zero (`…T02:00:00+02:00`), or a space before a time other than midnight — is not re-spelled, and nor is an equality (`= '2026-10-22'` names a day, which midnight is not). A value that still fails the pattern stays a graph-side filter, as before, and is now **said**: see `PUSHDOWN_VALUE_UNMATCHED` (VIRTUAL_CYPHER §diagnostics).
+
+**A rule can say how its source spells a date: `format:`.** Some sources compare a date or date-time only in their own spelling and refuse any other; one answers HTTP 500 to `'2000-01-01T00:00:00Z'` because it expects `'2000-01-01 00:00:00'`. A rule may declare `format:`, a `java.time` pattern for that spelling. Every ISO-8601 spelling of a range bound (a bare date, `Z`, `+00:00`, a fraction, no zone) is then re-spelled into it, in UTC, before `valuePattern` sees it, and the bound is the instant the graph's own comparison of the written text keeps (the second before it under `>` and `<=`, as above). A pattern with no time of day (`yyyy-MM-dd`) is a date column, and takes only bare dates. An equality, and each `IN` member, is taken only in the canonical spelling. A bound that cannot be said exactly in the format is not sent, and `PUSHDOWN_VALUE_UNMATCHED` names the format.
+
+```yaml
+- { property: create_date, op: GREATER_THAN_OR_EQUAL, argPath: "domain.-",
+    clause: ["create_date", ">=", "{value}"], format: "yyyy-MM-dd HH:mm:ss" }
+```
+
+The source's spelling and the graph's should agree, or a bound sent correctly is compared wrongly when the records come back. Store the property as ISO-8601 UTC with a `compute:` when the source returns its own spelling: `create_date: "CASE r.create_date WHEN false THEN null ELSE replace(r.create_date, ' ', 'T') + 'Z' END"`. That also lets the host's date functions (`datetime(x.create_date)`) read it, since they take ISO-8601 text only.
+
+**A source that compares by the day: `granularity: day`.** Some sources compare a date only by the day and offer only strict comparisons. A rule declaring `granularity: day` also takes the inclusive (or strict) partner of its own operator on a BARE date, with the date moved by a day. Under a `>` rule, `>= D` is sent as `> D-1`. Under a `<` rule, `<= D` is sent as `< D+1`. The mirrors apply under `>=` and `<=` rules. Over stored bare dates, the two keep the same rows. A bound with a time of day is not moved, and stays a graph-side filter, said as `PUSHDOWN_VALUE_UNMATCHED`. Any other granularity is refused at load.
+
+```yaml
+- { property: openedOn, op: GREATER_THAN, argPath: payload.-, granularity: day,
+    valuePattern: '^(\d{4}-\d{2}-\d{2})$',
+    clause: { attribute_key: opened_on, filter_operator: is_greater_than, values: ["{value}"] } }
+# WHERE c.openedOn >= '2026-09-01' is sent as is_greater_than 2026-08-31
+```
 
 **Three consequences of "attached" predicates, verified the hard way (2026-09-23) and the first two re-measured (2026-10-17) now that a predicate over a projected name is pushed like any other:**
 
@@ -1142,6 +1201,18 @@ paging: { style: cursor, size: 100, maxPages: 10, cursorParam: after, cursorPath
 | `size` | 100 | Records per page (set to the endpoint's max). |
 | `maxPages` | 5 | Hard cap on pages fetched, independent of page numbers. `startPage: 0, maxPages: 2` fetches pages 0 and 1. For page-number or offset paging, a `total` reported on page one may extend it up to twice `maxPages` (VIRTUAL_CYPHER §5.3). |
 | `cursorParam` / `cursorPath` | `after` / — | Cursor style only: request arg + JSONPath to the next cursor. `startPage` is ignored. |
+| `total` | — | Page-number or offset style: JSONPath to the count of the whole collection on a page (`meta.total_count`). With it the pages after the first are fetched together, and a short page that the total says is not the last is reported (VIRTUAL_CYPHER §5.3). |
+| `totalIgnores` | `[]` | Request parameters the `total` does NOT count by. A read that sends a filter under one of them is walked as though no `total` were declared. See below. |
+| `totalRespects` | — | The other spelling: the only parameters the `total` counts by. A read whose pushed filters are not all among them is walked without the total. Omitted, the total is trusted for every read `totalIgnores` does not exclude. |
+
+**A total that does not count every filter: `totalIgnores` / `totalRespects`.** Some sources report a collection's total without applying every filter the request carried. One billing API answers a request for one customer's 13 invoices with the book's `total_count` of 4,638. Read as the walk's total, that announces pages that do not exist, and the exact 13 is reported as a possibly incomplete answer. Name the parameters the total ignores, as the SOURCE's parameter names (the first segment of a pushdown rule's `argPath`):
+
+```yaml
+paging: { style: page, param: page, size: 200, maxPages: 250,
+          total: meta.total_count, totalIgnores: [external_customer_id] }
+```
+
+A read that sends a filter under a listed parameter is walked to a short page with no total: it reports nothing the total cannot vouch for, and it fetches its pages one after another. Every other read keeps the total. `totalRespects: [status, currency]` says the same thing from the other side, for a source whose total counts by only a few of its parameters: the total holds only when every pushed filter is sent under one of those. Check each parameter before declaring it: call the source with the filter and walk the records, and the declared total should equal the walked count wherever it is trusted.
 
 Omitting `startPage` preserves one-based requests (`1, 2, …`). A negative value is invalid. For either starting convention, a short page ends the walk normally; a full final page at `maxPages` reports the existing truncation warning.
 
@@ -2356,18 +2427,26 @@ once.
 
 ### Validation
 
-`validate` names **one of the realm's own API operations** and the arguments to call it with. To check
-a candidate value, the host calls that operation with the value bound into the entry's credential
-slot, using the API's declared auth. The call is the host's, made through the gateway like any other;
-the realm never sees the value.
+`validate` names **one of the realm's own API operations** and the arguments to call it with, or **one
+of the realm's own SQL datasources**. To check a candidate value against an API, the host calls that
+operation with the value bound into the entry's credential slot, using the API's declared auth. The
+call is the host's, made through the gateway like any other; the realm never sees the value. To check
+it against a datasource, the host resolves the datasource's declaration with the candidate values in
+front of the keys already set, opens it, and asks `SELECT 1`; the database refusing the password is
+`refused`, a database it cannot reach is `unreachable`.
 
 | `validate` field | Required | Description |
 |---|---|---|
-| `api` | yes | An API this realm declares in `apis/`. |
-| `operation` | yes | An operation of that API. Pick the cheapest one any valid key may call. |
+| `api` | with `operation` | An API this realm declares in `apis/`. |
+| `operation` | with `api` | An operation of that API. Pick the cheapest one any valid key may call. |
+| `datasource` | alone | A datasource this realm declares in `sql/datasources.yml`. Takes none of the other fields: a database answers a bad password with a driver error, not a status. |
 | `args` | no | Arguments for the call. Fixed, so the answer can only be about the key. |
 | `refusedOn` | no | Response statuses that mean the key is refused. Default `[401, 403]`. |
 | `interpret` | no | A Realm Function that decides the verdict from the response, for a vendor whose refusal is not a status. |
+
+A `validate` that gives neither form, or mixes them, is dropped as a problem: the key can be set, not
+checked. One naming a datasource the realm does not declare is dropped the same way an API the realm
+does not declare is.
 
 **A check has four outcomes**, and every host reports them the same way:
 
@@ -4957,6 +5036,13 @@ author's head re-verifies nothing.
 
 Scope the view sweep to THIS realm's own views — a world carries other realms' and the host's
 too, and a harness that fails on a neighbour's defect is a harness people learn to ignore.
+
+**Read every figure through the engine's verdict.** An answer says beside its rows whether it is
+whole: a query's `error`, `reason` and `warnings`, a view's `status`, `outcome` and `warnings`.
+A figure read past them reports a source that failed under load, or a page it capped, as drift
+in the realm, and a negative check passes on rows that are not all there. Use the
+[battery library](battery/README.md): a pinned copy in `tests/lib/` prints `PARTIAL <n>: <reason>`
+or `REFUSED: <why>` where a short figure would be, so an exact check fails with the engine's words.
 
 ## `seed/`
 
