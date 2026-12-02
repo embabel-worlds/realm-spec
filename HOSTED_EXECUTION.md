@@ -814,8 +814,8 @@ with no required keyword-only parameter. Defaults and a `*args` parameter that t
 positions still bind. A signature that cannot take exactly two positional arguments refuses
 binding, naming the handler and the reason. Binding may run `entry` to make that check. The
 inspection runs under the same deadline and host limits as a call, with no new brokered calls,
-and its module state is discarded afterward. A timeout or failure refuses binding and names the handler and the reason. No other
-name, attribute or file stands in for it. In this function slice a handler with
+and its module state is discarded afterward. A timeout or failure refuses binding and names the
+handler and the reason. No other name, attribute or file stands in for it. In this function slice a handler with
 `className`, or `onType`, is refused for Python, pending a contract for type methods.
 
 **Call.** The host calls `verb(input, ctx)` once per dispatch, in module state created for that
