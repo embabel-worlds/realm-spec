@@ -1089,12 +1089,13 @@ Wasm target whose `name` or `version` is not a string or whose `provided` is not
 wheel supplying `widget.py` while another supplies `widget/__init__.py`. On a host with no
 matching runtime, negative controls refuse a lock whose `direct` repeats a name, one whose
 `direct` holds a non-string entry such as `1`, and one whose `direct` holds a non-canonical name
-such as `Markdown_It_Py`. A negative control refuses a lock on a Docker host with a valid Docker
+such as `Markdown_It_Py`. Negative controls refuse a lock on a Docker host with a valid Docker
 target and a non-matching Wasm target whose correctly hashed wheel has two `METADATA` members,
-only one of which agrees with the lock. Positive controls cover
-`uvicorn[standard]>=0.12.0; extra == "standard"` staying inapplicable rather than refused, and a
-lock whose non-matching Wasm target holds a provided entry, which a Docker host admits. The suite
-must run without network access.
+only one of which agrees with the lock, and one whose correctly hashed wheel has two `WHEEL`
+members, only one of which has `Tag` entries agreeing with the filename and lock. Positive
+controls cover `uvicorn[standard]>=0.12.0; extra == "standard"` staying inapplicable rather than
+refused, and a lock whose non-matching Wasm target holds a provided entry, which a Docker host
+admits. The suite must run without network access.
 
 ## Realm bundles
 
