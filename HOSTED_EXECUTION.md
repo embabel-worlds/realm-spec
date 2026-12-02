@@ -780,14 +780,17 @@ placement diagnostic does.
 reason, separate from the placement conflicts. With no declared `entry`, the reason names the
 missing `wasm/handlers.py`. With a declared `entry`, it names that path. The fix is to add the file
 or point `entry` at one that exists. Setting `host` cannot supply a file, so the reason does not
-suggest a `host:` value. The absent-host row above points here.
+suggest a `host:` value. The absent-host row above points here. This refusal wins over the
+custom-entry rule below, even when `host` is absent, because a missing file is a missing file,
+not a placement problem.
 
 A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
 and handlers declared, the host infers nothing from any other path. A custom `entry` is any path
 other than `wasm/handlers.py`, and it requires an explicit `host` even when it is a valid
-realm-relative `.py` file; without one the realm has the existing
-placement conflict, with a reason that asks for `host`. An explicit `host` accepts any valid
-`entry` that exists.
+realm-relative `.py` file that exists. Without one the realm has the existing placement conflict,
+with a reason that asks for `host`. That conflict applies only when the file exists. A missing
+custom `entry` gets the missing-entry refusal above, whether or not `host` is set. An explicit
+`host` accepts any valid `entry` that exists.
 
 A realm never names or supplies an image, interpreter, command, registry or driver. Author
 configuration for choosing between runtimes would be a future contract; until then the host does
@@ -815,8 +818,9 @@ positions still bind. A signature that cannot take exactly two positional argume
 binding, naming the handler and the reason. Binding may run `entry` to make that check. The
 inspection runs under the same deadline and host limits as a call, with no new brokered calls,
 and its module state is discarded afterward. A timeout or failure refuses binding and names the
-handler and the reason. No other name, attribute or file stands in for it. In this function slice a handler with
-`className`, or `onType`, is refused for Python, pending a contract for type methods.
+handler and the reason. No other name, attribute or file stands in for it. In this function
+slice, a handler with `className` or `onType` is refused for Python, pending a contract for
+type methods.
 
 **Call.** The host calls `verb(input, ctx)` once per dispatch, in module state created for that
 dispatch alone. A host may pool workers, but nothing a call sets in guest module globals, caches,
