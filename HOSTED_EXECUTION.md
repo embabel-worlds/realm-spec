@@ -766,7 +766,7 @@ changes it. Both rows may share the same source.
 | --- | --- |
 | `"docker"` | The host's own Python driver, which the host selects and provisions. Never Wasm or Node. A Wasm bundle beside it is still the [placement](README.md#placement) conflict of the README table |
 | `"wasm"` | Wasm. The host must run the handler on a supported Python Wasm runtime, or refuse it as under **Unavailable runtime** below |
-| absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists; otherwise the conflict below |
+| absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists. A missing file is the missing-entry refusal below; an existing custom `entry` is the custom-entry conflict below |
 
 For `runtime: "python"`, a `dist/handlers.wasm` present while the effective Python entry is the
 handler source is the placement conflict in every row: `"wasm"`, `"docker"` and absent alike. The
@@ -776,12 +776,21 @@ always reported. This conflict is not fixed by changing `host`, so its reason na
 `dist/handlers.wasm` and advises removing it. It does not suggest a `host:` value the way the README
 placement diagnostic does.
 
+**Missing entry.** When the effective entry file does not exist, the realm is refused with its own
+reason, separate from the placement conflicts. With no declared `entry`, the reason names the
+missing `wasm/handlers.py`. With a declared `entry`, it names that path. The fix is to add the file
+or point `entry` at one that exists. Setting `host` cannot supply a file, so the reason does not
+suggest a `host:` value. The absent-host row above points here. This refusal wins over the
+custom-entry rule below, even when `host` is absent, because a missing file is a missing file,
+not a placement problem.
+
 A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
 and handlers declared, the host infers nothing from any other path. A custom `entry` is any path
 other than `wasm/handlers.py`, and it requires an explicit `host` even when it is a valid
-realm-relative `.py` file; without one the realm has the existing
-placement conflict, with a reason that asks for `host`. An explicit `host` accepts any valid
-`entry` that exists.
+realm-relative `.py` file that exists. Without one the realm has the existing placement conflict,
+with a reason that asks for `host`. That conflict applies only when the file exists. A missing
+custom `entry` gets the missing-entry refusal above, whether or not `host` is set. An explicit
+`host` accepts any valid `entry` that exists.
 
 A realm never names or supplies an image, interpreter, command, registry or driver. Author
 configuration for choosing between runtimes would be a future contract; until then the host does
@@ -803,11 +812,19 @@ as a verb, because Python cannot define a function with that name. Soft keywords
 as `$ref` or `naïve`, refuses binding. The verb binds the exact module-level name in `entry`
 (default `wasm/handlers.py`), spelled and cased identically, and that name must be a synchronous
 `def`. A missing name, a non-function, an `async def` or a generator refuses binding, naming the
-handler. Binding may run `entry` to make that check. The inspection runs under the same deadline
-and host limits as a call, with no new brokered calls, and its module state is discarded
-afterward. A timeout or failure refuses binding and names the handler and the reason. No other
-name, attribute or file stands in for it. In this function slice a handler with
-`className`, or `onType`, is refused for Python, pending a contract for type methods.
+handler. The function must also accept the call `verb(input, ctx)`: called with exactly those two
+positional arguments and nothing else, every parameter it requires is filled. Any parameter past
+the two that receive `input` and `ctx` binds only if it has a default, or is `*args` or
+`**kwargs`. So `def greet(input, ctx, extra=1)` and `def greet(input, ctx, *rest)` bind. A
+signature that cannot take the call refuses binding, naming the handler and the reason. That
+covers `def greet(input)`, a required keyword-only parameter such as
+`def greet(input, ctx, *, mode)`, and the `*args`-only form `def greet(*args)`, which names no
+parameter for `input` or `ctx`. Binding may run `entry` to make that check. The
+inspection runs under the same deadline and host limits as a call, with no new brokered calls,
+and its module state is discarded afterward. A timeout or failure refuses binding and names the
+handler and the reason. No other name, attribute or file stands in for it. In this function
+slice, a handler with `className` or `onType` is refused for Python, pending a contract for
+type methods.
 
 **Call.** The host calls `verb(input, ctx)` once per dispatch, in module state created for that
 dispatch alone. A host may pool workers, but nothing a call sets in guest module globals, caches,
