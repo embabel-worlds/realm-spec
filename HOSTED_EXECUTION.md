@@ -772,17 +772,19 @@ For `runtime: "python"`, a `dist/handlers.wasm` present while the effective Pyth
 handler source is the placement conflict in every row: `"wasm"`, `"docker"` and absent alike. The
 effective entry is `wasm/handlers.py` by default, or the declared `entry` when one is set. The host
 never runs that bundle in place of the source, and never ignores it silently, so a stale bundle is
-always reported. This conflict is not fixed by changing `host`, so its reason names the stale
+always reported unless a missing entry is reported first, as **Which refusal is reported** below
+orders them. This conflict is not fixed by changing `host`, so its reason names the stale
 `dist/handlers.wasm` and advises removing it. It does not suggest a `host:` value the way the README
 placement diagnostic does.
 
-**Missing entry.** When the effective entry file does not exist, the realm is refused with its own
-reason, separate from the placement conflicts. With no declared `entry`, the reason names the
-missing `wasm/handlers.py`. With a declared `entry`, it names that path. The fix is to add the file
-or point `entry` at one that exists. Setting `host` cannot supply a file, so the reason does not
-suggest a `host:` value. The absent-host row above points here. This refusal wins over the
-custom-entry rule below, even when `host` is absent, because a missing file is a missing file,
-not a placement problem.
+**Missing entry.** When the realm declares at least one handler and the effective entry file does
+not exist, the realm is refused with its own reason, separate from the placement conflicts. With
+no declared `entry`, the reason names the missing `wasm/handlers.py`. With a declared `entry`, it
+names that path. The fix is to add the file or point `entry` at one that exists. Setting `host`
+cannot supply a file, so the reason does not suggest a `host:` value. The absent-host row above
+points here. A data-only realm, with no handlers, needs no entry, so a missing `wasm/handlers.py`
+never refuses it. If such a realm declares an `entry` anyway, that path must still exist, as
+[realm metadata](TYPESCRIPT_REALMS.md#realm-metadata) requires of every explicit `entry`.
 
 A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
 and handlers declared, the host infers nothing from any other path. A custom `entry` is any path
@@ -791,6 +793,14 @@ realm-relative `.py` file that exists. Without one the realm has the existing pl
 with a reason that asks for `host`. That conflict applies only when the file exists. A missing
 custom `entry` gets the missing-entry refusal above, whether or not `host` is set. An explicit
 `host` accepts any valid `entry` that exists.
+
+**Which refusal is reported.** One checkout can match more than one of the refusals above. The host
+reports only the first that applies, in this order: the missing-entry refusal, then the stale-bundle
+conflict, then the custom-entry conflict. A missing file comes first because no placement change
+can help until it exists. The stale bundle comes before the custom-entry conflict because it
+applies whatever `host` says, so its reason does not change when the author sets `host`. So a realm
+with `host` absent, an existing custom `entry` and a `dist/handlers.wasm` is reported as the stale
+bundle alone; once the bundle is removed, the custom-entry conflict is reported next.
 
 A realm never names or supplies an image, interpreter, command, registry or driver. Author
 configuration for choosing between runtimes would be a future contract; until then the host does
@@ -812,16 +822,16 @@ as a verb, because Python cannot define a function with that name. Soft keywords
 as `$ref` or `naïve`, refuses binding. The verb binds the exact module-level name in `entry`
 (default `wasm/handlers.py`), spelled and cased identically, and that name must be a synchronous
 `def`. A missing name, a non-function, an `async def` or a generator refuses binding, naming the
-handler. The function must also accept the call `verb(input, ctx)`: called with exactly those two
-positional arguments and nothing else, every parameter it requires is filled. Any parameter past
-the two that receive `input` and `ctx` binds only if it has a default, or is `*args` or
-`**kwargs`. So `def greet(input, ctx, extra=1)` and `def greet(input, ctx, *rest)` bind. A
-signature that cannot take the call refuses binding, naming the handler and the reason. That
-covers `def greet(input)`, a required keyword-only parameter such as
-`def greet(input, ctx, *, mode)`, and the `*args`-only form `def greet(*args)`, which names no
-parameter for `input` or `ctx`. Binding may run `entry` to make that check. The
-inspection runs under the same deadline and host limits as a call, with no new brokered calls,
-and its module state is discarded afterward. A timeout or failure refuses binding and names the
+handler. The function must also accept the call `verb(input, ctx)`. This is the only arity
+test: passing exactly two positional arguments, and nothing else, to the signature must leave no
+required parameter unfilled. It is the check Python's `inspect.signature(verb).bind(input, ctx)`
+makes. So `def greet(input, ctx)`, `def greet(input, ctx, extra=1)`,
+`def greet(input, ctx, *rest)`, `def greet(input, *rest)` and `def greet(*args)` all bind.
+`def greet(input)` cannot take two positional arguments, and `def greet(input, ctx, extra)` and
+`def greet(input, ctx, *, mode)` leave a required parameter unfilled, so each refuses binding,
+naming the handler and the reason. Binding may run `entry` to make that check. The inspection
+runs under the same deadline and host limits as a call, with no new brokered calls, and its
+module state is discarded afterward. A timeout or failure refuses binding and names the
 handler and the reason. No other name, attribute or file stands in for it. In this function
 slice, a handler with `className` or `onType` is refused for Python, pending a contract for
 type methods.
@@ -831,13 +841,21 @@ dispatch alone. A host may pool workers, but nothing a call sets in guest module
 scratch files or the environment is observable to any later dispatch. Persistence the host brokers
 and the realm is admitted to, such as [dependency state](TYPESCRIPT_REALMS.md#dependency-state),
 may survive as its own contract says. `input` is a JSON object, checked by
-the [handler schema profile](README.md#captured-handler-schema-profile) before the call. The return
-value is a JSON value the declared `output` accepts; the default is `{"type": "object"}`. Output
-checks, including the treatment of optional null fields, are those of [handlers](TYPESCRIPT_REALMS.md#handlers).
-The host wraps the outcome in the shared `{ result }` / `{ error }` envelope of
+the [handler schema profile](README.md#captured-handler-schema-profile) before the call.
+
+The return value must be a JSON value, the Python form of the JSON-serializable return a
+TypeScript handler gives. A JSON value is built only from `dict` with `str` keys, `list`, `str`,
+`int`, finite `float`, `bool` and `None`, so the standard `json` module encodes it with no custom
+encoder and without changing any key or number. Anything else is not a JSON value: a key that is
+not a `str`, such as `1`, a NaN or infinite `float`, a tuple, a set, or any other object. The
+driver checks this before the output schema check and never converts the value to make it pass,
+so `{1: "a", "1": "b"}` is refused rather than collapsed to one key. The JSON value must then
+satisfy the declared `output`; the default is `{"type": "object"}`. Output checks, including the
+treatment of optional null fields, are those of [handlers](TYPESCRIPT_REALMS.md#handlers). The
+host wraps the outcome in the shared `{ result }` / `{ error }` envelope of
 [what placement never changes](README.md#what-placement-never-changes). Authors never write it.
 
-*Failure detail.* A raised exception, a return that is not JSON-serializable, or an output the schema
+*Failure detail.* A raised exception, a return that is not a JSON value, or an output the schema
 rejects becomes the envelope's fixed refusal. The caller sees no exception class, message,
 arguments, traceback, local value or payload. The exception class name and a bounded diagnostic are
 text the Realm produced, so under [Observability](#observability) the host logs only their length
