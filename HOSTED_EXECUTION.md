@@ -725,10 +725,18 @@ is introduced here.
 
 ## Python handlers
 
-This section is the portable, normative contract a host meets to claim Python handler support.
+This section is **Python call profile 1**: what a host meets to claim Python handler support.
 It claims no implementation. TypeScript, Node bundle and Wasm handlers are unchanged. The
-captured profile still refuses `channels`, `sources` and `consumers` when `runtime` is not `"typescript"`
-([realm metadata](TYPESCRIPT_REALMS.md#realm-metadata)), so a Python realm declares none.
+captured profile still refuses `channels`, `sources` and `consumers` when `runtime` is not
+`"typescript"` ([realm metadata](TYPESCRIPT_REALMS.md#realm-metadata)), so a Python realm declares
+none. A change that would break a handler written for profile 1 gets a new profile number, and a
+host names the profiles it supports in its [host support statement](#host-support-statements).
+
+Three words keep one meaning here. The **runtime** is the realm's guest language (`runtime:
+"python"`). The **target** is where its handlers run, which `host` names: Wasm or the host's own
+Python sandbox (`"docker"`). The **executor** is the host component that runs handlers on a target.
+
+### Writing a Python handler
 
 ```typescript
 // realm.ts
@@ -757,159 +765,96 @@ def greet(input, ctx):
     return {"text": "hello " + input["name"]}
 ```
 
-**Placement.** This section adds Python runtime routing to the portable
-[placement](README.md#placement) table for `runtime: "python"` only. Every other runtime keeps
-that table unchanged. The author envelope is unchanged, and `host` is explicit: the host never
-changes it. Both rows may share the same source.
+A handler is a module-level synchronous `def` in the entry file, named exactly as the handler's
+verb and callable as `verb(input, ctx)`. The verb must be an ASCII Python identifier that is not a
+keyword. A call and its two possible replies look like this:
+
+```text
+hello.greet  input   {"name": "Ada"}
+             reply   {"result": {"text": "hello Ada"}}
+             or      {"error": "..."}
+```
+
+The host writes the envelope, never the author. The `error` text is the host's fixed refusal: it
+says the call failed and carries nothing the handler raised or returned.
+
+**Placement.** For `runtime: "python"`, this table replaces the README
+[placement](README.md#placement) rows. Every other runtime keeps that table. The host never
+changes `host`.
 
 | `host` | Target for `runtime: "python"` |
 | --- | --- |
-| `"docker"` | The host's own Python driver, which the host selects and provisions. Never Wasm or Node. A Wasm bundle beside it is still the [placement](README.md#placement) conflict of the README table |
-| `"wasm"` | Wasm. The host must run the handler on a supported Python Wasm runtime, or refuse it as under **Unavailable runtime** below |
-| absent | Wasm, only when `entry` is omitted or equals `wasm/handlers.py`, and that file exists. A missing file is the missing-entry refusal below; an existing custom `entry` is the custom-entry conflict below |
+| `"docker"` | The host's own Python executor, which the host selects and provisions. Never Wasm or Node |
+| `"wasm"` | Wasm, through the host's Python Wasm executor |
+| absent | Wasm, when `entry` is omitted or is `wasm/handlers.py` |
 
-For `runtime: "python"`, a `dist/handlers.wasm` present while the effective Python entry is the
-handler source is the placement conflict in every row: `"wasm"`, `"docker"` and absent alike. The
-effective entry is `wasm/handlers.py` by default, or the declared `entry` when one is set. The host
-never runs that bundle in place of the source, and never ignores it silently, so a stale bundle is
-always reported unless a missing entry is reported first, as **Which refusal is reported** below
-orders them. This conflict is not fixed by changing `host`, so its reason names the stale
-`dist/handlers.wasm` and advises removing it. It does not suggest a `host:` value the way the README
-placement diagnostic does.
+**Target policy.** An installed realm runs every handler on the one target its `host` names, or
+on Wasm when `host` is absent. The same source may be written to run on either target, but the
+host never chooses between targets or falls back from one to the other, so moving a realm is an
+edit to `host` that the owner reviews like any other change.
 
-**Missing entry.** When the realm declares at least one handler and the effective entry file does
-not exist, the host refuses handler binding with its own reason, separate from the placement
-conflicts. As with those conflicts and the unbuildable entry of
-[realm metadata](TYPESCRIPT_REALMS.md#realm-metadata), the realm registers no functions, but its
-declarative content, types included, still loads. With no declared `entry`, the reason names the
-missing `wasm/handlers.py`. With a declared `entry`, it names that path. The fix is to add the file
-or point `entry` at one that exists. Setting `host` cannot supply a file, so the reason does not
-suggest a `host:` value. The absent-host row above points here. A data-only realm, with no
-handlers, needs no entry, so a missing `wasm/handlers.py` refuses nothing. If such a realm declares
-an `entry` anyway, that path must still exist, as
-[realm metadata](TYPESCRIPT_REALMS.md#realm-metadata) requires of every explicit `entry`.
+The entry is `wasm/handlers.py` unless the realm declares another `entry`. A realm with handlers
+refuses handler binding, and still loads its declarative content, when:
 
-A data-only realm, with no handlers, may omit `host` and `entry` as today. With `host` absent
-and handlers declared, the host infers nothing from any other path. A custom `entry` is any path
-other than `wasm/handlers.py`, and it requires an explicit `host` even when it is a valid
-realm-relative `.py` file that exists. Without one the realm has the existing placement conflict,
-with a reason that asks for `host`. That conflict applies only when the file exists. A missing
-custom `entry` gets the missing-entry refusal above, whether or not `host` is set. An explicit
-`host` accepts any valid `entry` that exists.
+- the entry file does not exist. The reason names the file. A data-only realm, with no handlers,
+  needs no entry.
+- `host` is absent and `entry` is any other path. The reason asks for `host`. A TypeScript realm
+  in this case is placed on Docker, because its built bundle says where it runs. A Python source
+  file says nothing about its target, so the author must name one.
+- `dist/handlers.wasm` exists. The host never runs it in place of Python source, and never ignores
+  it, so the reason names the stale file and says to remove it.
 
-**Which refusal is reported.** One checkout can match more than one of the refusals above. The host
-reports only the first that applies, in this order: the missing-entry refusal, then the stale-bundle
-conflict, then the custom-entry conflict. A missing file comes first because no placement change
-can help until it exists. The stale bundle comes before the custom-entry conflict because it
-applies whatever `host` says, so its reason does not change when the author sets `host`. So a realm
-with `host` absent, an existing custom `entry` and a `dist/handlers.wasm` is reported as the stale
-bundle alone; once the bundle is removed, the custom-entry conflict is reported next.
+A host reports every one of these that applies at once, so the author can fix them together.
+A realm never names or supplies an image, interpreter, command, registry or executor.
 
-A realm never names or supplies an image, interpreter, command, registry or driver. Author
-configuration for choosing between runtimes would be a future contract; until then the host does
-not choose for the author.
+### Host rules
 
-*Reference host observation (non-normative).* At Me `f17be13579` the reference Me/Shinar host
-places `host: "docker"` with `runtime: "python"` as a conflict and places `wasm/handlers.py` on
-Wasm, but no executor runs it, so binding is refused. That is the reference host's status, not
-part of this contract.
-
-**Handler identity.** A handler is `namespace.verb` as in [handlers](TYPESCRIPT_REALMS.md#handlers).
-For `runtime: "python"` the verb narrows the shared JavaScript identifier rule to the ASCII
-subset `[A-Za-z_][A-Za-z0-9_]*`, excluding Python's hard keywords (`False`, `None`, `True`, `and`,
-`as`, `assert`, `async`, `await`, `break`, `class`, `continue`, `def`, `del`, `elif`, `else`,
-`except`, `finally`, `for`, `from`, `global`, `if`, `import`, `in`, `is`, `lambda`, `nonlocal`,
-`not`, `or`, `pass`, `raise`, `return`, `try`, `while`, `with`, `yield`). `__debug__` is also refused
-as a verb, because Python cannot define a function with that name. Soft keywords such as
-`match`, `case`, `type` and `_` are valid verbs. A JavaScript identifier outside that subset, such
-as `$ref` or `naïve`, refuses binding. The verb binds the exact module-level name in `entry`
-(default `wasm/handlers.py`), spelled and cased identically, and that name must be a synchronous
-`def`. A missing name, a non-function, an `async def` or a generator refuses binding, naming the
-handler. The function must also accept the call `verb(input, ctx)`. This is the only arity
-test: passing exactly two positional arguments, and nothing else, to the signature must leave no
-required parameter unfilled. The test uses the signature reported by the object bound to the
-name, which is the callable dispatch calls, after any decorators. It never follows `__wrapped__`
-to a function a decorator wraps. It is the check Python's
-`inspect.signature(verb, follow_wrapped=False).bind(input, ctx)` makes. So `def greet(input, ctx)`,
-`def greet(input, ctx, extra=1)`, `def greet(input, ctx, *rest)`, `def greet(input, *rest)` and
-`def greet(*args)` all bind, and so does a `functools.wraps` wrapper `def wrapper(input, ctx)`
-around a one-argument function, because dispatch calls the wrapper.
-`def greet(input)` cannot take two positional arguments, and `def greet(input, ctx, extra)` and
-`def greet(input, ctx, *, mode)` leave a required parameter unfilled, so each refuses binding,
-naming the handler and the reason. Binding may run `entry` to make that check. The inspection
-runs under the same deadline and host limits as a call, with no new brokered calls, and its
-module state is discarded afterward. A timeout or failure refuses binding and names the
-handler and the reason. No other name, attribute or file stands in for it. In this function
-slice, a handler with `className` or `onType` is refused for Python, pending a contract for
-type methods.
+**Binding.** The verb binds the exact module-level name in the entry file. A missing name, a
+non-function, an `async def`, a generator, or a function that cannot be called with exactly two
+positional arguments refuses binding, naming the handler and the reason. A host may run the entry
+to check this, under the same deadline and limits as a call, discarding its module state after.
+A handler with `className` or `onType` is refused for Python: type methods are not yet specified.
 
 **Call.** The host calls `verb(input, ctx)` once per dispatch, in module state created for that
-dispatch alone. A host may pool workers, but nothing a call sets in guest module globals, caches,
-scratch files or the environment is observable to any later dispatch. Persistence the host brokers
-and the realm is admitted to, such as [dependency state](TYPESCRIPT_REALMS.md#dependency-state),
-may survive as its own contract says. `input` is a JSON object, checked by
-the [handler schema profile](README.md#captured-handler-schema-profile) before the call.
-A number written in the JSON text as an integer, with no fraction or exponent, reaches the handler
-as an `int` with its exact value. Every other number reaches it as a `float`, so `2.0` and `1e2`
-arrive as `float`. A number whose `float` would not be finite, such as `1e400`, is never
-delivered as an infinity: the call does not run and ends as the fixed refusal of
-*Failure detail* below. So `input` is always a JSON value as the next paragraph defines it.
+dispatch alone. A host may pool workers, but nothing a call leaves in module globals, caches,
+scratch files or the environment is visible to a later dispatch. Persistence the host brokers,
+such as [dependency state](TYPESCRIPT_REALMS.md#dependency-state), keeps its own rules. `input` is
+a JSON object, checked by the [handler schema profile](README.md#captured-handler-schema-profile)
+first, and decoded as Python's standard `json` module decodes it.
 
-The return value must be a JSON value, the Python form of the JSON-serializable return a
-TypeScript handler gives. A JSON value is built only from `dict` with `str` keys, `list`, `str`,
-`int`, finite `float`, `bool` and `None`, so the standard `json` module encodes it with no custom
-encoder and without changing any key or number. Anything else is not a JSON value: a key that is
-not a `str`, such as `1`, a NaN or infinite `float`, a tuple, a set, or any other object. The
-driver checks this before the output schema check and never converts the value to make it pass,
-so `{1: "a", "1": "b"}` is refused rather than collapsed to one key. The JSON value must then
-satisfy the declared `output`; the default is `{"type": "object"}`. Output checks, including the
-treatment of optional null fields, are those of [handlers](TYPESCRIPT_REALMS.md#handlers). The
-host wraps the outcome in the shared `{ result }` / `{ error }` envelope of
-[what placement never changes](README.md#what-placement-never-changes). Authors never write it.
+The return value must be a JSON value: built only from `dict` with `str` keys, `list`, `str`,
+`int`, finite `float`, `bool` and `None`. The host never converts a value to make it pass. It then
+checks the declared `output` (default `{"type": "object"}`) as [handlers](TYPESCRIPT_REALMS.md#handlers)
+does.
 
-*Failure detail.* A raised exception, a return that is not a JSON value, or an output the schema
-rejects becomes the envelope's fixed refusal. The caller sees no exception class, message,
-arguments, traceback, local value or payload. The exception class name and a bounded diagnostic are
-text the Realm produced, so under [Observability](#observability) the host logs only their length
-and a fingerprint by default, and keeps an excerpt only under the operator opt-in that section
-describes. Never in the response.
+**Failure.** A raised exception, a return that is not a JSON value, or an output the schema
+rejects becomes the fixed refusal. The caller sees no exception class, message, traceback or
+payload. Under [Observability](#observability) the host logs only the length and a fingerprint of
+the handler's diagnostic text by default.
 
-**Cancellation.** The host must enforce a deadline on every call. At the deadline, or on
-cancellation, the invocation ceases to authorize any new brokered call, and the call ends as the
-same fixed refusal. Effects already authorized or completed follow the shared semantics. Any reply
-the handler produces afterward is discarded: it is not
-validated, delivered, admitted or stored, and the host may audit only that a late completion was
-discarded. Stopping a call because its caller went away is best effort. Effects already made are
-not undone.
+**Cancellation.** Every call has a deadline. At the deadline, or on cancellation, the call stops
+authorizing new brokered calls and ends as the fixed refusal. A later reply is discarded, not
+validated, delivered or stored. Effects already made are not undone.
 
-**Context.** `ctx` is the admitted [handler context](TYPESCRIPT_REALMS.md#the-handler-context): the
-same members, approvals, refusals and audit as a TypeScript handler. Each is a brokered call. The
-driver adds no ambient socket, environment, credential or file authority, and nothing here widens
-the credential or file capabilities a realm is admitted with. The Python spelling of each other
-member is a separate slice. This slice specifies one of them, `ctx.log(message)`: it is synchronous,
-takes one string, returns `None`, and means what the TypeScript `ctx.log` means. Until the other
-slices land, a Python driver offers no other context member whose result arrives asynchronously.
-Calling one is refused with the fixed refusal, so no driver returns an awaitable and none blocks on
-a promise.
+**Context.** `ctx` is the admitted [handler context](TYPESCRIPT_REALMS.md#the-handler-context),
+with the same approvals, refusals and audit as TypeScript, and no ambient socket, environment,
+credential or file authority. Profile 1 specifies one member, `ctx.log(message)`: synchronous,
+one string, returns `None`, and means what the TypeScript `ctx.log` means. Python spellings of
+the other members are not yet specified. Calling one ends the call as the fixed refusal.
 
-**Capture identity.** Admission captures the realm files, `entry` bytes included. An approved
-capture keeps invoking those immutable captured bytes after the checkout is edited, until it is
-revoked or superseded; an edit alone does not refuse the call. Editing the checkout changes nothing
-the owner approved. The host's driver provenance is recorded with the dispatch, apart from the
-capture's identity, and changing the driver does not widen any grant.
+**Capture identity.** Admission captures the realm files, entry included. An approved capture
+keeps running those captured bytes after the checkout is edited, until it is revoked or
+superseded. The host records the executor's provenance with each dispatch. Changing the executor
+widens no grant.
 
-**Unavailable runtime.** A realm still loads its declarative content. When the chosen driver or
-backend is absent, disabled or not running, its functions are unavailable. For a realm whose
-placement, explicit or inferred, is Wasm, a missing or disabled supported Python Wasm runtime does
-the same, and a missing Python Wasm runtime never makes Docker-placed Python handlers unavailable.
-In either case the functions are unavailable and attempted dispatches produce the recorded refusal that the
-[placement](README.md#placement) notes give for a disabled Wasm host. As a target, a host should
-keep this refusal distinguishable from a handler failure; this adds no field to the envelope.
-The reference Me/Shinar host's operator-visible basis for an unbound executor is
-`EXECUTOR_UNBOUND`. That is a reference-host name, not a portable code. A conflict between `host`
-and the files on disk is the existing placement conflict.
+**Unavailable target.** When the target's executor is absent, disabled or not running, the realm
+still loads its declarative content, its functions are unavailable, and each attempted dispatch
+gets the recorded refusal the [placement](README.md#placement) notes give for a disabled Wasm
+host. A missing Wasm runtime never affects Docker-placed handlers, nor the reverse. A portable
+reason code that tells this refusal apart from a handler failure is not yet specified: it changes
+the refusal envelope every runtime shares, so it needs its own spec change.
 
-Role additions belong to a separate contract. See [pinned Python packages](#pinned-python-packages-target) for the package format.
+See [pinned Python packages](#pinned-python-packages-target) for the package format.
 
 ### Pinned Python packages (target)
 
@@ -2172,3 +2117,4 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Captured Docker CommonJS dependencies | Implemented for bounded, verified bundles; no runtime package installation. |
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
+| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It treats `host: "docker"` with `runtime: "python"` as a placement conflict. |
