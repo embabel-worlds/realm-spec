@@ -854,292 +854,128 @@ host. A missing Wasm runtime never affects Docker-placed handlers, nor the rever
 reason code that tells this refusal apart from a handler failure is not yet specified: it changes
 the refusal envelope every runtime shares, so it needs its own spec change.
 
-See [pinned Python packages](#pinned-python-packages-target) for the package format.
+See [pinned Python packages](#pinned-python-packages-proposed) for the package format.
 
-### Pinned Python packages (target)
+### Pinned Python packages (proposed)
 
-This is a target contract. No host yet admits Python packages, and nothing here names a supported
-package or target. Python packages are a separate ecosystem. They are independent of
-[`requires`](TYPESCRIPT_REALMS.md#realm-metadata), which grants nothing, and of the brokered
-[module dependencies](TYPESCRIPT_REALMS.md#dependencies). Declaring one never satisfies or
-widens another, and `dependencies/manifest.json` is not read for them.
+This is a proposed contract. No host yet admits Python packages, and nothing here names a
+supported package or target. Python packages are their own ecosystem, independent of
+[`requires`](TYPESCRIPT_REALMS.md#realm-metadata) and of the brokered
+[module dependencies](TYPESCRIPT_REALMS.md#dependencies). Declaring one never satisfies or widens
+another, and `dependencies/manifest.json` is not read for them.
 
 **Declaration and bytes.** A realm with Python packages carries `python/lock.json` and the wheel
 files it names at `python/wheels/<sha256 hex>.whl`. Both are realm files, so
-[capture identity](#python-handlers) covers them. A host does not fetch, build or substitute a
-package. An absent lock requests none; imports outside the closure, the standard library and the
-host's driver fail.
+[capture identity](#host-rules) covers them. A host never fetches, builds or substitutes a
+package, and runs no `pip`, build step, install hook or script a wheel carries. An absent lock
+requests no packages. Imports outside the closure, the standard library and the host's executor
+fail.
 
 ```json
 {
-  "version": 1,
-  "direct": ["markdown-it-py"],
+  "lockVersion": 1,
+  "direct": ["markdown-it-py", "pyyaml"],
   "targets": [
     {
-      "target": "example-target",
-      "runtime": "example-runtime-1",
+      "target": "example-docker-x86_64",
+      "runtimeId": "example-cpython-3.12",
       "packages": [
-        {"name": "markdown-it-py", "version": "3.0.0", "filename": "markdown_it_py-3.0.0-py3-none-any.whl", "tags": ["py3-none-any"], "sha256": "1111111111111111111111111111111111111111111111111111111111111111"},
-        {"name": "mdurl", "version": "0.1.2", "filename": "mdurl-0.1.2-py3-none-any.whl", "tags": ["py3-none-any"], "sha256": "2222222222222222222222222222222222222222222222222222222222222222"}
+        {"name": "markdown-it-py", "version": "3.0.0", "filename": "markdown_it_py-3.0.0-py3-none-any.whl", "tags": ["py3-none-any"], "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"},
+        {"name": "mdurl", "version": "0.1.2", "filename": "mdurl-0.1.2-py3-none-any.whl", "tags": ["py3-none-any"], "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
+        {"name": "pyyaml", "version": "6.0.2", "filename": "PyYAML-6.0.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", "tags": ["cp312-cp312-manylinux2014_x86_64", "cp312-cp312-manylinux_2_17_x86_64"], "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"}
+      ]
+    },
+    {
+      "target": "example-wasm",
+      "runtimeId": "example-pyodide-0.27",
+      "packages": [
+        {"name": "markdown-it-py", "version": "3.0.0", "filename": "markdown_it_py-3.0.0-py3-none-any.whl", "tags": ["py3-none-any"], "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"},
+        {"name": "mdurl", "version": "0.1.2", "filename": "mdurl-0.1.2-py3-none-any.whl", "tags": ["py3-none-any"], "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
+        {"name": "pyyaml", "version": "6.0.2", "provided": true}
       ]
     }
   ]
 }
 ```
 
-The hashes, `example-target` and `example-runtime-1` are illustrative, not supported values. `direct`
-names the root distributions the author pins, not Python imports; a module's import name need not
-match. `markdown-it-py` is direct and `mdurl` is transitive. Each target lists the whole closure
-built for it. A `target` is an identifier a host's support statement publishes, and `runtime` is
-the runtime identity that host reports. The first-party author tool that writes the file is a
-separate slice.
+The digests and identifiers are illustrative. `markdown-it-py` and `mdurl` are pure Python, so the
+same wheels serve both targets. `pyyaml` is native: the Docker target carries a compatible
+`manylinux` wheel, and the Wasm target, which accepts no native wheel, uses the copy its runtime
+provides. `direct` names the distributions the author pins, not import names. `mdurl` is
+transitive. Each target lists the whole closure built for it. `target` and `runtimeId` are
+identifiers that a host publishes in its [support statement](#host-support-statements).
 
-**Lock version.** The top-level `version` must be the integer `1`. A lock with no `version`, or
-any other value, is refused. The top level has exactly `version`, `direct` and `targets`; an
-unknown top-level field is refused. A lock whose JSON repeats a key at any depth, such as two
-`targets` keys or two `sha256` keys in one entry, is refused before any field is checked, as
-[write proposals](#captured-write-proposal-profile) and
-[browser app declarations](#captured-browser-apps) refuse duplicate keys. A host never keeps
-the first or the last value.
+**Lock shape.** `lockVersion` is the integer `1`. The top level has exactly `lockVersion`,
+`direct` and `targets`. `direct` is an array of canonical lowercase distribution names, none
+repeated. Each target record has exactly `target`, `runtimeId` and `packages`, all present, and a
+lock lists a `(target, runtimeId)` pair at most once. A package entry is either a wheel entry, with
+exactly `name`, `version`, `filename`, `tags` and `digest`, or a provided entry, with exactly
+`name`, `version` and `provided: true`. `name` is a canonical distribution name, `version` one
+exact version, `filename` the original wheel filename (metadata, never a path), `tags` the
+filename's expanded compatibility tags, sorted, and `digest` `sha256:` and the wheel's lowercase
+hex sha256. Ranges, URLs, paths, extras, source distributions, unknown fields and repeated JSON
+keys are refused. `lock.json` is at most 256 KiB, with at most 16 targets and 1,024 package
+entries across them.
 
-**Targets.** `direct` is an array of strings, each a canonical lowercase distribution name, with
-no name repeated. `targets` is an array of target records. A target record has exactly `target`
-(a string), `runtime` (a string) and `packages` (an array of entries); a missing field, an unknown
-field or a value of another JSON type is refused, and a missing `packages` is never read as
-empty. A lock lists a `(target, runtime)` pair at most once; a repeated pair is refused. These
-checks run on `direct` and on every target record, whether or not any pair matches the host.
+**Wheels.** A wheel entry's file must be a valid wheel per the binary distribution format, whose
+name, version and tags agree with its entry and its filename. Anything ambiguous, such as more
+than one top-level `.dist-info` directory or a repeated metadata member, is refused. A wheel must
+not contain `__pycache__` directories or `.pyc` files.
 
-**Pins.** An entry is one of two disjoint shapes, and any other field set is refused. A wheel
-entry has exactly `name`, `version`, `filename` (the original wheel filename), `tags` and
-`sha256`. A provided entry has exactly `name`, `version` and `provided`, and `provided` must be
-the JSON boolean `true`. In both shapes `name` is a string holding a canonical lowercase
-distribution name and `version` is a string holding one exact version; a value of another JSON
-type is refused. `filename` is metadata and never a path. `tags` is the filename's expanded
-compatibility tags, normalized and sorted. For a wheel entry the lock, the parsed wheel filename
-and the wheel's own metadata must agree: the canonical distribution name and exact version among
-the lock, the filename and `METADATA`, and `tags` among the lock, what the filename yields and
-what the wheel's `WHEEL` `Tag` entries expand to. Any disagreement is refused. The identity read
-requires exactly one top-level `.dist-info` directory, whose name, compared as a canonical
-distribution name, and version equal the lock's, such as `markdown_it_py-3.0.0.dist-info` for the
-example entry, and reads `METADATA` and `WHEEL` only from it. A wheel with no such directory, a
-second top-level `.dist-info` directory, or more than one `METADATA` or `WHEEL` member is refused;
-a host never picks one copy. That count runs over every entry of the whole archive, repeated
-entries included, and compares full paths: it counts each entry whose path is the selected
-directory's `METADATA` or `WHEEL`, such as `markdown_it_py-3.0.0.dist-info/METADATA`, and not a
-`METADATA` or `WHEEL` inside a nested `.dist-info` directory elsewhere in the wheel, such as
-vendored metadata under `pex/vendor/_vendored/`. In `METADATA`, `Metadata-Version`, `Name` and
-`Version` each appear exactly once and `Requires-Python` at most once, and `Metadata-Version` has
-major version `2`, the only major this contract reads the closure in. In `WHEEL`, `Wheel-Version`
-appears exactly once with major version `1`, and every other field except `Tag` appears at most
-once. A repeated singleton header, a missing or other-major `Metadata-Version`, or a missing or
-other-major `Wheel-Version`, is refused; repeated `Tag` and `Requires-Dist` lines are lists, not
-repeats. This identity read and agreement is a lock-wide check under **Staging and
-activation**, so it runs on every wheel entry of every target, whether or not that target matches
-the host. Ranges, URLs, paths, extras, source distributions and unknown fields are
-refused. A host runs no `pip`, build step, install hook, `setup.py` or other script a wheel
-carries, and contacts no registry.
+**Lock-wide checks.** These run on every target in the lock, whether or not it matches the host:
 
-**Driver and runtime.** The host selects and verifies its own configured pinned driver and runtime;
-a realm never supplies one. At admission the host retains the `(target, runtime)` pair it matched
-and the set of top-level names its driver published, which staging checked the wheels against.
-Before binding, and again before each new invocation, the host compares that pair and that name
-set with the pair the dispatching backend reports now and the name set its current driver
-publishes, and rechecks that runtime's availability. If either member of the pair differs, the
-driver's name set differs in any name, or the runtime is unavailable, the host refuses that
-invocation and keeps the stored prior admission; it does not re-admit, rewrite the lock or fall
-back to another runtime. A driver update that changes the names it owns leaves the realm's
-functions refused until the realm is admitted again under that driver.
+1. The lock is within its size limits, has no repeated JSON key and has the lock shape above.
+2. Every wheel entry's file is present, within the host's archive limits, hashes to its `digest`,
+   and passes **Wheels**.
 
-A realm admitted while no `(target, runtime)` pair matched the host, as **Refusal** allows, retains
-no pair and no name set, so nothing binds from that admission. When a runtime whose pair matches one
-of the lock's targets later becomes available, the host binds no function and refuses every dispatch
-until it has admitted the same captured files again on that host. That fresh admission is the first
-validated binding. It reruns the lock-wide checks and every rule in this section that applies only
-to the matching target: tag support, `Requires-Python`, closure, compatibility, the runtime
-inventory, Wasm file admission and staging. Only when they pass does the host retain the pair and
-name set and bind. If any fails, the functions stay unavailable with the reason named, no package
-code runs and the declarative content admitted earlier stays loaded.
+A provided entry has no file, so only its shape is checked here.
 
-**Closure.** The rules below cover every requirement in a captured wheel's metadata, and in the
-published pinned runtime inventory's dependency metadata for a provided entry. They apply in this
-order. First, the host decides whether a requirement applies to the target by evaluating its
-PEP 508 markers in the marker environment the published `(target, runtime)` pair fixes, never the
-host's own. That environment selects no extra, so an extra-gated requirement is inapplicable and
-ignored, even when it also requests extras, as `uvicorn[standard]>=0.12.0; extra == "standard"`
-does. A requirement whose marker uses a variable the pair does not fix, such as
-`platform_release` or `platform_version`, is refused rather than evaluated on the host. Second,
-an applicable requirement that requests extras, such as `foo[bar]`, or that is a PEP 508
-direct reference, such as `dep @ https://example.org/dep.whl`, is refused in this first contract.
-Third, every other applicable requirement must resolve to an entry of that target whose exact
-version satisfies it, and every `direct` name must have an entry. Entries unreachable from
-`direct` and duplicate names are refused.
+**Matching target.** The host matches the lock's `(target, runtimeId)` pairs against the ones it
+reports. For the one that matches, it also checks:
 
-**Compatibility.** A host binds a target only when its `target` and `runtime` equal what the host
-reports and, for every wheel, at least one of its expanded tags is supported by that target and
-its `Requires-Python`, when present, admits the reported runtime's Python version. A repeated
-`(target, runtime)` pair is a lock-wide failure under **Targets**, refused before any target is
-matched.
+- **Closure.** Every requirement in a wheel's metadata, or in the runtime's published inventory
+  for a provided entry, is evaluated with the marker environment the matched pair fixes, never the
+  host's own. That environment selects no extra, so extra-gated requirements are ignored. An
+  applicable requirement must resolve to an entry whose exact version satisfies it. Extras, direct
+  references and markers on variables the pair does not fix are refused. Every `direct` name has an
+  entry, and entries unreachable from `direct` are refused.
+- **Compatibility.** Each wheel has at least one tag the target supports, and its
+  `Requires-Python`, when present, admits the runtime's Python version. A native wheel is admitted
+  only on Docker. A provided entry is admitted only on Wasm, and only when the runtime's inventory
+  pins that exact name and version.
+- **Wasm files.** On Wasm, a wheel must be pure (`Root-Is-Purelib: true`, every tag with ABI `none`
+  and platform `any`), and every member must pass the fixed, versioned file-admission policy that
+  the `(target, runtimeId)` pair names. Changing that policy needs a new identifier. A wheel with a
+  `platlib` or `scripts` data subtree, or a member the policy cannot classify, is refused.
+- **Staging.** The host stages the closure into immutable host-owned storage, keyed by the
+  captured files, the matched pair and the executor identity. Every staged path is unique, except
+  directories shared by namespace packages. Every import name has one owner. A wheel may write
+  only under its own `.dist-info`. No wheel may supply a top-level name that the standard library or
+  the executor owns, a link, a `.pth` file, or an editable install marker. The entry is still loaded
+  from the captured realm files, never from a staged path. Nothing runs at verification or staging.
 
-- A compatible pure-Python wheel is admitted on either backend; its tags need not be exactly
-  `py3-none-any`. On Wasm, purity needs `WHEEL` `Root-Is-Purelib: true`, every expanded tag with
-  ABI `none` and platform `any`, and every wheel member admitted by the target's wheel file-admission
-  policy. A filename or pure metadata alone never suffices.
-- A native wheel is admitted only on Docker, and only when its ABI and platform tags are compatible
-  with the reported target.
-- A provided entry is valid only for a Wasm target. On Docker it is refused. On Wasm a native package
-  is admitted only as one when the host reports that exact name and version as pinned in the runtime
-  identity the target names. The pin is the host's, not the realm's.
-- Anything else native, unknown or unpinned is refused, never attempted.
+**Outcomes.** A failed check names the reason and runs no package code.
 
-**Wasm file admission.** The published `(target, runtime)` pair identifies one fixed, versioned
-wheel file-admission policy. All hosts reporting that pair apply the same policy. Changing the
-policy requires a new target or runtime identifier. The policy defines the accepted member paths
-and a deterministic classification rule using each member's path and content. It applies to
-every archive member, including root files, `.dist-info` and every subtree of the wheel's
-`{distribution}-{version}.data` directory. The host refuses a wheel containing a `platlib` or
-`scripts` subtree there, such as `demo-1.0.data/platlib` or `demo-1.0.data/scripts` in a
-`demo-1.0` wheel, native payloads or members the policy cannot classify or admit. The Wasm
-driver stages only admitted files and disables wheel script registration and dynamic loading of
-wheel code.
+| Case | Outcome |
+| --- | --- |
+| A lock-wide check fails: missing wheel, wrong digest, malformed or oversized lock, oversized wheel, ambiguous wheel | The candidate is refused as a whole, even on a host with no matching target |
+| No target matches the host, or its runtime is missing or disabled | Not refused. Declarative content loads and the Python functions are unavailable, as **Unavailable target** in [host rules](#host-rules) says |
+| The matching target fails a check: incomplete closure, incompatible wheel, unpinned provided entry, refused Wasm member, staging conflict | The candidate is refused as a whole |
 
-**Staging and activation.** Before activation the host runs the lock-wide checks on every target
-in the lock: the exact top-level key set, that `targets` is an array, the shape of `direct` and of
-every target record, the grammar of every entry, provided entries included, that no
-`(target, runtime)` pair repeats, and the file presence, digest and identity read and agreement
-under **Pins** of every wheel entry: its single `.dist-info` directory named for the entry, its
-single `METADATA` and `WHEEL` members, no repeated singleton header, a `Metadata-Version` with
-major version `2` and a `Wheel-Version` with major version `1`. A provided entry has no file or
-digest. Beyond its shape and grammar, it is checked against the pinned runtime inventory only when
-it belongs to the target whose `(target, runtime)` pair matches the host. Tag support, closure,
-compatibility, the runtime inventory and staging apply only to that matching target; entries of
-other targets, provided entries included, are not checked against this host's backend or inventory.
-The host's stated limits on archive entries and on per-file and total uncompressed bytes bound every
-read of a wheel archive from the first one, including the `METADATA` and `WHEEL` reads and the
-member classification of verification. A host stops reading a wheel at the first limit it would
-exceed and refuses it. Staging does not verify a wheel's `RECORD` in this slice; the lock's `sha256`
-already covers the wheel bytes.
+A refused candidate never replaces a realm's approved capture, and nothing falls back to partial
+packages.
 
-The host then stages that target's complete closure into host-owned immutable storage. The
-closure only supplies the packages the realm imports. The driver loads the captured `entry` from
-the realm's captured files and binds handlers only from it, as **Handler identity** in
-[Python handlers](#python-handlers) says; no staged path or wheel member stands in for `entry`.
-Each wheel member has one effective staged path, the path the wheel format installs it at; in a
-`demo-1.0` wheel, for example, a `demo-1.0.data/purelib/pkg/data.json` member stages at
-`pkg/data.json`. A wheel whose archive repeats a member name is refused. Across that target's
-wheels and the pinned runtime's provided packages, and within each single wheel, the effective
-staged paths must be unique. Two members may share a directory, as namespace packages do, but a
-path that two members supply as a file, whether from the same wheel or from different sources,
-or as a file where another supplies a directory, is refused. Each wheel's selected `.dist-info`
-directory, at its effective staged path, is reserved for that source.
-A member whose effective staged path falls under a `.dist-info`
-directory at the root of the staged closure is refused unless that directory is its own wheel's
-selected one. A `b-1.0` wheel therefore may not add `a-1.0.dist-info/entry_points.txt` to the
-`a-1.0` wheel's metadata, as a member or as `b-1.0.data/purelib/a-1.0.dist-info/entry_points.txt`,
-and no wheel may stage files under a `.dist-info` directory that no source owns.
+**Re-admission.** The host keeps the pair it matched and the executor identity staging used. When
+either changes, or a matching runtime appears for a realm admitted without one, the host
+re-runs these checks on the same captured files before the next dispatch. That needs no new owner
+approval, because it widens no grant. Until it passes, the functions are unavailable and the
+reason is named.
 
-Import names must be unique across the same sources, at the top level and for every submodule.
-Ownership follows every suffix the selected runtime imports as source, compiled or native code. A
-module file, such as `widget.py`, `widget.pyc` or a native extension module named `widget`, owns
-the import name `widget`, and so does a package directory `widget/` whose `__init__` initializer
-is in any of those forms, such as `widget/__init__.py`, `widget/__init__.pyc` or a native
-`widget/__init__` extension. A bytecode cache file is a compiled form of the module it caches:
-`__pycache__/widget.cpython-312.pyc`, or any other `widget.<tag>.pyc` in a `__pycache__`
-directory, owns `widget` at the level of the directory that holds that `__pycache__`, and
-`widget/__pycache__/__init__.cpython-312.pyc` is an initializer form for `widget/`. A source's
-cache file for a module that same source supplies is not a second owner. Two owners of one import
-name are refused, as `widget.py` in one wheel and `widget/__init__.py` in another are, or
-`widget/__init__.pyc` in one wheel and `widget/__init__.py` in another, or `pkg/widget.py` in one
-wheel and `pkg/__pycache__/widget.cpython-312.pyc` in another. So is a module file beside any
-member, from any source, under a directory of the same name at the same level, such as
-`widget.py` beside `widget/extra.py`. Only a directory with no `__init__` initializer in any of
-those forms owns no import name and may be shared, as namespace packages do.
-
-The staged closure is keyed by the captured artifact digest, the selected target, the pinned
-runtime identity and the driver's published name set. A wheel with an absolute or `..` path, a
-link, a `.pth` file, an editable or `direct_url.json` marker, or bytes past a limit is refused.
-The only import path entries are those the host creates. Standard-library modules and the
-driver's own modules resolve before any staged path and are never shadowed. The runtime inventory
-that the pinned runtime identity selects publishes the top-level module and package names its
-standard library owns, and the host publishes those its driver owns. A wheel that supplies one of
-those top-level names, as a module file such as `typing.py`, a package directory or a native
-module, is refused at staging. Nothing runs at verification or staging.
-
-**Refusal.** An absent runtime is not an invalid candidate. The host first runs the lock-wide
-checks: duplicate keys, lock version, the exact top-level key set (`version`, `direct` and
-`targets`), that `targets` is an array, the shape of `direct` under **Targets** (an array of
-strings, each a canonical name, none repeated), the shape of every target record, a repeated
-`(target, runtime)` pair, the grammar of every entry, provided entries included, and the file
-presence, digest and identity read and agreement of every wheel entry under **Pins**, with its
-single `.dist-info` directory, its single `METADATA` and `WHEEL` members, no repeated singleton
-header, a major version `2` `Metadata-Version` and a major version `1` `Wheel-Version`, within the
-archive read limits. A failure there refuses the candidate even on a host with no matching runtime.
-When those pass but the host has no supported runtime, or its runtime is disabled, or no target's
-`(target, runtime)` pair matches it, the candidate is not refused. The realm still loads its
-declarative content and its Python functions are unavailable, as under **Unavailable runtime** in
-[Python handlers](#python-handlers). Any other failure of the rules above is an invalid package
-candidate, and it refuses the candidate as a whole with the reason named, binds no function and runs
-no package code. A realm already admitted keeps its prior approved capture until revoked or
-superseded; a refused candidate never replaces it, and nothing falls back to partial packages.
-
-**What each proves.** A host checks the lock schema and the rules above. Separately, a lock or
-bundle that rebuilds to the same bytes from the same registry state is author-tool evidence, which
-the host neither requires nor checks. A bundle's `contentDigest` covers the captured files, not
-that reproducibility. A realized install, meaning the packages import and run on a backend, is
-later proof and is not claimed by admission.
-
-**Checks.** Identical inputs give identical files and digest; each wheel hashes to its entry and
-file name; name and version agree across the lock, filename and `METADATA`, and `tags` across the
-lock, filename and `WHEEL`; the closure is complete, minimal and unambiguous per target; provided
-entries match the reported inventory exactly; and a refused candidate leaves the prior capture
-invoking. A conformance suite must include fixtures covering the standard typing and metadata
-members the policy admits, and negative controls that refuse a `WHEEL` tag differing from the
-filename or lock, a `foo[bar]` requirement, a Wasm wheel with `Root-Is-Purelib: false` or a
-non-pure tag, and wheels whose disguised native member, `demo-1.0.data/platlib` member, script or
-unclassifiable member sits under pure-claiming metadata, while an extra-gated `Requires-Dist`
-stays inapplicable. It must also include negative controls that refuse an applicable direct
-reference, a lock with a duplicate key, a lock on a Docker host whose two non-matching Wasm
-targets repeat one `(target, runtime)` pair, a non-matching target with no `packages` field, a
-wheel that ships a top-level `typing.py`, and one `demo-1.0` wheel whose `pkg/data.json` and
-`demo-1.0.data/purelib/pkg/data.json` stage at the same path. Further negative controls refuse a
-lock on a Docker host with a valid Docker target and a non-matching Wasm target whose correctly
-hashed wheel has a `METADATA` name differing from the lock, a provided entry on a non-matching
-Wasm target whose `name` or `version` is not a string or whose `provided` is not `true`, and one
-wheel supplying `widget.py` while another supplies `widget/__init__.py`. On a host with no
-matching runtime, negative controls refuse a lock whose `direct` repeats a name, one whose
-`direct` holds a non-string entry such as `1`, and one whose `direct` holds a non-canonical name
-such as `Markdown_It_Py`. Negative controls refuse a lock on a Docker host with a valid Docker
-target and a non-matching Wasm target whose correctly hashed wheel has two `METADATA` members,
-only one of which agrees with the lock, and one whose correctly hashed wheel has two `WHEEL`
-members, only one of which has `Tag` entries agreeing with the filename and lock. On a host with
-no matching runtime, negative controls refuse a lock whose `targets` is `{}` and one with an
-unknown top-level field. Negative controls refuse a lock on a Docker host with a valid Docker
-target and a non-matching Wasm target whose correctly hashed `widget-1.0-py3-none-any.whl` keeps
-`METADATA` and `WHEEL`, with agreeing name, version and tags, in `other-1.0.dist-info`; one whose
-correctly hashed wheel has a second top-level `.dist-info` directory; one whose correctly hashed
-wheel's `METADATA` repeats `Version` as `1.0` and `2.0`, or repeats `Requires-Python`; one whose
-`WHEEL` repeats `Root-Is-Purelib`; and one whose `WHEEL` lacks `Wheel-Version` or declares
-`Wheel-Version: 2.0`. On a Docker target, negative controls refuse one wheel supplying
-`widget/__init__.pyc`, and one supplying a native `widget/__init__` extension, while another
-supplies `widget/__init__.py`, and one wheel supplying `widget.pyc` while another supplies
-`widget.py`. On a Docker target, negative controls refuse one wheel supplying `pkg/__init__.py`
-and `pkg/widget.py` while another supplies only `pkg/__pycache__/widget.cpython-312.pyc`, and one
-wheel supplying `widget/__pycache__/__init__.cpython-312.pyc` while another supplies
-`widget/__init__.py`. On a Docker target, negative controls refuse a `b-1.0` wheel supplying
-`b-1.0.data/purelib/a-1.0.dist-info/entry_points.txt` beside an `a-1.0` wheel that has no
-`entry_points.txt`, and one supplying `b-1.0.data/purelib/ghost-1.0.dist-info/METADATA`.
-Negative controls refuse a lock on a Docker host with a valid Docker target and a non-matching
-Wasm target whose correctly hashed wheel's `METADATA` lacks `Metadata-Version`, repeats it, or
-declares `Metadata-Version: 3.0`, and one whose wheel archive holds two entries at the selected
-directory's `METADATA` path. A negative control takes a lock that a host with no matching
-runtime admits declaratively, whose target that later matches has a `Requires-Python` the runtime
-does not admit: when that runtime becomes available, no function binds, a dispatch before the
-fresh admission is refused, and the fresh admission refuses binding while the declarative content
-stays loaded. Positive controls cover a wheel with one top-level `.dist-info` and vendored
-`.dist-info` members elsewhere, such as `pex-2.107.3` with
-`pex/vendor/_vendored/attrs/attrs-21.5.0.dev0.dist-info/METADATA` and `WHEEL`, which the
-`METADATA` and `WHEEL` count does not refuse, `uvicorn[standard]>=0.12.0; extra == "standard"`
-staying inapplicable rather than refused, and a lock whose non-matching Wasm target holds a
-provided entry, which a Docker host admits. The suite must run without network access.
+**What admission proves.** A host proves that the lock is well formed and that the matched
+target's closure is complete, compatible and staged without conflicts. That a lock rebuilds to
+the same bytes is author-tool evidence the host does not check, and that the packages import and
+run is later proof, not claimed by admission. A conformance suite checks these rules with fixtures
+and must run without network access.
 
 ## Realm bundles
 
@@ -1216,7 +1052,9 @@ provenance metadata as policy, even though the portable declaration makes them o
 
 ## Host support statements
 
-Hosts must state which profile and capabilities they support. Generated types describe an
+Hosts must state which profile and capabilities they support. A host that supports [Python handlers](#python-handlers) also names the Python call profile, the
+`(target, runtimeId)` pairs it reports, and its wheel archive limits: entries per archive and
+per-file and total uncompressed bytes. Generated types describe an
 operation's contract; they do not grant permission or prove receiver availability.
 
 The reference host's own statement is in the non-normative
