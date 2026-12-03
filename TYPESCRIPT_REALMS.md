@@ -474,8 +474,11 @@ The host checks at installation:
   (`<name>.<id>`, `<name>_<id>`, or the two camel-cased and joined with `_`).
 - `url` is a bare filename, `[A-Za-z0-9_-]+\.json`, under `apis/`, at most 1 MiB, OpenAPI 3.x,
   with every `$ref` pointing under `#/components/`, at most 256 paths, and each operation id
-  declared once. YAML OpenAPI documents are not in this captured profile; SDK acceptance does
-  not extend it. Legacy `apis/apis.yml` remains limited to 64 KiB.
+  declared once. Proposed: the filename may also end in `.yaml` or `.yml`, holding the same
+  document as YAML. It must be exactly one YAML document with no anchor, alias or explicit tag,
+  and it is read as the JSON document it spells, under the same limits. A host that does not
+  support YAML documents refuses such an entry by name. Legacy `apis/apis.yml` remains limited
+  to 64 KiB.
 - For authenticated APIs, exactly one of `credential` or `tokenEnv`, and a `credential` must be declared in
   `credentials`. `tokenEnv` is deprecated in favour of a declared credential: it matches
   `[A-Za-z_][A-Za-z0-9_]{0,127}`, may not start with `__embabel_sql_v1__`, and becomes an
@@ -1495,7 +1498,7 @@ work around it. The future declaration still belongs in `realm.ts`.
 | Dependencies | [Dependencies](#dependencies), including sources, methods, state and explicit batch limits of evidence. Bundled npm requirements have [legacy-only declaration status](HOSTED_EXECUTION.md#backends-and-dependencies). |
 | Types and properties | [Declaring types](DECLARING_TYPES.md#typescript-object-declarations), including visibility and property validation. Complete population, method/retrieval defaults, examples/perspective selection, value enumeration and cardinality interactions remain unspecified. Existing lifecycle, spine and hub semantics are not removed because an SDK omits their fields. |
 | Producers and joins | [Captured producers](#producers), [conventional producers](README.md#producers) and [Virtual Cypher](VIRTUAL_CYPHER.md). `persistMinted` remains refused at validation/install. An SDK accepting it does not permit persistence of minted anchors. Exhaustive nested-field/default tables and SDK coverage of query inputs, per-rule producer selection and paging remain deferred. |
-| APIs and credentials | [APIs](#apis), [credentials](#credentials), [GraphQL](#graphql) and [hosted API operations](HOSTED_EXECUTION.md#captured-api-operations). Public reads use `auth: "none"`. The current captured profile uses JSON documents/responses and host-owned User-Agent. YAML API documents, additional codecs/raw responses and media negotiation require a later profile; the NDJSON section remains a proposal. |
+| APIs and credentials | [APIs](#apis), [credentials](#credentials), [GraphQL](#graphql) and [hosted API operations](HOSTED_EXECUTION.md#captured-api-operations). Public reads use `auth: "none"`. The current captured profile uses JSON documents/responses and host-owned User-Agent. YAML API documents are proposed. Additional codecs/raw responses and media negotiation require a later profile. |
 | Channels and events | [Channels](#channels), [sources/consumers/triggers](#sources-consumers-and-triggers) and [publication](#publishing-events). Conventional event and channel forms remain governed by the [main specification](README.md). |
 | Actions, goals and webhooks | [Captured goals](#goals) and the conventional [main specification](README.md) remain distinct. Spec-required goal inputs and webhook fields remain required even if an SDK makes them optional. Complete conventional OAuth, LLM-option and webhook field mappings are deferred. Retired filesystem secret sources must not be recommended; use the host's credential binding. |
 | Lenses, focuses and agents | [Captured lenses](#lenses-and-watches) use handlers; conventional query and procedural/module lenses retain their separate forms in the [main specification](README.md). `vc` is an SDK formatting helper, not permission to replace procedural source with a graph query. Conventional focus null/default, builtin categories and skills follow that specification, even where SDK types are narrower. Agent-scope questions explicitly marked open there remain open, not portable defaults. |
