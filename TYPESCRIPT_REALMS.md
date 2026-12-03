@@ -516,9 +516,9 @@ The host checks at installation:
   scheme uses that header for its key. Proposed: an entry may also set `User-Agent` as one of its
   fixed headers, under the same value rules, for a provider that refuses a generic client name,
   for example `"User-Agent": "notes-realm/1.0 (+https://example.com/notes)"`. It is fixed in the
-  capture, so a handler cannot change it, and the owner's approval of the entry covers it. An
-  entry whose authentication scheme puts its key in `User-Agent` cannot also set it. An entry that
-  sets none sends the host's.
+  capture, so a handler cannot change it, and each operation's approval covers it. An entry
+  whose authentication scheme puts its key in `User-Agent` cannot also set it. When neither the
+  authentication scheme nor a fixed header supplies `User-Agent`, the host sends its own.
 
 Each operation is approved by the owner on its own, reads and writes under separate grants; see
 [captured API operations](HOSTED_EXECUTION.md#captured-api-operations) for what the host does on
