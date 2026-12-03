@@ -475,8 +475,9 @@ The host checks at installation:
 - `url` is a bare filename, `[A-Za-z0-9_-]+\.json`, under `apis/`, at most 1 MiB, OpenAPI 3.x,
   with every `$ref` pointing under `#/components/`, at most 256 paths, and each operation id
   declared once. Proposed: the filename may also end in `.yaml` or `.yml`, holding the same
-  document as YAML. It must be exactly one YAML document with no anchor, alias or explicit tag,
-  and it is read as the JSON document it spells, under the same limits. A host that does not
+  document as YAML 1.2 (core schema), but not as `apis.yml` or `apis.yaml`. It must be exactly one
+  YAML document with no anchor, alias or explicit tag, and it is read as the JSON document it
+  spells, under the same limits. A host that does not
   support YAML documents refuses such an entry by name. Legacy `apis/apis.yml` remains limited
   to 64 KiB.
 - For authenticated APIs, exactly one of `credential` or `tokenEnv`, and a `credential` must be declared in
