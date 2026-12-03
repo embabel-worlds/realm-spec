@@ -48,9 +48,9 @@ must resolve to relative files inside the realm. A `tsconfig.json` path alias al
 declare a runtime mapping. No import may escape the captured realm, including through a
 symlink. Type-only imports are erased and confer no runtime capability.
 
-The host provides `@embabel/realm-types` version `0.1.0` for definition imports without a
+The host provides `@embabel/realm-types` version `0.2.0` for definition imports without a
 `package.json` or a declared package dependency. The bundled version guarantee is exactly
-`0.1.0`; it does not imply support for other versions. Authors may import the package root
+`0.2.0`; it does not imply support for other versions. Authors may import the package root
 or an existing source file as `@embabel/realm-types/<file>.ts`, for example
 `@embabel/realm-types/handlers.ts` or `@embabel/realm-types/types.ts`. Subpaths must stay
 inside that package; an absent source file is refused. An explicit `package.json`
