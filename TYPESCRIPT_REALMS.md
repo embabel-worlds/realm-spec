@@ -461,8 +461,8 @@ await ctx.gateway.statuspage.acknowledgeIncident({
 
 A write is checked against the admitted request schema. An operation may not declare a
 parameter named `body`, which is reserved for its request body. By default the response is a
-parsed JSON body with no envelope; narrow it before use. An operation may declare another
-[response type](#response-types-proposed).
+parsed JSON body with no envelope; narrow it before use. That is the current contract. A
+[response type](#response-types-proposed) declaration is proposed.
 
 The host checks at installation:
 
@@ -544,7 +544,10 @@ apis: {
 `"json"` is short for `application/json` and `"ndjson"` for `application/x-ndjson`. For a
 declared operation the host sends the declared type as `Accept`, checks that the reply's
 `Content-Type` is one the same decoder reads (so `application/problem+json` satisfies
-`application/json`), and decodes the body. The handler receives:
+`application/json`), and decodes the body. For `raw`, the reply's type must be the declared type,
+or fall inside the declared range. An empty body, such as a 204, needs no `Content-Type` and
+reaches the handler as `null`, or as `{ contentType: null, text: "" }` for `raw`. The handler
+receives:
 
 | Declared type | The handler receives |
 | --- | --- |
@@ -562,7 +565,7 @@ refuses the entry at installation, and a binary reply refuses the call. The body
 its `charset` is US-ASCII or ISO-8859-1. Every reply stays within the 1 MiB transport limit, and
 each decoder bounds its own depth, count and longest value, as the
 [hosted API profile](HOSTED_EXECUTION.md#captured-api-operations) states. The credential echo check
-runs on the decoded text.
+runs on the body text and on every decoded string and key.
 
 Installation refuses a `response` that names an operation the entry does not list, a type no
 decoder reads, a bare range outside `raw`, a CSV `header` other than `present` or `absent`, or a
