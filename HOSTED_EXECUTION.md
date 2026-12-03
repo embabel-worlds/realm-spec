@@ -799,8 +799,8 @@ refuses handler binding, and still loads its declarative content, when:
 - the entry file does not exist. The reason names the file. A data-only realm, with no handlers,
   needs no entry.
 - `host` is absent and `entry` is any other path. The reason asks for `host`. A TypeScript realm
-  in this case is placed on Docker, because its built bundle says where it runs. A Python source
-  file says nothing about its target, so the author must name one.
+  is placed by its built artifacts, as the README table says, but a Python source file says
+  nothing about its target, so the author must name one.
 - `dist/handlers.wasm` exists. The host never runs it in place of Python source, and never ignores
   it, so the reason names the stale file and says to remove it.
 
@@ -812,7 +812,8 @@ A realm never names or supplies an image, interpreter, command, registry or exec
 **Binding.** The verb binds the exact module-level name in the entry file. A missing name, a
 non-function, an `async def`, a generator, or a function that cannot be called with exactly two
 positional arguments refuses binding, naming the handler and the reason. A host may run the entry
-to check this, under the same deadline and limits as a call, discarding its module state after.
+to check this, under the same deadline, limits and isolation as a call, so nothing it leaves is
+visible to a dispatch.
 A handler with `className` or `onType` is refused for Python: type methods are not yet specified.
 
 **Call.** The host calls `verb(input, ctx)` once per dispatch, in module state created for that
