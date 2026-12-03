@@ -570,7 +570,8 @@ host or by tooling and is never edited by hand.
 | `version` | Required. The exact version installed. |
 | `source` | Required. A repository in its normalised form, or `{ "kind": "path" }`. |
 | `commit` | The commit installed, for a Git source. Absent otherwise. |
-| `digest` | Required. `sha256:` and 64 lowercase hexadecimal characters over the installed realm's files. |
+| `digest` | Required in a world's lock. `sha256:` and 64 lowercase hexadecimal characters over the installed realm's files. |
+| `publicTypes` | Only in a realm's lock, written by tooling. See **A realm's lock** below. |
 | `requires` | That version's own requirements, copied from its metadata. Absent when it has none. |
 
 **The normalised repository.** A repository is written `https://host/path` or `ssh://host/path`:
@@ -617,6 +618,11 @@ required realms the author developed and tested against. It makes the author's t
 types repeatable. A host installing the realm does not read it: the world's own resolution decides,
 as a Maven build does not read a dependency's pinned versions. An author who needs an exact version
 writes `[2.4.1]` in `requires`.
+
+A realm's lock uses the same format, field names and repository normalisation as a world's. A
+tool that read only a required realm's [published public types](TYPESCRIPT_REALMS.md#published-public-types-proposed)
+may leave out `digest`, and records that file in `publicTypes`: `sha256:` and 64 lowercase
+hexadecimal characters over the file's bytes. A host never writes `publicTypes`.
 
 ## Problems
 
