@@ -1112,8 +1112,8 @@ evaluating its `realm.ts`. Publishing is opt-in: a realm publishes the file only
 asks the authoring tool for it. A realm that does not opt in commits nothing new.
 
 The file is `.embabel/public-types.v1.json` in the realm's root, written by tooling from
-`realm.ts` and committed with the change that alters the public types. It is the one generated
-file a realm repository may commit. It is not a declaration: a host never reads it, and it grants
+`realm.ts` and committed with any change to the realm's public types, `name`, `version` or
+`requires`. It is the one generated declaration file a realm repository may commit. It is not a declaration: a host never reads it, and it grants
 nothing.
 
 ```json
@@ -1121,6 +1121,7 @@ nothing.
   "format": "embabel.public-types.v1",
   "realm": "crm-core",
   "version": "2.4.1",
+  "requires": { "calendar": "[1.3.0,)" },
   "types": {
     "Deal": {
       "description": "A sales opportunity.",
@@ -1133,13 +1134,15 @@ nothing.
 }
 ```
 
-- `format` is `embabel.public-types.v1`. `realm` and `version` are the realm's own `name` and
-  `version`.
+- `format` is `embabel.public-types.v1`. `realm`, `version` and `requires` are the realm's own
+  `name`, `version` and `requires`, copied as declared. `requires` is absent when the realm has
+  none.
 - `types` holds every public type in `types`: absent `visibility`, or `visibility: 'public'`.
   A type with `visibility: 'internal'` or legacy `internal: true` is left out. When the realm
   declares `exports`, `types` holds only the public types it names. For this file, `exports` is a
-  non-empty list of declared type names. An empty list, or a name that is not a declared type, is
-  refused by the tool writing the file.
+  non-empty list of declared type names, and it must name every parent of the types it names. An
+  empty list, a name that is not a declared type, or a missing parent is refused by the tool
+  writing the file.
 - Each type keeps `description`, `parents`, `values` and `properties` as
   [Declaring types](DECLARING_TYPES.md#typescript-object-declarations) defines them. Each property
   keeps `description`, `type` as written, `identity`, `required`, `cardinality`, `values`, `unit`,

@@ -622,7 +622,8 @@ writes `[2.4.1]` in `requires`.
 A realm's lock uses the same format, field names and repository normalisation as a world's. A
 tool that read only a required realm's [published public types](TYPESCRIPT_REALMS.md#published-public-types-proposed)
 may leave out `digest`, and records that file in `publicTypes`: `sha256:` and 64 lowercase
-hexadecimal characters over the file's bytes. A host never writes `publicTypes`.
+hexadecimal characters over the file's bytes. It copies `requires` from that file. A host never
+writes `publicTypes`.
 
 ## Problems
 
