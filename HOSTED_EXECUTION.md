@@ -908,8 +908,9 @@ identifiers that a host publishes in its [support statement](#host-support-state
 
 **Lock shape.** `lockVersion` is the integer `1`. The top level has exactly `lockVersion`,
 `direct` and `targets`. `direct` is an array of canonical lowercase distribution names, none
-repeated. Each target record has exactly `target`, `runtimeId` and `packages`, all present, and a
-lock lists a `(target, runtimeId)` pair at most once. A package entry is either a wheel entry, with
+repeated. `targets` is an array of target records. Each has exactly `target` and `runtimeId`, both
+strings, and `packages`, an array, all present. A lock lists a `(target, runtimeId)` pair at most
+once, and a target lists a `name` at most once. A package entry is either a wheel entry, with
 exactly `name`, `version`, `filename`, `tags` and `digest`, or a provided entry, with exactly
 `name`, `version` and `provided: true`. `name` is a canonical distribution name, `version` one
 exact version, `filename` the original wheel filename (metadata, never a path), `tags` the
@@ -931,8 +932,10 @@ not contain `__pycache__` directories or `.pyc` files.
 
 A provided entry has no file, so only its shape is checked here.
 
-**Matching target.** The host matches the lock's `(target, runtimeId)` pairs against the ones it
-reports. For the one that matches, it also checks:
+**Matching target.** The realm's `host` picks the executor, as **Placement** says. The matching
+target is the lock record whose `(target, runtimeId)` equals the pair that executor reports; a
+record for another executor never matches, even when the host reports it. For the matching
+target, the host also checks:
 
 - **Closure.** Every requirement in a wheel's metadata, or in the runtime's published inventory
   for a provided entry, is evaluated with the marker environment the matched pair fixes, never the
@@ -950,8 +953,8 @@ reports. For the one that matches, it also checks:
   `platlib` or `scripts` data subtree, or a member the policy cannot classify, is refused.
 - **Staging.** The host stages the closure into immutable host-owned storage, keyed by the
   captured files, the matched pair and the executor identity. Every staged path is unique, except
-  directories shared by namespace packages. Every import name has one owner. A wheel may write
-  only under its own `.dist-info`. No wheel may supply a top-level name that the standard library or
+  directories shared by namespace packages. Every import name has one owner. A wheel's
+  `.dist-info` directory belongs to that wheel alone. No wheel may supply a top-level name that the standard library or
   the executor owns, a link, a `.pth` file, or an editable install marker. The entry is still loaded
   from the captured realm files, never from a staged path. Nothing runs at verification or staging.
 
@@ -968,7 +971,7 @@ packages.
 
 **Re-admission.** The host keeps the pair it matched and the executor identity staging used. When
 either changes, or a matching runtime appears for a realm admitted without one, the host
-re-runs these checks on the same captured files before the next dispatch. That needs no new owner
+re-runs these checks on the same captured files before it binds or dispatches again. That needs no new owner
 approval, because it widens no grant. Until it passes, the functions are unavailable and the
 reason is named.
 
