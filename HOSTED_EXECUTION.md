@@ -594,7 +594,7 @@ The reference profile supports:
 | Validation | Types, required fields, enum and string-length limits; numeric ranges and regex annotations remain provider validation. |
 | Authentication | API key in a query parameter or header, HTTP bearer token, or `auth: none` for a public read API; optional fixed `X-` headers. The host sends its own `User-Agent`, naming the host and the calling Realm, unless the operation's key travels in that header. |
 | Transport | The assembled request URI is bounded; a non-2xx provider status, unsupported content encoding, or a response exceeding the transport's own deadline all refuse the call — a small valid JSON payload alone does not guarantee acceptance. |
-| Response | At most 1 MiB of strict UTF-8 JSON; common credential echoes and diagnostic exception text are refused. |
+| Response | At most 1 MiB of strict UTF-8 JSON, or (proposed) the operation's declared [response type](TYPESCRIPT_REALMS.md#response-types-proposed), decoded within the host's stated depth, count and value-length limits; binary is refused; common credential echoes and diagnostic exception text are refused. |
 
 The initial implementation rejects unsupported auth schemes, parameter references, alternative
 servers, a read operation carrying a mutation, and credential injection into HTTP

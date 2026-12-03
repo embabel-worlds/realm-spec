@@ -460,11 +460,9 @@ await ctx.gateway.statuspage.acknowledgeIncident({
 ```
 
 A write is checked against the admitted request schema. An operation may not declare a
-parameter named `body`, which is reserved for its request body. The current portable response
-is a parsed JSON body with no envelope; narrow it before use. Additional codecs, raw responses,
-media parameters and streaming return types are not yet specified. SDK support for those
-forms is not evidence that a host supports them. The separately marked NDJSON proposal in
-the hosted contract does not change this current profile.
+parameter named `body`, which is reserved for its request body. By default the response is a
+parsed JSON body with no envelope; narrow it before use. An operation may declare another
+[response type](#response-types-proposed).
 
 The host checks at installation:
 
@@ -518,6 +516,58 @@ The host checks at installation:
 Each operation is approved by the owner on its own, reads and writes under separate grants; see
 [captured API operations](HOSTED_EXECUTION.md#captured-api-operations) for what the host does on
 every call.
+
+### Response types (proposed)
+
+An entry may declare what an operation answers with, under `operations.<id>.response`. Reads and
+writes both take one. An operation with no `response` is read as one JSON document, as above, and
+its reply's `Content-Type` is not checked.
+
+```typescript
+apis: {
+  weather: {
+    url: "weather.json",
+    name: "weather",
+    type: "openapi",
+    auth: "api-key",
+    credential: "weather-key",
+    operationIds: ["observations", "stations", "alerts"],
+    operations: {
+      observations: { response: "ndjson" },
+      stations: { response: "text/csv; header=present" },
+      alerts: { response: { raw: "application/atom+xml" } },
+    },
+  },
+},
+```
+
+`"json"` is short for `application/json` and `"ndjson"` for `application/x-ndjson`. For a
+declared operation the host sends the declared type as `Accept`, checks that the reply's
+`Content-Type` is one the same decoder reads (so `application/problem+json` satisfies
+`application/json`), and decodes the body. The handler receives:
+
+| Declared type | The handler receives |
+| --- | --- |
+| `application/json`, any `+json` type | The document. An empty body is `null`. |
+| `application/x-ndjson`, `application/jsonl`, `application/json-seq` | `{ records, truncated }`, each record one JSON object. A final record that is cut off is dropped and `truncated` is `true`. |
+| `application/xml`, `text/xml`, any `+xml` type | `{ "<root>": element }`: attributes as `"@name"`, each child name as an array of elements in document order, and text as `"#text"`. A document type declaration is refused. |
+| `text/csv` | `{ header, rows }`, each row a list of strings. With `header=present`, `header` is the first row; otherwise it is `null`. |
+| `application/yaml`, `application/x-yaml`, any `+yaml` type | The document. Anchors, aliases, tags and a second document are refused. |
+| `application/x-www-form-urlencoded` | An object of strings. A repeated key holds an array. |
+| `text/plain`, any other `text/` type | One string. |
+| `{ raw: <type> }` | `{ contentType, text }`, for the handler to decode itself. `<type>` may be a text type or the range `text/*`, `application/*` or `*/*`. |
+
+The host refuses binary, whatever was declared: a declared binary type, `image/*` included,
+refuses the entry at installation, and a binary reply refuses the call. The body is UTF-8 unless
+its `charset` is US-ASCII or ISO-8859-1. Every reply stays within the 1 MiB transport limit, and
+each decoder bounds its own depth, count and longest value, as the
+[hosted API profile](HOSTED_EXECUTION.md#captured-api-operations) states. The credential echo check
+runs on the decoded text.
+
+Installation refuses a `response` that names an operation the entry does not list, a type no
+decoder reads, a bare range outside `raw`, a CSV `header` other than `present` or `absent`, or a
+record stream for a write. Other media parameters and streaming return types are not yet
+specified.
 
 ## GraphQL
 
@@ -1495,7 +1545,7 @@ work around it. The future declaration still belongs in `realm.ts`.
 | Dependencies | [Dependencies](#dependencies), including sources, methods, state and explicit batch limits of evidence. Bundled npm requirements have [legacy-only declaration status](HOSTED_EXECUTION.md#backends-and-dependencies). |
 | Types and properties | [Declaring types](DECLARING_TYPES.md#typescript-object-declarations), including visibility and property validation. Complete population, method/retrieval defaults, examples/perspective selection, value enumeration and cardinality interactions remain unspecified. Existing lifecycle, spine and hub semantics are not removed because an SDK omits their fields. |
 | Producers and joins | [Captured producers](#producers), [conventional producers](README.md#producers) and [Virtual Cypher](VIRTUAL_CYPHER.md). `persistMinted` remains refused at validation/install. An SDK accepting it does not permit persistence of minted anchors. Exhaustive nested-field/default tables and SDK coverage of query inputs, per-rule producer selection and paging remain deferred. |
-| APIs and credentials | [APIs](#apis), [credentials](#credentials), [GraphQL](#graphql) and [hosted API operations](HOSTED_EXECUTION.md#captured-api-operations). Public reads use `auth: "none"`. The current captured profile uses JSON documents/responses and host-owned User-Agent. YAML API documents, additional codecs/raw responses and media negotiation require a later profile; the NDJSON section remains a proposal. |
+| APIs and credentials | [APIs](#apis), [credentials](#credentials), [GraphQL](#graphql) and [hosted API operations](HOSTED_EXECUTION.md#captured-api-operations). Public reads use `auth: "none"`. The current captured profile uses JSON documents/responses and host-owned User-Agent. Declared [response types](#response-types-proposed) are proposed. YAML API documents and other media negotiation require a later profile. |
 | Channels and events | [Channels](#channels), [sources/consumers/triggers](#sources-consumers-and-triggers) and [publication](#publishing-events). Conventional event and channel forms remain governed by the [main specification](README.md). |
 | Actions, goals and webhooks | [Captured goals](#goals) and the conventional [main specification](README.md) remain distinct. Spec-required goal inputs and webhook fields remain required even if an SDK makes them optional. Complete conventional OAuth, LLM-option and webhook field mappings are deferred. Retired filesystem secret sources must not be recommended; use the host's credential binding. |
 | Lenses, focuses and agents | [Captured lenses](#lenses-and-watches) use handlers; conventional query and procedural/module lenses retain their separate forms in the [main specification](README.md). `vc` is an SDK formatting helper, not permission to replace procedural source with a graph query. Conventional focus null/default, builtin categories and skills follow that specification, even where SDK types are narrower. Agent-scope questions explicitly marked open there remain open, not portable defaults. |
