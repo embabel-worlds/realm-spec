@@ -3399,7 +3399,7 @@ Normative for every host: dispatch time, guest memory, and payload sizes are bou
 |---|---|---|
 | wasm enabled | yes | Turned off, it rejects every dispatch with a clear error: the kill switch. Declarative content is unaffected. |
 | dispatch timeout | 30 seconds | The dispatch is interrupted and returns an error. Work longer than the budget cannot run on this host. |
-| guest memory | 1024 pages (64 MiB) | A module declaring more is rejected with a clear message. |
+| guest memory | Per engine profile: 1024 pages (64 MiB) for compiled reactor and command modules; 8192 pages (512 MiB) for Python on Wasm, whose runtime alone starts near 360 MiB | A module declaring more than its profile's cap is rejected with a clear message. |
 | guest I/O | 1 MiB per payload | Each of the function's args, its result, and every host-call request/response is bounded — at 1 MiB or the module's memory cap, whichever is smaller. Oversized payloads error rather than truncate. |
 
 In the reference host, every dispatch is observable: it records the bundle, function, elapsed time, error if any, and how many gateway calls the guest made.
