@@ -677,7 +677,7 @@ or another isolated backend while preserving retained identity, bounded I/O, med
 and refusal behavior. A remote backend must preserve those checks and authenticate its
 transport; backend placement does not grant access to credentials.
 
-Captured execution on the `docker` host, the Node bundle host however the host runs it, can
+Captured execution on the `native` host, the Node bundle host however the host runs it, can
 load bundled CommonJS and JSON artifacts from `dist/node_modules/`. The reference host verifies
 at most 256 runtime entries totaling 8 MiB and resolves package main/index, subpaths, relative
 modules and cycles inside the captured bundle.
@@ -734,7 +734,7 @@ host names the profiles it supports in its [host support statement](#host-suppor
 
 Three words keep one meaning here. The **runtime** is the realm's guest language (`runtime:
 "python"`). The **target** is where its handlers run, which `host` names: Wasm or the host's own
-Python sandbox (`"docker"`). The **executor** is the host component that runs handlers on a target.
+Python sandbox (`"native"`). The **executor** is the host component that runs handlers on a target.
 
 ### Writing a Python handler
 
@@ -745,7 +745,7 @@ import { defineRealm } from "@embabel/realm-types";
 export default defineRealm({
   name: "greeter",
   version: "0.1.0",
-  host: "docker",
+  host: "native",
   runtime: "python",
   execution: "captured",
   handlers: {
@@ -784,7 +784,7 @@ changes `host`.
 
 | `host` | Target for `runtime: "python"` |
 | --- | --- |
-| `"docker"` | The host's own Python executor, which the host selects and provisions. Never Wasm or Node |
+| `"native"`, or its deprecated alias `"docker"` | The host's own Python executor, which the host selects and provisions. Never Wasm or Node |
 | `"wasm"` | Wasm, through the host's Python Wasm executor |
 | absent | Wasm, when `entry` is omitted or is `wasm/handlers.py` |
 
@@ -851,7 +851,7 @@ widens no grant.
 **Unavailable target.** When the target's executor is absent, disabled or not running, the realm
 still loads its declarative content, its functions are unavailable, and each attempted dispatch
 gets the recorded refusal the [placement](README.md#placement) notes give for a disabled Wasm
-host. A missing Wasm runtime never affects Docker-placed handlers, nor the reverse. A portable
+host. A missing Wasm runtime never affects natively placed handlers, nor the reverse. A portable
 reason code that tells this refusal apart from a handler failure is not yet specified: it changes
 the refusal envelope every runtime shares, so it needs its own spec change.
 
@@ -1087,7 +1087,7 @@ const result = await ctx.gateway.cypher.query({
 });
 ```
 
-A Docker handler makes the same call as `gateway.cypher.query`. A refusal rejects with one
+A handler on the `native` host makes the same call as `gateway.cypher.query`. A refusal rejects with one
 fixed message, so the handler cannot learn which rule it broke. The rows come back as the
 query projected them; return scalar properties (`b.id AS id`) when the handler needs plain
 values.
@@ -1833,4 +1833,4 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Captured Docker CommonJS dependencies | Implemented for bounded, verified bundles; no runtime package installation. |
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
-| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It treats `host: "docker"` with `runtime: "python"` as a placement conflict. |
+| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It treats `host: "native"`, or its alias `"docker"`, with `runtime: "python"` as a placement conflict. |
