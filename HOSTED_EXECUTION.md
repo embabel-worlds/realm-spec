@@ -953,6 +953,14 @@ also checks:
   and platform `any`), and every member must pass the fixed, versioned file-admission policy that
   the `(target, runtimeId)` pair names. Changing that policy needs a new identifier. A wheel with a
   `platlib` or `scripts` data subtree, or a member the policy cannot classify, is refused.
+- **Wasm numerics.** A Python Wasm runtime is a 32-bit target, so a result that depends on the
+  platform word size can differ from 64-bit CPython. The runtime's published inventory names each
+  distribution whose results on it are known to differ from 64-bit CPython, such as a numeric
+  library built for 32 bits, whether or not the runtime provides it. On Wasm, an entry for one of
+  those, wheel or provided, is refused, naming the distribution and saying that its results on
+  this runtime can differ from 64-bit CPython. The refusal covers the named distributions only:
+  standard-library values such as `sys.maxsize` still follow the runtime's 32-bit contract.
+  Changing the inventory needs a new `runtimeId`.
 - **Staging.** The host stages the closure into immutable host-owned storage, keyed by the
   captured files, the matched pair and the executor identity. Every staged path is unique, except
   directories shared by namespace packages. Every import name has one owner. A wheel's
@@ -967,7 +975,7 @@ also checks:
 | --- | --- |
 | A lock-wide check fails: missing wheel, wrong digest, malformed or oversized lock, oversized wheel, ambiguous wheel | The candidate is refused as a whole, even on a host with no matching target |
 | No lock record has the pair the realm's executor reports, or that executor is missing or disabled | Not refused. Declarative content loads and the Python functions are unavailable, as **Unavailable target** in [host rules](#host-rules) says |
-| The matching target fails a check: incomplete closure, incompatible wheel, unpinned provided entry, refused Wasm member, staging conflict | The candidate is refused as a whole |
+| The matching target fails a check: incomplete closure, incompatible wheel, unpinned provided entry, refused Wasm member, a distribution with known 32-bit differences on Wasm, staging conflict | The candidate is refused as a whole |
 
 A refused candidate never replaces a realm's approved capture, and nothing falls back to partial
 packages.
@@ -1061,7 +1069,8 @@ provenance metadata as policy, even though the portable declaration makes them o
 
 Hosts must state which profile and capabilities they support. A host that supports
 [Python handlers](#python-handlers) also names the Python call profile, the `(target, runtimeId)`
-pairs it reports, and its wheel archive limits: entries per archive and per-file and total
+pairs it reports, each Wasm runtime's inventory with the distributions it names under
+**Wasm numerics**, and its wheel archive limits: entries per archive and per-file and total
 uncompressed bytes. Generated types describe an operation's contract; they do not grant permission
 or prove receiver availability.
 
