@@ -394,8 +394,8 @@ A batch ID, event ID and stream ID are each nonblank, NUL-free and at most 256 U
 an occurrence timestamp is bounded to 128 bytes and an event payload to 256 KiB (4 KiB when
 the event instead carries a gap marker). A duplicate event ID within the same batch refuses
 it. Strict JSON parsing, journal payload limits and host/Realm storage caps also apply. These
-callbacks work through Wasm and Docker. They support Realm-authored pollers using approved
-schedules and API operations; automatic provider polling and webhook adapters remain separate.
+callbacks work on both the `wasm` and `native` hosts. They support Realm-authored pollers using
+approved schedules and API operations; automatic provider polling and webhook adapters remain separate.
 
 ## Replay
 
@@ -784,7 +784,7 @@ changes `host`.
 
 | `host` | Target for `runtime: "python"` |
 | --- | --- |
-| `"native"`, or its deprecated alias `"docker"` | The host's own Python executor, which the host selects and provisions. Never Wasm or Node |
+| `"native"`, or its deprecated alias `"docker"` | The host's own Python sandbox, run by an executor the host selects and provisions. Never Wasm or Node |
 | `"wasm"` | Wasm, through the host's Python Wasm executor |
 | absent | Wasm, when `entry` is omitted or is `wasm/handlers.py` |
 
@@ -793,7 +793,8 @@ on Wasm when `host` is absent. The same source may be written to run on either t
 host never chooses between targets or falls back from one to the other, so moving a realm is an
 edit to `host` that the owner reviews like any other change.
 
-The entry is `wasm/handlers.py` unless the realm declares another `entry`. A realm with handlers
+The entry is `wasm/handlers.py` unless the realm declares another `entry`. The `wasm/` folder name
+is historical: the file runs on whichever target `host` names. A realm with handlers
 refuses handler binding, and still loads its declarative content, when:
 
 - the entry file does not exist. The reason names the file. A data-only realm, with no handlers,
@@ -1226,7 +1227,8 @@ const result = await ctx.gateway.cypher.query({
 });
 ```
 
-A handler on the `native` host makes the same call as `gateway.cypher.query`. A refusal rejects with one
+A Node bundle handler using the legacy `(ctx, args)` form makes the same call as
+`gateway.cypher.query`. A refusal rejects with one
 fixed message, so the handler cannot learn which rule it broke. The rows come back as the
 query projected them; return scalar properties (`b.id AS id`) when the handler needs plain
 values.
@@ -1956,7 +1958,7 @@ host's support is narrower than some trusted-host examples in the main specifica
 
 | Capability | State |
 | --- | --- |
-| Captured Wasm and Docker handlers, type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
+| Captured Wasm and `native`-host handlers, type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
 | [Captured command aliases](README.md#commands) | Strict versioned metadata, owner discovery and direct chat dispatch to approved same-installation handlers. |
 | Approved provider lifecycle and durable journal delivery | Implemented for Discord, Slack and Telegram. |
 | Captured source/consumer approval and publication | Implemented with World-load source discovery. |
@@ -1969,7 +1971,7 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Collection sources and mirrors | Captured complete-snapshot receiver with separate read/storage grants, atomic private records and coverage, authority-partitioned caches and finite capacity. Public declarations need matching host policy and never publish shared nodes. |
 | Captured Virtual Cypher | Implemented owned reads and same-installation captured producers/collections with retained resource grants and rollback materialization. |
 | Owner database target approval | Adoption, upgrade, revocation and read-only production SQL use through the owner connection facade are implemented. |
-| Captured Docker CommonJS dependencies | Implemented for bounded, verified bundles; no runtime package installation. |
+| Captured CommonJS dependencies on the `native` host | Implemented for bounded, verified bundles; no runtime package installation. |
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
-| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It treats `host: "native"`, or its alias `"docker"`, with `runtime: "python"` as a placement conflict. |
+| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"`, or its alias `"docker"`, with `runtime: "python"`. |

@@ -954,8 +954,8 @@ source and handler. A declaration creates no grant. In a TypeScript realm, write
 `dataPipes` in `realm.ts`, and declare channel-fed sources and consumers with `connecting`; see
 [sources, consumers and triggers](https://github.com/embabel-worlds/realm-spec/blob/main/TYPESCRIPT_REALMS.md#sources-consumers-and-triggers).
 
-Use `gateway.channel.publish` in a captured `native`-host handler or `ctx.gateway.channel.publish`
-in a Wasm handler. Keep `streamId`, `eventId` and payload stable on retry. The journal matches a retry on those,
+Use `gateway.channel.publish` in a captured Node bundle handler on the legacy `(ctx, args)` form,
+or `ctx.gateway.channel.publish` in a Wasm handler. Keep `streamId`, `eventId` and payload stable on retry. The journal matches a retry on those,
 so a retry that stamps a new `occurredAt` still gets the first receipt and keeps the first time.
 Receipt and tombstone retention windows are bounded: a retry within them returns
 its receipt or original offsets, while a retry outside them can append again and consume
