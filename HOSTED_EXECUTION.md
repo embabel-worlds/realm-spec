@@ -850,7 +850,8 @@ superseded. The host records the executor's provenance with each dispatch. Chang
 widens no grant.
 
 **Unavailable target.** When the target's executor is absent, disabled or not running, or the
-realm's [package lock](#pinned-python-packages-proposed) has no record for its pair, the realm
+realm's [package lock](#pinned-python-packages-proposed) has no record for the `(target, runtimeId)`
+pair its executor reports, the realm
 still loads its declarative content, its functions are unavailable, and each attempted dispatch
 gets the recorded refusal the [placement](README.md#placement) notes give for a disabled Wasm
 host. A missing Wasm runtime never affects natively placed handlers, nor the reverse. A portable
@@ -872,10 +873,11 @@ files it names at `python/wheels/<sha256 hex>.whl`. Both are realm files, so
 [capture identity](#host-rules) covers them. A host never fetches, builds or substitutes a
 package, and runs no `pip`, build step, install hook or script a wheel carries. An absent lock
 requests no packages. A handler can import only the standard library, the modules its executor's
-[support statement](#host-support-statements) lists, and the closure the matching record admits.
-On Wasm, a distribution in the runtime's inventory is importable only through a provided entry in
-that closure, and the executor's own modules include no package loader and no distribution named
-under **Wasm numerics**.
+[support statement](#host-support-statements) lists, the realm's own captured modules, and the
+closure the matching record admits. On Wasm, a distribution in the runtime's inventory is
+importable only through a provided entry in that closure, the executor's own modules include no
+package loader and no distribution in the runtime's inventory, and the realm's own files must pass
+the file-admission policy that the executor's pair names.
 
 **Runtime inventory.** Each Python Wasm runtime publishes an inventory for its `runtimeId`. It
 lists each distribution the runtime provides, with its exact version and requirements, and the
@@ -968,26 +970,27 @@ other. For the matching record, the host also checks:
 - **Wasm numerics.** A Python Wasm runtime is a 32-bit target, so a result that depends on the
   platform word size can differ from 64-bit CPython. On Wasm, an entry for a distribution the
   runtime's inventory names as differing, wheel or provided, is refused. The reason names the
-  distribution, says its results on this runtime can differ from 64-bit CPython, and says that
-  `host: "native"` runs it on 64-bit CPython instead. The check covers named distributions only. It
-  does not cover the standard library, where `sys.maxsize` and similar values are still 32-bit, nor
-  a copy under another name or vendored inside another wheel.
+  distribution, says its results on this runtime can differ from 64-bit CPython, and says that a
+  `native` target whose support statement reports 64-bit CPython does not have this difference. The
+  check covers named distributions only. It does not cover the standard library, where `sys.maxsize`
+  and similar values are still 32-bit, nor a copy under another name or vendored inside another
+  wheel.
 - **Wasm files.** On Wasm, a wheel must be pure (`Root-Is-Purelib: true`, every tag with ABI `none`
   and platform `any`), and every member must pass the fixed, versioned file-admission policy that
   the pair names. Changing that policy needs a new `runtimeId`. The policy admits no extension
   module or shared library: no `.so`, `.wasm`, `.pyd`, `.dylib` or `.dll` file, and no other file
   the runtime can load as native code. A wheel with a `platlib` or `scripts` data subtree, or a
   member the policy cannot classify, is refused.
-- **Staging.** The host stages the closure into immutable host-owned storage, keyed by the
-  captured files, the matched pair, the executor identity and the inventory's digest. Paths are
+- **Staging.** The host stages the closure into immutable host-owned storage, keyed by the captured
+  files, the matched pair, the executor identity and, on Wasm, the inventory's digest. Paths are
   compared in one install tree after `.data` mapping, both exactly and case-folded, and each is
-  unique. Wheels share a directory only as a namespace package directory, in which no wheel
-  supplies an `__init__.py`. Every import name has one owner. A wheel's `.dist-info` directory
-  belongs to that wheel alone. A `data` or `headers` subtree is refused on every target. No wheel
-  may supply a link, a `.pth` file, an editable install marker, a `sitecustomize` or
-  `usercustomize` module, or a top-level name that the standard library, the executor or the
-  realm's own captured modules supply. The entry is still loaded from the captured realm files,
-  never from a staged path. Nothing runs at verification or staging.
+  unique. Wheels share a directory only as a namespace package directory, in which no wheel supplies
+  an `__init__.py`. Every import name has one owner. A wheel's `.dist-info` directory belongs to
+  that wheel alone. A `data` or `headers` subtree is refused on every target. No wheel may supply a
+  link, a `.pth` file, an editable install marker, a `sitecustomize` or `usercustomize` module, or a
+  top-level name that the standard library, the executor or the realm's own captured modules supply.
+  The entry is still loaded from the captured realm files, never from a staged path. Nothing runs at
+  verification or staging.
 
 **Outcomes.** A failed check names the reason and runs no package code.
 
@@ -1000,14 +1003,13 @@ other. For the matching record, the host also checks:
 A refused candidate never replaces a realm's approved capture, and nothing falls back to partial
 packages.
 
-**Re-admission.** The host keeps the pair it matched, the executor identity staging used and the
-inventory's digest. When any of them changes, or a matching runtime appears for a realm admitted
-without one, the host re-runs these checks on the same captured files before it binds or
-dispatches again. That needs no new owner approval, because it widens no grant. Until it passes,
-the functions are unavailable. A check that fails here names its reason exactly as a fresh
-admission would, and the approved capture and its declarative content stay loaded. An inventory
-that changes under the same `runtimeId` breaks **Runtime inventory**, and still triggers
-re-admission.
+**Re-admission.** The host keeps the pair it matched, the executor identity staging used and, on
+Wasm, the inventory's digest. When any of them changes, or a matching runtime appears for a realm
+admitted without one, the host re-runs these checks on the same captured files before it binds or
+dispatches again. That needs no new owner approval, because it widens no grant. Until it passes, the
+functions are unavailable. A check that fails here names its reason exactly as a fresh admission
+would, and the approved capture and its declarative content stay loaded. An inventory that changes
+under the same `runtimeId` breaks **Runtime inventory**, and still triggers re-admission.
 
 **What admission proves.** A host proves that the lock is well formed and that the matching
 record's closure is complete, compatible and staged without conflicts. **Wasm numerics** catches
