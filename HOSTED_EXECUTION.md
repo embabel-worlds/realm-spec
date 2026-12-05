@@ -394,8 +394,8 @@ A batch ID, event ID and stream ID are each nonblank, NUL-free and at most 256 U
 an occurrence timestamp is bounded to 128 bytes and an event payload to 256 KiB (4 KiB when
 the event instead carries a gap marker). A duplicate event ID within the same batch refuses
 it. Strict JSON parsing, journal payload limits and host/Realm storage caps also apply. These
-callbacks work through Wasm and Docker. They support Realm-authored pollers using approved
-schedules and API operations; automatic provider polling and webhook adapters remain separate.
+callbacks work on both the `wasm` and `native` hosts. They support Realm-authored pollers using
+approved schedules and API operations; automatic provider polling and webhook adapters remain separate.
 
 ## Replay
 
@@ -677,7 +677,7 @@ or another isolated backend while preserving retained identity, bounded I/O, med
 and refusal behavior. A remote backend must preserve those checks and authenticate its
 transport; backend placement does not grant access to credentials.
 
-Captured execution on the `docker` host, the Node bundle host however the host runs it, can
+Captured execution on the `native` host, the Node bundle host however the host runs it, can
 load bundled CommonJS and JSON artifacts from `dist/node_modules/`. The reference host verifies
 at most 256 runtime entries totaling 8 MiB and resolves package main/index, subpaths, relative
 modules and cycles inside the captured bundle.
@@ -722,6 +722,141 @@ deferred; a host must not fill this gap by reading an adjacent legacy manifest w
 is present. This does not change legacy package loading.
 Unsupported storage requirements must be rejected before handler execution. No VFS syntax
 is introduced here.
+
+## Python handlers
+
+This section is **Python call profile 1**: what a host meets to claim Python handler support.
+It claims no implementation. TypeScript, Node bundle and Wasm handlers are unchanged. The
+captured profile still refuses `channels`, `sources` and `consumers` when `runtime` is not
+`"typescript"` ([realm metadata](TYPESCRIPT_REALMS.md#realm-metadata)), so a Python realm declares
+none. A change that would break a handler written for profile 1 gets a new profile number, and a
+host names the profiles it supports in its [host support statement](#host-support-statements).
+
+Three words keep one meaning here. The **runtime** is the realm's guest language (`runtime:
+"python"`). The **target** is where its handlers run, which `host` names: Wasm or the host's own
+Python sandbox (`"native"`). The **executor** is the host component that runs handlers on a target.
+
+### Writing a Python handler
+
+```typescript
+// realm.ts
+import { defineRealm } from "@embabel/realm-types";
+
+export default defineRealm({
+  name: "greeter",
+  version: "0.1.0",
+  host: "native",
+  runtime: "python",
+  execution: "captured",
+  handlers: {
+    greet: {
+      namespace: "hello",
+      input: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+      output: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+    },
+  },
+});
+```
+
+```python
+# wasm/handlers.py
+def greet(input, ctx):
+    ctx.log("greeting")
+    return {"text": "hello " + input["name"]}
+```
+
+A handler is a module-level synchronous `def` in the entry file, named exactly as the handler's
+verb and callable as `verb(input, ctx)`. The verb must be an ASCII Python identifier that is not a
+keyword. A call and its two possible replies look like this:
+
+```text
+hello.greet  input   {"name": "Ada"}
+             reply   {"result": {"text": "hello Ada"}}
+             or      {"error": "..."}
+```
+
+The host writes the envelope, never the author. The `error` text is the host's fixed refusal: it
+says the call failed and carries nothing the handler raised or returned.
+
+**Placement.** For `runtime: "python"`, this table replaces the README
+[placement](README.md#placement) rows. Every other runtime keeps that table. The host never
+changes `host`.
+
+| `host` | Target for `runtime: "python"` |
+| --- | --- |
+| `"native"`, or its deprecated alias `"docker"` | The host's own Python sandbox, run by an executor the host selects and provisions. Never Wasm or Node |
+| `"wasm"` | Wasm, through the host's Python Wasm executor |
+| absent | Wasm, when `entry` is omitted or is `wasm/handlers.py` |
+
+**Target policy.** An installed realm runs every handler on the one target its `host` names, or
+on Wasm when `host` is absent. The same source may be written to run on either target, but the
+host never chooses between targets or falls back from one to the other, so moving a realm is an
+edit to `host` that the owner reviews like any other change.
+
+The entry is `wasm/handlers.py` unless the realm declares another `entry`. The `wasm/` folder name
+is historical: the file runs on whichever target `host` names. A realm with handlers
+refuses handler binding, and still loads its declarative content, when:
+
+- the entry file does not exist. The reason names the file. A data-only realm, with no handlers,
+  needs no entry.
+- `host` is absent and `entry` is any other path. The reason asks for `host`. A TypeScript realm
+  is placed by its built artifacts, as the README table says, but a Python source file says
+  nothing about its target, so the author must name one.
+- `dist/handlers.wasm` exists. The host never runs it in place of Python source, and never ignores
+  it, so the reason names the stale file and says to remove it.
+
+A host reports every one of these that applies at once, so the author can fix them together.
+A realm never names or supplies an image, interpreter, command, registry or executor.
+
+### Host rules
+
+**Binding.** The verb binds the exact module-level name in the entry file. A missing name, a
+non-function, an `async def`, a generator, or a function that cannot be called with exactly two
+positional arguments refuses binding, naming the handler and the reason. A host may run the entry
+to check this, under the same deadline, limits and isolation as a call, so nothing it leaves is
+visible to a dispatch.
+A handler with `className` or `onType` is refused for Python: type methods are not yet specified.
+
+**Call.** The host calls `verb(input, ctx)` once per dispatch, in module state created for that
+dispatch alone. A host may pool workers, but nothing a call leaves in module globals, caches,
+scratch files or the environment is visible to a later dispatch. Persistence the host brokers,
+such as [dependency state](TYPESCRIPT_REALMS.md#dependency-state), keeps its own rules. `input` is
+a JSON object, checked by the [handler schema profile](README.md#captured-handler-schema-profile)
+first, and decoded as Python's standard `json` module decodes it.
+
+The return value must be a JSON value: built only from `dict` with `str` keys, `list`, `str`,
+`int`, finite `float`, `bool` and `None`. The host never converts a value to make it pass. It then
+checks the declared `output` (default `{"type": "object"}`) as [handlers](TYPESCRIPT_REALMS.md#handlers)
+does.
+
+**Failure.** A raised exception, a return that is not a JSON value, or an output the schema
+rejects becomes the fixed refusal. The caller sees no exception class, message, traceback or
+payload. Under [Observability](#observability) the host logs only the length and a fingerprint of
+the handler's diagnostic text by default.
+
+**Cancellation.** Every call has a deadline. At the deadline, or on cancellation, the call stops
+authorizing new brokered calls and ends as the fixed refusal. A later reply is discarded, not
+validated, delivered or stored. Effects already made are not undone.
+
+**Context.** `ctx` is the admitted [handler context](TYPESCRIPT_REALMS.md#the-handler-context),
+with the same approvals, refusals and audit as TypeScript, and no ambient socket, environment,
+credential or file authority. Profile 1 specifies one member, `ctx.log(message)`: synchronous,
+one string, returns `None`, and means what the TypeScript `ctx.log` means. Python spellings of
+the other members are not yet specified. Calling one ends the call as the fixed refusal.
+
+**Capture identity.** Admission captures the realm files, entry included. An approved capture
+keeps running those captured bytes after the checkout is edited, until it is revoked or
+superseded. The host records the executor's provenance with each dispatch. Changing the executor
+widens no grant.
+
+**Unavailable target.** When the target's executor is absent, disabled or not running, the realm
+still loads its declarative content, its functions are unavailable, and each attempted dispatch
+gets the recorded refusal the [placement](README.md#placement) notes give for a disabled Wasm
+host. A missing Wasm runtime never affects natively placed handlers, nor the reverse. A portable
+reason code that tells this refusal apart from a handler failure is not yet specified: it changes
+the refusal envelope every runtime shares, so it needs its own spec change.
+
+The Python package lock is not yet specified here.
 
 ## Realm bundles
 
@@ -953,7 +1088,8 @@ const result = await ctx.gateway.cypher.query({
 });
 ```
 
-A Docker handler makes the same call as `gateway.cypher.query`. A refusal rejects with one
+A Node bundle handler using the legacy `(ctx, args)` form makes the same call as
+`gateway.cypher.query`. A refusal rejects with one
 fixed message, so the handler cannot learn which rule it broke. The rows come back as the
 query projected them; return scalar properties (`b.id AS id`) when the handler needs plain
 values.
@@ -1683,7 +1819,7 @@ host's support is narrower than some trusted-host examples in the main specifica
 
 | Capability | State |
 | --- | --- |
-| Captured Wasm and Docker handlers, type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
+| Captured Wasm and `native`-host handlers, type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
 | [Captured command aliases](README.md#commands) | Strict versioned metadata, owner discovery and direct chat dispatch to approved same-installation handlers. |
 | Approved provider lifecycle and durable journal delivery | Implemented for Discord, Slack and Telegram. |
 | Captured source/consumer approval and publication | Implemented with World-load source discovery. |
@@ -1696,6 +1832,7 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Collection sources and mirrors | Captured complete-snapshot receiver with separate read/storage grants, atomic private records and coverage, authority-partitioned caches and finite capacity. Public declarations need matching host policy and never publish shared nodes. |
 | Captured Virtual Cypher | Implemented owned reads and same-installation captured producers/collections with retained resource grants and rollback materialization. |
 | Owner database target approval | Adoption, upgrade, revocation and read-only production SQL use through the owner connection facade are implemented. |
-| Captured Docker CommonJS dependencies | Implemented for bounded, verified bundles; no runtime package installation. |
+| Captured CommonJS dependencies on the `native` host | Implemented for bounded, verified bundles; no runtime package installation. |
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
+| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"`, or its alias `"docker"`, with `runtime: "python"`. |
