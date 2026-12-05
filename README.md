@@ -3123,14 +3123,15 @@ Two hosts exist:
 
 `native` names a sandbox the host provides itself. It is not a container technology, and it does
 not mean unsandboxed machine code. For `runtime: python` it is the host's own Python sandbox; see
-[Python handlers](HOSTED_EXECUTION.md#python-handlers). For every other runtime it is the Node
-bundle host, which runs a realm's Node bundle in whatever conforming way it chooses, directly or in
-a container, unless the realm itself declares a requirement. A realm observes only the capability
+[Python handlers](HOSTED_EXECUTION.md#python-handlers). For a TypeScript or JavaScript realm it is
+the Node bundle host, which runs a realm's Node bundle in whatever conforming way it chooses,
+directly or in a container, unless the realm itself declares a requirement. No other runtime has a
+`native` target yet, so it refuses handler binding there. A realm observes only the capability
 set below, whichever way the host runs it.
 
 **`docker` is a deprecated alias of `native`.** Earlier revisions of this specification named the
-native host `docker`. Change it to `native` now. The alias lasts for one spec version, and ends
-only when a later revision of this specification says it is removed. Until then a host treats
+native host `docker`. Change it to `native` now. The alias is meant to last one spec version, and
+ends only when a later revision of this specification says it is removed. Until then a host treats
 `host: docker` exactly as `host: native`, in placement, in conflicts and in every rule that names
 `native`, and shows the realm's owner a warning that asks for `native`. A host that targets the
 revision removing the alias treats `docker` as an unrecognized value, in a retained capture too:
@@ -3404,7 +3405,7 @@ Normative for every host: dispatch time, guest memory, and payload sizes are bou
 |---|---|---|
 | wasm enabled | yes | Turned off, it rejects every dispatch with a clear error: the kill switch. Declarative content is unaffected. |
 | dispatch timeout | 30 seconds | The dispatch is interrupted and returns an error. Work longer than the budget cannot run on this host. |
-| guest memory | Chosen by the host from the realm's placement, never from the module: 8192 pages (512 MiB) for the host's own Python Wasm executor, on a host that runs Python on Wasm; 1024 pages (64 MiB) for every other module, reactor or command. A module a realm ships never gets the Python cap. | A module or call that needs more than its cap is refused with a clear message. |
+| guest memory | Chosen by the host from the realm's `runtime` and placement, never from the module: 8192 pages (512 MiB) for the host's own Python Wasm executor, on a host that runs Python on Wasm; 1024 pages (64 MiB) for every other module, reactor or command. A module a realm ships never gets the Python cap. | A module or call that needs more than its cap is refused with a clear message. |
 | guest I/O | 1 MiB per payload | Each of the function's args, its result, and every host-call request/response is bounded — at 1 MiB or the module's memory cap, whichever is smaller. Oversized payloads error rather than truncate. |
 
 In the reference host, every dispatch is observable: it records the bundle, function, elapsed time, error if any, and how many gateway calls the guest made.
