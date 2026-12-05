@@ -878,7 +878,7 @@ fail.
   "direct": ["markdown-it-py", "pyyaml"],
   "targets": [
     {
-      "target": "example-docker-x86_64",
+      "target": "example-native-x86_64",
       "runtimeId": "example-cpython-3.12",
       "packages": [
         {"name": "markdown-it-py", "version": "3.0.0", "filename": "markdown_it_py-3.0.0-py3-none-any.whl", "tags": ["py3-none-any"], "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"},
@@ -900,9 +900,9 @@ fail.
 ```
 
 The digests and identifiers are illustrative. `markdown-it-py` and `mdurl` are pure Python, so the
-same wheels serve both targets. `pyyaml` is native: the Docker target carries a compatible
-`manylinux` wheel, and the Wasm target, which accepts no native wheel, uses the copy its runtime
-provides. `direct` names the distributions the author pins, not import names. `mdurl` is
+same wheels serve both targets. `pyyaml` has a native extension: the `native` target carries a
+compatible `manylinux` wheel, and the Wasm target, which accepts no platform wheel, uses the copy
+its runtime provides. `direct` names the distributions the author pins, not import names. `mdurl` is
 transitive. Each target lists the whole closure built for it. `target` and `runtimeId` are
 identifiers that a host publishes in its [support statement](#host-support-statements).
 
@@ -944,8 +944,8 @@ target, the host also checks:
   references and markers on variables the pair does not fix are refused. Every `direct` name has an
   entry, and entries unreachable from `direct` are refused.
 - **Compatibility.** Each wheel has at least one tag the target supports, and its
-  `Requires-Python`, when present, admits the runtime's Python version. A native wheel is admitted
-  only on Docker. A provided entry is admitted only on Wasm, and only when the runtime's inventory
+  `Requires-Python`, when present, admits the runtime's Python version. A wheel with a platform tag is
+  admitted only on the `native` host. A provided entry is admitted only on Wasm, and only when the runtime's inventory
   pins that exact name and version.
 - **Wasm files.** On Wasm, a wheel must be pure (`Root-Is-Purelib: true`, every tag with ABI `none`
   and platform `any`), and every member must pass the fixed, versioned file-admission policy that
