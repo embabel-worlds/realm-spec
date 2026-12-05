@@ -924,7 +924,8 @@ name, version and tags agree with its entry and its filename. Anything ambiguous
 than one top-level `.dist-info` directory or a repeated metadata member, is refused. A wheel must
 not contain `__pycache__` directories or `.pyc` files.
 
-**Lock-wide checks.** These run on every target in the lock, whether or not it matches the host:
+**Lock-wide checks.** These run on every target in the lock, whether or not it is the matching
+target:
 
 1. The lock is within its size limits, has no repeated JSON key and has the lock shape above.
 2. Every wheel entry's file is present, within the host's archive limits, hashes to its `digest`,
@@ -932,10 +933,11 @@ not contain `__pycache__` directories or `.pyc` files.
 
 A provided entry has no file, so only its shape is checked here.
 
-**Matching target.** The realm's `host` picks the executor, as **Placement** says. The matching
-target is the lock record whose `(target, runtimeId)` equals the pair that executor reports; a
-record for another executor never matches, even when the host reports it. For the matching
-target, the host also checks:
+**Matching target.** The realm's `host` picks the executor, as the
+[placement](#writing-a-python-handler) table says, and that executor reports exactly one
+`(target, runtimeId)` pair. The matching target is the lock record with that pair. A record for
+another executor never matches, even when the host reports it. For the matching target, the host
+also checks:
 
 - **Closure.** Every requirement in a wheel's metadata, or in the runtime's published inventory
   for a provided entry, is evaluated with the marker environment the matched pair fixes, never the
@@ -944,9 +946,9 @@ target, the host also checks:
   references and markers on variables the pair does not fix are refused. Every `direct` name has an
   entry, and entries unreachable from `direct` are refused.
 - **Compatibility.** Each wheel has at least one tag the target supports, and its
-  `Requires-Python`, when present, admits the runtime's Python version. A wheel with a platform tag is
-  admitted only on the `native` host. A provided entry is admitted only on Wasm, and only when the runtime's inventory
-  pins that exact name and version.
+  `Requires-Python`, when present, admits the runtime's Python version. A wheel with a platform
+  tag is admitted only on the `native` host. A provided entry is admitted only on Wasm, and only
+  when the runtime's inventory pins that exact name and version.
 - **Wasm files.** On Wasm, a wheel must be pure (`Root-Is-Purelib: true`, every tag with ABI `none`
   and platform `any`), and every member must pass the fixed, versioned file-admission policy that
   the `(target, runtimeId)` pair names. Changing that policy needs a new identifier. A wheel with a
@@ -954,16 +956,17 @@ target, the host also checks:
 - **Staging.** The host stages the closure into immutable host-owned storage, keyed by the
   captured files, the matched pair and the executor identity. Every staged path is unique, except
   directories shared by namespace packages. Every import name has one owner. A wheel's
-  `.dist-info` directory belongs to that wheel alone. No wheel may supply a top-level name that the standard library or
-  the executor owns, a link, a `.pth` file, or an editable install marker. The entry is still loaded
-  from the captured realm files, never from a staged path. Nothing runs at verification or staging.
+  `.dist-info` directory belongs to that wheel alone. No wheel may supply a top-level name that the
+  standard library or the executor owns, a link, a `.pth` file, or an editable install marker. The
+  entry is still loaded from the captured realm files, never from a staged path. Nothing runs at
+  verification or staging.
 
 **Outcomes.** A failed check names the reason and runs no package code.
 
 | Case | Outcome |
 | --- | --- |
 | A lock-wide check fails: missing wheel, wrong digest, malformed or oversized lock, oversized wheel, ambiguous wheel | The candidate is refused as a whole, even on a host with no matching target |
-| No target matches the host, or its runtime is missing or disabled | Not refused. Declarative content loads and the Python functions are unavailable, as **Unavailable target** in [host rules](#host-rules) says |
+| No lock record has the pair the realm's executor reports, or that executor is missing or disabled | Not refused. Declarative content loads and the Python functions are unavailable, as **Unavailable target** in [host rules](#host-rules) says |
 | The matching target fails a check: incomplete closure, incompatible wheel, unpinned provided entry, refused Wasm member, staging conflict | The candidate is refused as a whole |
 
 A refused candidate never replaces a realm's approved capture, and nothing falls back to partial
@@ -971,9 +974,9 @@ packages.
 
 **Re-admission.** The host keeps the pair it matched and the executor identity staging used. When
 either changes, or a matching runtime appears for a realm admitted without one, the host
-re-runs these checks on the same captured files before it binds or dispatches again. That needs no new owner
-approval, because it widens no grant. Until it passes, the functions are unavailable and the
-reason is named.
+re-runs these checks on the same captured files before it binds or dispatches again. That needs
+no new owner approval, because it widens no grant. Until it passes, the functions are unavailable
+and the reason is named.
 
 **What admission proves.** A host proves that the lock is well formed and that the matched
 target's closure is complete, compatible and staged without conflicts. That a lock rebuilds to
@@ -1056,10 +1059,11 @@ provenance metadata as policy, even though the portable declaration makes them o
 
 ## Host support statements
 
-Hosts must state which profile and capabilities they support. A host that supports [Python handlers](#python-handlers) also names the Python call profile, the
-`(target, runtimeId)` pairs it reports, and its wheel archive limits: entries per archive and
-per-file and total uncompressed bytes. Generated types describe an
-operation's contract; they do not grant permission or prove receiver availability.
+Hosts must state which profile and capabilities they support. A host that supports
+[Python handlers](#python-handlers) also names the Python call profile, the `(target, runtimeId)`
+pairs it reports, and its wheel archive limits: entries per archive and per-file and total
+uncompressed bytes. Generated types describe an operation's contract; they do not grant permission
+or prove receiver availability.
 
 The reference host's own statement is in the non-normative
 [appendix](#appendix-reference-host-status-non-normative).
