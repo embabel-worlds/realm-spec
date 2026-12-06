@@ -1456,9 +1456,13 @@ changes nothing. This is what the owner walks through, in order, and what each s
 routes are the reference host's, all under `/api/v1`. Another host may offer the same approvals
 another way; each still grants exactly what its step unlocks, and nothing more.
 
-API operations are the one exception on the reference host. The contract asks the owner to
-approve each operation, but the reference host treats adopting the installation as that
-approval: every declared operation can be called once adoption completes and its credential is
+The reference host differs in two places. First, an install the owner makes themselves records
+their consent at once: every declared handler, every browser app and, when the realm declares
+it, the model grant are approved during installation, so steps 3, 4 and 12 review capabilities
+that are already active. An install made on the owner's behalf, such as one an agent makes, or
+one made during a turn that carries somebody else's message, approves nothing and waits for
+these steps. Second, for API operations the contract asks the owner to approve each operation,
+but the reference host treats adopting the installation as that approval: every declared operation can be called once adoption completes and its credential is
 bound, until the owner revokes it. Step 5 there revokes an operation or takes a revocation
 back. An owner who wants a write blocked on the reference host revokes it; leaving it
 ungranted does not block it.
