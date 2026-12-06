@@ -869,7 +869,9 @@ as `from .helpers import format_name`, fails, because the entry has no parent pa
 inside a package under the root may import each other relatively. Captured files outside the
 root are not importable. A realm module or package whose top-level name the standard library or
 the executor supplies refuses handler binding, naming the module, so no host decides which copy
-wins.
+wins. Under a package lock, a realm module whose top-level name a selected provided distribution
+or a wheel supplies is an ownership conflict, as [pinned Python packages](#pinned-python-packages-proposed)
+says.
 
 **Capture identity.** Admission captures the realm files, entry included. An approved capture
 keeps running those captured bytes after the checkout is edited, until it is revoked or
@@ -1020,8 +1022,11 @@ tries another. For the matching record, the host also checks:
   has exactly one owner: a wheel in the matching record, or a runtime-provided distribution that
   the record selects with a provided entry, whose names the inventory lists. Wheels and selected
   provided distributions are checked in the same import namespace, so a wheel that supplies `yaml`
-  beside a provided `pyyaml` is refused. Runtime distributions the record does not select are not
-  importable and own nothing.
+  beside a provided `pyyaml` is refused. A selected provided distribution is checked against the
+  realm's own captured modules too: one whose import names include a top-level name that a realm
+  module or package supplies is refused, so a realm that ships `wasm/yaml.py` beside a provided
+  `pyyaml` is refused and `import yaml` never depends on the host's import order. Runtime
+  distributions the record does not select are not importable and own nothing.
   Wheels share a directory only as a namespace package directory, in which no wheel supplies an
   `__init__.py`; every file under it has one owning wheel. A file and directory collision or a
   duplicate concrete module is refused. A wheel's `.dist-info` directory belongs to

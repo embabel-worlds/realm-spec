@@ -3422,7 +3422,7 @@ Hosts must bound dispatch, memory and payloads, and crossing a bound is an error
 |---|---|---|
 | dispatch timeout | 90 seconds | The dispatch is interrupted and returns an error. Work longer than the budget cannot run on this host. |
 | guest memory | Chosen by the host for the executor that runs the call, never from the module: 8192 pages (512 MiB) for the host's own Python Wasm executor, which runs Python code-mode scripts only; 1024 pages (64 MiB) for every other module, reactor or command. A module a realm ships never gets the Python cap. | A module or call that needs more than its cap is refused with a clear message. |
-| guest I/O | 8 MiB per payload, an eighth of guest memory | The executor's transport ceiling. Each of the function's args, its result, and every host-call request and response is bounded, at the payload limit or the module's memory cap, whichever is smaller. Oversized payloads error rather than truncate. It is not the size a captured handler can take or return: the [captured handler schema profile](#captured-handler-schema-profile) holds its input and its result to 1 MiB each, so size handler batches against that. |
+| guest I/O | 8 MiB per payload, an eighth of the host's general guest memory setting (64 MiB), unless the operator sets the payload limit directly | The executor's transport ceiling. The Python executor's larger memory cap does not raise it: a Python code-mode script gets the same payload limit as every other run, so size Python payloads against that limit, not against an eighth of 512 MiB. Each of the function's args, its result, and every host-call request and response is bounded, at the payload limit or the module's memory cap, whichever is smaller. Oversized payloads error rather than truncate. It is not the size a captured handler can take or return: the [captured handler schema profile](#captured-handler-schema-profile) holds its input and its result to 1 MiB each, so size handler batches against that. |
 
 ### Shipping a compiled module
 
@@ -4522,10 +4522,15 @@ a `realm.ts`, so a conventional `realm.ts` realm gets no sandboxed app there.
 Ignoring the declaration does not make the page unavailable. On the reference host, a page in a
 realm with no admitted capture that declares sandboxed apps is still served at `/apps/{realm}/{app}`
 as an ordinary conventional page, in the user's authenticated session and without the sandbox, and
-its declared handler list does not limit what it can call. An author who needs the page isolated
-installs the realm as a captured installation. A host that supports conventional `apps`
-declarations must not also serve a declared page through the conventional app route while the
-owner has not approved that app.
+its declared handler list does not limit what it can call. The declared scripts and styles are
+inlined only into an admitted capture, so the page served this way arrives without them and usually
+renders unstyled with its code not running; admit the realm to get the page. An author who needs
+the page isolated installs the realm as a captured installation. A host that supports conventional
+`apps` declarations must never serve a declared page through the conventional app route: before
+the owner approves that app it refuses the page, and after approval it serves the page only
+through the sandbox, as [captured browser apps](HOSTED_EXECUTION.md#captured-browser-apps)
+describes. Approval lets the page call its listed handlers through `realm.call`; it never grants
+the user's authenticated session or the other tools a conventional page reaches.
 
 Realm apps must use the same architecture as vibe-coded apps: tool-gateway calls via `fetch('/api/v1/tools/{name}')`, no direct external fetches. They have access to all the user's tools (MCP, learned APIs, etc.) because they run in the user's authenticated session.
 
