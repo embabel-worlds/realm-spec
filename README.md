@@ -3131,7 +3131,7 @@ set below, whichever way the host runs it.
 
 **`docker` is a deprecated alias of `native`.** Earlier revisions of this specification named the
 native host `docker`. Change it to `native` once the host and authoring types accept it: the
-reference host and `@embabel/realm-types` 0.2.0 accept only `docker` and `wasm` today, so a realm
+reference host and every published `@embabel/realm-types` accept only `docker` and `wasm` today, so a realm
 keeps `docker` there until they do. The alias is meant to last one spec version, and
 ends only when a later revision of this specification says it is removed. Until then a host treats
 `host: docker` exactly as `host: native`, in placement, in conflicts and in every rule that names

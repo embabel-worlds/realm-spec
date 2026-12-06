@@ -17,8 +17,8 @@ the owner has admitted, with separately approved capabilities. A conventional re
 `execution` or sets it to `"conventional"`; its capabilities follow the conventional sections
 of the [main specification](README.md). `apps`, `capturedLenses` and `watches` have the same
 form and rules in both profiles, so a conventional realm may declare them as this document
-specifies. The bundled `@embabel/realm-types` 0.2.0 still types them as absent on a
-conventional realm, so its type check refuses them there until a later release. `triggers`, `queries`, `credentials`, `dataPipes`, `graphql`, `views`, `skills`
+specifies. The bundled `@embabel/realm-types` does not type them on a conventional realm
+yet, so its type check refuses them there until a later release. `triggers`, `queries`, `credentials`, `dataPipes`, `graphql`, `views`, `skills`
 and `capabilities` use the captured profile here. `goals`, `producers`, `apis` and `channels`
 have different forms in the two profiles. A host must refuse a declaration in the wrong profile,
 naming the field.
