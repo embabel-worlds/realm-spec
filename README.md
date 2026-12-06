@@ -245,7 +245,7 @@ tags:
 | `category` | No | What the realm is for: one id from the published list of categories. See [Category](#category). |
 | `tags` | No | Free-text keywords, for finding the realm. They are not its category. |
 | `maturity` | No | The author's own readiness claim: `experimental`, `beta`, `stable` or `deprecated`. Absent means the realm makes no claim — which is **not** a claim of being finished. See [Maturity](#maturity). |
-| `host` | No | Execution host for the Realm's Functions: `native` (a sandbox the host provides: Node, or Python for `runtime: python`) or `wasm`. `docker` is a deprecated alias of `native`; change it to `native`. Absent means the platform infers it (see [Placement](#placement)). See [Execution hosts](#execution-hosts). |
+| `host` | No | Execution host for the Realm's Functions: `native` (a sandbox the host provides: Node, or Python for `runtime: python`) or `wasm`. `docker` is a deprecated alias of `native`; [Execution hosts](#execution-hosts) says when to change it. Absent means the platform infers it (see [Placement](#placement)). See [Execution hosts](#execution-hosts). |
 | `capabilities` | No | Captured realms only. What the realm asks the owner to grant at admission beyond its handlers and resources. The one value is `model`, which asks for [the model call](HOSTED_EXECUTION.md#the-model-call). The owner may grant none of them. |
 | `optionalLabels` | No | Labels this realm's views read but do not need: each owned by a companion realm that may be absent, and read only under `OPTIONAL MATCH`. See [Optional labels](#optional-labels--reading-a-companion-realm-that-may-be-absent). |
 | `vocabulary` | No | A file the realm ships, relative to the realm root, listing the things it holds one per line, so a host can route a question that names one of them to this realm. See [Vocabulary](#vocabulary). |
@@ -3130,7 +3130,9 @@ directly or in a container, unless the realm itself declares a requirement. No o
 set below, whichever way the host runs it.
 
 **`docker` is a deprecated alias of `native`.** Earlier revisions of this specification named the
-native host `docker`. Change it to `native` now. The alias is meant to last one spec version, and
+native host `docker`. Change it to `native` once the host and authoring types accept it: the
+reference host and `@embabel/realm-types` 0.2.0 accept only `docker` and `wasm` today, so a realm
+keeps `docker` there until they do. The alias is meant to last one spec version, and
 ends only when a later revision of this specification says it is removed. Until then a host treats
 `host: docker` exactly as `host: native`, in placement, in conflicts and in every rule that names
 `native`, and shows the realm's owner a warning that asks for `native`. A host that targets the
@@ -4502,7 +4504,8 @@ page does not get. See [captured browser apps](HOSTED_EXECUTION.md#captured-brow
 the declaration, the operator's size limits (10 MiB by default) and the bridge. An app that a
 `realm.ts` declares under [`apps`](TYPESCRIPT_REALMS.md#apps), in either profile, gets the
 same sandbox, bridge, limits and approvals. Its declaration is the `apps` entry in `realm.ts`,
-and it needs no `.app.json` file.
+and it needs no `.app.json` file. The reference host does not read a conventional `realm.ts`
+`apps` entry yet, so there a conventional realm still ships an `.app.json` file to get the sandbox.
 
 Realm apps must use the same architecture as vibe-coded apps: tool-gateway calls via `fetch('/api/v1/tools/{name}')`, no direct external fetches. They have access to all the user's tools (MCP, learned APIs, etc.) because they run in the user's authenticated session.
 
