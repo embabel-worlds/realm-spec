@@ -745,7 +745,7 @@ import { defineRealm } from "@embabel/realm-types";
 export default defineRealm({
   name: "greeter",
   version: "0.1.0",
-  host: "native", // no host runs Python handlers yet
+  host: "native", // the published realm-types accept "docker" or "wasm" today; the reference host has no Python executor
   runtime: "python",
   execution: "captured",
   handlers: {

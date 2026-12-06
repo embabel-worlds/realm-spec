@@ -18,7 +18,8 @@ and the owner approvals each one needs.
 
 **Writing a captured realm in Python?** [Python handlers](HOSTED_EXECUTION.md#writing-a-python-handler)
 shows the `realm.ts` declaration, the handler signature, a call and its reply, and where the
-handler runs. No host runs Python handlers yet; that section is the contract hosts will meet.
+handler runs. The reference host has no Python executor yet; the profile applies to hosts that claim
+Python support.
 
 **Exposing an existing application to worlds?** The
 [Realm Publishing Protocol](https://github.com/embabel-worlds/publisher) (proposal, Apache 2.0) lets an
@@ -3137,9 +3138,11 @@ applies to `docker` too, unless it says otherwise. A realm that needs no contain
 `native` and lets the host choose; a realm that needs a container declares `docker`.
 
 The reference host and every published `@embabel/realm-types` accept only `docker` and `wasm`
-today. On the reference host, `host: docker` binds only to a container. A realm that wants the
-host to choose leaves `host` out: with no wasm artifacts, the reference host runs it on native Node
-and falls back to a container when Node is absent. The `native` rows and examples below take
+today. On the reference host, `host: docker` binds only to a container. A TypeScript or JavaScript
+realm that wants the host to choose leaves `host` out and ships neither a wasm bundle nor handler
+source under `wasm/`: the reference host runs it on native Node and falls back to a container when
+Node is absent. A Python realm follows the [Python handlers](HOSTED_EXECUTION.md#python-handlers)
+table instead. The `native` rows and examples below take
 effect on a host once it accepts `native`.
 Changing `docker` to `native` lets the host run the code outside a container, so it is an edit to
 the realm, reviewed like any other. `host` values are compared exactly, so `Docker` and `Native`
@@ -3172,8 +3175,9 @@ Adding a host that consumes an existing artifact class changes nothing for a Rea
 | absent | no bundle, `wasm/handlers.js` or `wasm/handlers.ts` present | wasm, built on load: handler source under `wasm/` **is** the declaration |
 | `wasm` | neither | **conflict** |
 
-On a host that does not yet accept `native`, an absent `host` with no wasm bundle runs as that host's
-native placement does today, and a declared `native` is an unrecognized value.
+On a host that does not yet accept `native`, an absent `host` with no wasm bundle and no handler
+source under `wasm/` runs as that host's native placement does today, and a declared `native` is an
+unrecognized value.
 
 For `runtime: "python"`, the [Python handlers](HOSTED_EXECUTION.md#python-handlers) table replaces these rows.
 
@@ -3447,7 +3451,7 @@ A dependency-heavy realm — renders invoice PDFs with an npm library, needs rea
 ```yaml
 # realm-invoices/realm.yml
 name: invoices
-host: native   # the reference host accepts docker or wasm today; leave host out there
+host: native   # the reference host accepts docker or wasm today; leave host out there, with no wasm/ source
 description: "Renders and files invoice PDFs from billing signals."
 ```
 
