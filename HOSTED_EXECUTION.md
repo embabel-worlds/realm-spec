@@ -748,7 +748,7 @@ import { defineRealm } from "@embabel/realm-types";
 export default defineRealm({
   name: "greeter",
   version: "0.1.0",
-  host: "native", // published realm-types accept "docker" or "wasm"; the reference host binds no executor to installed Python handlers
+  host: "wasm", // published realm-types and the reference host accept "wasm"; the reference host places this on Wasm but binds no Python executor yet
   runtime: "python",
   execution: "captured",
   handlers: {
@@ -859,6 +859,18 @@ distribution in the runtime's inventory, so such a distribution is importable on
 provided entry in that closure, and the realm's own files must pass the file-admission policy that
 the executor's pair names.
 
+**Sibling modules.** The host loads the entry as a top-level module, not as part of a package, and
+the directory that holds the entry file is the one import root for the realm's own captured
+modules. The portable form for a sibling import is an absolute import by module name: with
+`wasm/handlers.py` beside `wasm/helpers.py`, the entry writes `from helpers import format_name`.
+For a custom `entry` such as `src/app/main.py`, the root is `src/app/`, so `src/app/util.py` is
+`import util` and `src/app/lib/__init__.py` is `import lib`. A relative import in the entry, such
+as `from .helpers import format_name`, fails, because the entry has no parent package; modules
+inside a package under the root may import each other relatively. Captured files outside the
+root are not importable. A realm module or package whose top-level name the standard library or
+the executor supplies refuses handler binding, naming the module, so no host decides which copy
+wins.
+
 **Capture identity.** Admission captures the realm files, entry included. An approved capture
 keeps running those captured bytes after the checkout is edited, until it is revoked or
 superseded. The host records the executor's provenance with each dispatch. Changing the executor
@@ -892,7 +904,8 @@ requests no packages. What a handler can import follows the **Imports** rule in
 [Host rules](#host-rules).
 
 **Runtime inventory.** Each Python Wasm runtime publishes an inventory for its `runtimeId`. It
-lists each distribution the runtime provides, with its exact version and requirements, and the
+lists each distribution the runtime provides, with its exact version, its requirements and the
+top-level import names it supplies, and the
 canonical name of each distribution, provided or not, whose results on that runtime are known to
 differ from 64-bit CPython. A name on that second list covers every version. Changing the inventory
 needs a new `runtimeId`.
@@ -929,7 +942,8 @@ The digests and identifiers are illustrative. Each entry in `targets` is a lock 
 [support statement](#host-support-statements). `markdown-it-py` and `mdurl` are pure Python, so the
 same wheels serve both records. `pyyaml` has a native extension: the record for the native host
 carries a `manylinux` wheel, and the Wasm record, which accepts only pure wheels, uses the copy its
-runtime provides. `direct` names the distributions the author pins, not import names. `mdurl` is
+runtime provides. The example runtime provides `pyyaml` but not `markdown-it-py` or `mdurl`, so the Wasm record
+carries wheels for those two. `direct` names the distributions the author pins, not import names. `mdurl` is
 transitive. Each record lists the whole closure built for it. A realm that needs a distribution its
 Wasm runtime names under **Wasm numerics**, such as a numeric library, sets `host: "native"` or `"docker"`
 and locks a record for that executor.
@@ -978,7 +992,10 @@ tries another. For the matching record, the host also checks:
   when present, admits the runtime's Python version. A wheel built for one operating system and
   CPU, whose platform tag is not `any` (for example `manylinux_2_17_x86_64`), is admitted only on
   a `native` or `docker` placement. A provided entry is admitted only
-  on Wasm, and only when the runtime's inventory pins that exact name and version.
+  on Wasm, and only when the runtime's inventory pins that exact name and version. On Wasm, a
+  wheel entry for a distribution the runtime's inventory provides, at any version, is refused: the
+  record names that distribution with a provided entry instead, so a pinned wheel never replaces or
+  shadows the runtime's copy.
 - **Wasm numerics.** A Python Wasm runtime is a 32-bit target, so a result that depends on the
   platform word size can differ from 64-bit CPython. On Wasm, an entry for a distribution the
   runtime's inventory names as differing, wheel or provided, is refused. The reason names the
@@ -1000,7 +1017,11 @@ tries another. For the matching record, the host also checks:
   staged file comes from exactly one archive member, so two members that map to the same file are
   refused even when one wheel holds both, for example `pkg/table.json` beside
   `<distribution>.data/purelib/pkg/table.json`. Each concrete importable module or regular package
-  has exactly one owning wheel.
+  has exactly one owner: a wheel in the matching record, or a runtime-provided distribution that
+  the record selects with a provided entry, whose names the inventory lists. Wheels and selected
+  provided distributions are checked in the same import namespace, so a wheel that supplies `yaml`
+  beside a provided `pyyaml` is refused. Runtime distributions the record does not select are not
+  importable and own nothing.
   Wheels share a directory only as a namespace package directory, in which no wheel supplies an
   `__init__.py`; every file under it has one owning wheel. A file and directory collision or a
   duplicate concrete module is refused. A wheel's `.dist-info` directory belongs to
@@ -1017,7 +1038,7 @@ tries another. For the matching record, the host also checks:
 | A lock-wide check fails: missing wheel, wrong digest, malformed or oversized lock, oversized wheel, ambiguous wheel | The candidate is refused as a whole, even on a host with no matching record |
 | No lock | Nothing to check for packages, and the realm gets no third-party packages. File admission and the ordinary handler-binding checks still apply |
 | A present lock has no record with the pair the realm's executor reports, or that executor is missing or disabled | Not refused. Declarative content loads and the Python functions are unavailable, as **Unavailable executor** in [host rules](#host-rules) says. The matching-record checks run once the executor reports a pair, so a refusal such as **Wasm numerics** can come then rather than at install |
-| The matching record fails a check: incomplete closure, incompatible wheel, unpinned provided entry, a distribution named under **Wasm numerics**, refused Wasm member, staging conflict | A new candidate is refused as a whole. An approved capture that fails at re-admission is handled as **Re-admission** says |
+| The matching record fails a check: incomplete closure, incompatible wheel, unpinned provided entry, a Wasm wheel for a runtime-provided distribution, a distribution named under **Wasm numerics**, refused Wasm member, staging or ownership conflict | A new candidate is refused as a whole. An approved capture that fails at re-admission is handled as **Re-admission** says |
 
 A refused candidate never replaces a realm's approved capture, and nothing falls back to partial
 packages.

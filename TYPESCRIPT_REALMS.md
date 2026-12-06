@@ -1469,7 +1469,7 @@ ungranted does not block it.
 | 2. Install the realm | the host's install tools | The host loads it and takes a verified copy. |
 | 3. Preview | `POST /handlers/realms/{realm}/admission/preview` with `{}` | Shows what the capture declares and its digest. |
 | 4. Adopt | `POST /handlers/realms/{realm}/admission/adopt` with `{previewDigest, expectedRevision, handlers}` | Approves the ticked handlers and creates the installation. |
-| 5. API operations | `/handlers/realms/{realm}/api-approvals/{operation}/grant`, `/revoke` | Each read or write operation. On the reference host, adoption already approves them and these routes revoke an operation or restore it. |
+| 5. API operations | `/handlers/realms/{realm}/api-approvals/{operation}/grant`, `/revoke` | Each read or write operation. On the reference host, adoption already approves them and these routes revoke an operation or restore it. An operation key that holds a `/`, such as `gh.issues/get`, cannot go in the path: post to `/handlers/realms/{realm}/api-approvals/revoke` or `/grant` with `{operation, installationId, expectedRevision}` in the body instead. |
 | 6. Graph read and view aliases | `/realms/{realm}/resource-approvals/{resource}/grant` | `cypher_query`, and each view alias on its own. |
 | 7. Credentials | `/channels/credentials/{realm}/{credential}/bind` | Binds a secret to a declared credential. Nothing that needs it starts before. |
 | 8. Sources | `/channels/sources/{realm}/{source}/grant` | Publication to the source. |

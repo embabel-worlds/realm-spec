@@ -246,7 +246,7 @@ tags:
 | `category` | No | What the realm is for: one id from the published list of categories. See [Category](#category). |
 | `tags` | No | Free-text keywords, for finding the realm. They are not its category. |
 | `maturity` | No | The author's own readiness claim: `experimental`, `beta`, `stable` or `deprecated`. Absent means the realm makes no claim, which is **not** a claim of being finished. See [Maturity](#maturity). |
-| `host` | No | Execution host for the Realm's Functions: `native` (a sandbox the host provides: Node, or Python for `runtime: python`), `docker` (the same code, always in a container) or `wasm`. Absent means the platform infers it (see [Placement](#placement)). See [Execution hosts](#execution-hosts). |
+| `host` | No | Execution host for the Realm's Functions: `native` (a sandbox the host provides: Node, or Python for `runtime: python`), `docker` (the same code, always in a container) or `wasm`. No reference host accepts `native` yet, and published `@embabel/realm-types` rejects it: the reference host and the published types accept only `docker` and `wasm` today (see [Execution hosts](#execution-hosts)). Absent means the platform infers it (see [Placement](#placement)). |
 | `capabilities` | No | Captured realms only. What the realm asks the owner to grant at admission beyond its handlers and resources. The one value is `model`, which asks for [the model call](HOSTED_EXECUTION.md#the-model-call). The owner may grant none of them. |
 | `optionalLabels` | No | Labels this realm's views read but do not need: each owned by a companion realm that may be absent, and read only under `OPTIONAL MATCH`. See [Optional labels](#optional-labels-reading-a-companion-realm-that-may-be-absent). |
 | `vocabulary` | No | A file the realm ships, relative to the realm root, listing the things it holds one per line, so a host can route a question that names one of them to this realm. See [Vocabulary](#vocabulary). |
@@ -4519,6 +4519,13 @@ declared by its `realm.ts` [`apps`](TYPESCRIPT_REALMS.md#apps) entry or, for a r
 installation before a sandbox session can open. The reference host maps `apps` from a captured
 `realm.ts`. It does not read a conventional `realm.ts` `apps` entry or an `.app.json` file beside
 a `realm.ts`, so a conventional `realm.ts` realm gets no sandboxed app there.
+Ignoring the declaration does not make the page unavailable. On the reference host, a page in a
+realm with no admitted capture that declares sandboxed apps is still served at `/apps/{realm}/{app}`
+as an ordinary conventional page, in the user's authenticated session and without the sandbox, and
+its declared handler list does not limit what it can call. An author who needs the page isolated
+installs the realm as a captured installation. A host that supports conventional `apps`
+declarations must not also serve a declared page through the conventional app route while the
+owner has not approved that app.
 
 Realm apps must use the same architecture as vibe-coded apps: tool-gateway calls via `fetch('/api/v1/tools/{name}')`, no direct external fetches. They have access to all the user's tools (MCP, learned APIs, etc.) because they run in the user's authenticated session.
 
