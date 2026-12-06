@@ -4505,7 +4505,9 @@ the declaration, the operator's size limits (10 MiB by default) and the bridge. 
 `realm.ts` declares under [`apps`](TYPESCRIPT_REALMS.md#apps), in either profile, gets the
 same sandbox, bridge, limits and approvals. Its declaration is the `apps` entry in `realm.ts`,
 and it needs no `.app.json` file. The reference host does not read a conventional `realm.ts`
-`apps` entry yet, so there a conventional realm still ships an `.app.json` file to get the sandbox.
+`apps` entry yet, and it ignores an `.app.json` file beside a `realm.ts`, so a conventional
+`realm.ts` realm gets no sandboxed app there until it does. The `.app.json` path applies only to a
+realm with no `realm.ts`.
 
 Realm apps must use the same architecture as vibe-coded apps: tool-gateway calls via `fetch('/api/v1/tools/{name}')`, no direct external fetches. They have access to all the user's tools (MCP, learned APIs, etc.) because they run in the user's authenticated session.
 

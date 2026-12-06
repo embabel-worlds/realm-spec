@@ -997,7 +997,7 @@ other. For the matching record, the host also checks:
 | Case | Outcome |
 | --- | --- |
 | A lock-wide check fails: missing wheel, wrong digest, malformed or oversized lock, oversized wheel, ambiguous wheel | The candidate is refused as a whole, even on a host with no matching record |
-| No lock | Nothing to check. The Python functions bind with no third-party packages once the executor is ready |
+| No lock | Nothing to check for packages, and the realm gets no third-party packages. File admission and the ordinary handler-binding checks still apply |
 | A present lock has no record with the pair the realm's executor reports, or that executor is missing or disabled | Not refused. Declarative content loads and the Python functions are unavailable, as **Unavailable target** in [host rules](#host-rules) says. The matching-record checks run once the executor reports a pair, so a refusal such as **Wasm numerics** can come then rather than at install |
 | The matching record fails a check: incomplete closure, incompatible wheel, unpinned provided entry, a distribution named under **Wasm numerics**, refused Wasm member, staging conflict | A new candidate is refused as a whole. An approved capture that fails at re-admission is handled as **Re-admission** says |
 
