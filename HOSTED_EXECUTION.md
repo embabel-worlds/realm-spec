@@ -157,8 +157,8 @@ any other host call.
 
 ## Channels
 
-A channel declaration names exactly one transport — a live socket, a polled endpoint, or an
-inbound webhook — and the host refuses any other. It names the captured handler its frames are
+A channel declaration names exactly one transport (a live socket, a polled endpoint, or an
+inbound webhook), and the host refuses any other. It names the captured handler its frames are
 delivered to, spelled as a namespaced verb, and that handler must be one the Realm's own
 inventory declares. It names a credential the Realm also declares and never says where the
 secret lives. Host-owned fields are refused in a declaration, as are unknown keys and keys
@@ -188,7 +188,7 @@ An inbound channel is served at an address the host mints at approval, and the a
 the owner is the one the host serves. A request is dispatched only after its declared signature
 verifies against the bound secret; a body changed after signing is refused and a timestamp
 outside the declared window is refused. An inbound channel may declare a verification reply,
-which the host answers itself after the signature check, dispatching nothing — either echoing a
+which the host answers itself after the signature check, dispatching nothing, either echoing a
 named field or returning a declared constant. A badly signed check is refused like any other
 request, an ordinary event at such a channel is still dispatched, a verification reply is
 refused on the outbound transports, and a constant answer over a kilobyte is refused at
@@ -399,8 +399,8 @@ approved schedules and API operations; automatic provider polling and webhook ad
 
 ## Replay
 
-A consumer receives all seven fields by default — `offset`, `eventId`, `streamId`, `type`,
-`occurredAt`, `gap` and `payload` — unless a [declared trigger](#captured-trigger-profile)
+A consumer receives all seven fields by default (`offset`, `eventId`, `streamId`, `type`,
+`occurredAt`, `gap` and `payload`) unless a [declared trigger](#captured-trigger-profile)
 narrows the selection down to a subset of them. The envelope omits host paths, credentials
 and authority selectors. Processing retains the source and consumer grants through host
 callbacks and nested calls. A checkpoint advances only after the handler succeeds and
@@ -447,14 +447,14 @@ installation's bytes from the shared limit.
 By default, the reference journal reserves 25% of frame capacity for consumer control writes,
 within both existing caps. The shared percentage applies after its metadata allowance.
 Appends stop at the lower ceiling; adoption, offers and checkpoints may use the remaining
-capacity. All frames consume append capacity. Hosts may configure 0–50%; zero disables the
+capacity. All frames consume append capacity. Hosts may configure 0 to 50%; zero disables the
 reserve. Changing it affects new appends without rewriting existing data. A full total budget
 can still block offers or checkpoints.
 
 A record becomes eligible for reclamation once every adopted consumer of its source has
 checkpointed past it; the reference host's automatic compaction only rewrites the log once
 usage crosses a configured threshold (50% of frame capacity by default) and the rewrite
-would shrink the log by a configured minimum (10% by default) — an eligible record can sit
+would shrink the log by a configured minimum (10% by default), so an eligible record can sit
 unreclaimed for a while under those defaults, and automatic compaction also skips a rewrite
 when the host's temporary scratch space is unavailable. An explicit compaction request
 follows the same worthwhile-shrink check but, unlike the automatic path, refuses outright
@@ -587,18 +587,18 @@ The reference profile supports:
 
 | Declaration | Support |
 | --- | --- |
-| Specification | Vendored OpenAPI 3 JSON under `apis/`, or (proposed) the same document as single-document YAML with no anchor, alias or explicit tag; no remote documents or external references. |
+| Specification | Vendored OpenAPI 3 JSON under `apis/`, or (proposed) the same document as one YAML 1.2 core-schema document, not named `apis.yml` or `apis.yaml`, with no anchor, alias, explicit tag, non-string key, repeated key or non-finite number; no remote documents or external references. |
 | Destination | One fixed HTTPS origin per API, port 443, validated public addresses and verified TLS hostname; no redirects. |
 | Operations | Explicit GET operation IDs for reads, at most 128 per Realm; `post`/`put`/`patch`/`delete` operation IDs for writes under the [write-operation profile](#write-operations), each under its own grant. |
 | Arguments | At most 64 scalar path/query parameters and 64 KiB JSON; a read operation takes no request body and no caller headers beyond the fixed set below. Each string argument is checked for a path-safe alphabet or a nonempty, control-free string as its location requires, capped at 2,048 characters; `body` is a reserved argument name a read operation cannot use; an integer is bounded to a signed 64-bit value and a number must be finite. |
 | Validation | Types, required fields, enum and string-length limits; numeric ranges and regex annotations remain provider validation. |
-| Authentication | API key in a query parameter or header, HTTP bearer token, or `auth: none` for a public read API; optional fixed `X-` headers. The host sends its own `User-Agent`, naming the host and the calling Realm, unless the operation's key travels in that header or (proposed) the entry sets a fixed `User-Agent`. |
-| Transport | The assembled request URI is bounded; a non-2xx provider status, unsupported content encoding, or a response exceeding the transport's own deadline all refuse the call — a small valid JSON payload alone does not guarantee acceptance. |
+| Authentication | API key in a query parameter or header, HTTP bearer token, or `auth: none` for a public read API; optional fixed `X-` headers. The `User-Agent` that goes out is, in order: the admitted credential when the operation's API key travels in that header; else the fixed, capture-bound value the proposed profile permits (one, refused if it collides with the authentication header); else the host's own value, naming the host and the calling Realm. The reference host's guest egress path differs: it always sends its own `User-Agent`, a declaration cannot override it, and it refuses an API key scheme placed in that header. |
+| Transport | The assembled request URI is bounded; a non-2xx provider status, unsupported content encoding, or a response exceeding the transport's own deadline all refuse the call. A small valid JSON payload alone does not guarantee acceptance. |
 | Response | At most 1 MiB of strict UTF-8 JSON; common credential echoes and diagnostic exception text are refused. |
 
 The initial implementation rejects unsupported auth schemes, parameter references, alternative
 servers, a read operation carrying a mutation, and credential injection into HTTP
-framing/control headers — the separate write-operation profile above is where a captured
+framing/control headers; the separate write-operation profile above is where a captured
 Realm reaches `post`/`put`/`patch`/`delete` operations under their own grant. In captured
 Worlds, live Realm API declarations do not create legacy tools or trigger credential
 resolution. Approved operations are also available directly through the owner gateway and
@@ -631,8 +631,8 @@ nonempty even when it also declares writes, and at most 64 write ids are accepte
 within the same 128-operations-per-Realm ceiling the read profile already enforces. A write id cannot also appear among the read
 ids, and the write list is checked against the same vendored document, the same
 destination, port and TLS rules as a read operation. A request body, when present, is
-declared as an OpenAPI `requestBody` object holding only a `content` key — no `required` or
-`description` alongside it — whose sole entry carries only `application/json` content, whose
+declared as an OpenAPI `requestBody` object holding only a `content` key (no `required` or
+`description` alongside it), whose sole entry carries only `application/json` content, whose
 own schema is either an inline object or a reference local to the vendored document's own
 `#/components/`; the request body itself is bounded, at most 64 KiB.
 
@@ -654,8 +654,8 @@ The owner's approval view lists write operations distinctly from read operations
 approving a Realm's reads is never mistaken for approving its writes.
 
 The guest supplies the body under the operation argument named `body`. The host validates
-it against the operation's own declared request schema — object shape, required
-properties, the four scalar types, enum values and arrays — before it goes anywhere near
+it against the operation's own declared request schema (object shape, required
+properties, the four scalar types, enum values and arrays) before it goes anywhere near
 the network; an omitted or null `body` is accepted when the operation declares no request
 schema, since a declared request body is not itself compulsory. This check is bounded
 transitively by the 64 KiB argument cap above, since the body is a subset of that payload.
@@ -677,7 +677,7 @@ or another isolated backend while preserving retained identity, bounded I/O, med
 and refusal behavior. A remote backend must preserve those checks and authenticate its
 transport; backend placement does not grant access to credentials.
 
-Captured execution on the Node bundle host, `native` (however the host runs it) or `docker`, can
+Captured execution of a Node bundle, on `native` (however the host runs it) or on `docker`, can
 load bundled CommonJS and JSON artifacts from `dist/node_modules/`. The reference host verifies
 at most 256 runtime entries totaling 8 MiB and resolves package main/index, subpaths, relative
 modules and cycles inside the captured bundle.
@@ -706,7 +706,7 @@ with no package support refuses nonempty requests. Requirements remain bound to 
 program content; editing source files does not change them. Declarations do not select a
 sandbox, registry, command, path or credential.
 
-The reference Docker adapter accepts bundled npm packages with matching name and exact
+The reference host's Node bundle executors, native Node and Docker, accept bundled npm packages with matching name and exact
 semantic version in `dist/node_modules/<name>/package.json`. Metadata is strict JSON with
 a 64 KiB limit. The entrypoint must exist within the package, using supported CommonJS/JSON
 file or index resolution. Exports maps, ESM and `gypfile: true` are refused; native modules
@@ -733,8 +733,11 @@ none. A change that would break a handler written for profile 1 gets a new profi
 host names the profiles it supports in its [host support statement](#host-support-statements).
 
 Three words keep one meaning here. The **runtime** is the realm's guest language (`runtime:
-"python"`). The **target** is where its handlers run, which `host` names: Wasm or the host's own
-Python sandbox (`"native"`, or `"docker"` in a container). The **executor** is the host component that runs handlers on a target.
+"python"`). `host` selects a **placement**: `wasm`, `native` or `docker`. `docker` requires a
+container. `native` uses the host's chosen Python sandbox. The **executor** is the host component
+that runs handlers for a placement. The Python executor selected for that placement reports the
+package compatibility pair `(target, runtimeId)`, and the **target** is the first half of that
+pair.
 
 ### Writing a Python handler
 
@@ -745,7 +748,7 @@ import { defineRealm } from "@embabel/realm-types";
 export default defineRealm({
   name: "greeter",
   version: "0.1.0",
-  host: "native", // the published realm-types accept "docker" or "wasm" today; the reference host has no Python executor
+  host: "native", // published realm-types accept "docker" or "wasm"; the reference host binds no executor to installed Python handlers
   runtime: "python",
   execution: "captured",
   handlers: {
@@ -782,20 +785,20 @@ says the call failed and carries nothing the handler raised or returned.
 [placement](README.md#placement) rows. Every other runtime keeps that table. The host never
 changes `host`.
 
-| `host` | Target for `runtime: "python"` |
+| `host` | Placement for `runtime: "python"` |
 | --- | --- |
 | `"native"` | The host's own Python sandbox, run by an executor the host selects and provisions. Never Wasm or Node |
 | `"docker"` | The host's own Python sandbox in a container. A host with no container runtime refuses binding |
 | `"wasm"` | Wasm, through the host's Python Wasm executor |
 | absent | Wasm, when `entry` is omitted or is `wasm/handlers.py` |
 
-**Target policy.** An installed realm runs every handler on the one target its `host` names, or
-on Wasm when `host` is absent. The same source may be written to run on either target, but the
-host never chooses between targets or falls back from one to the other, so moving a realm is an
-edit to `host` that the owner reviews like any other change.
+**Placement policy.** An installed realm runs every handler on the one placement its `host`
+names, or on Wasm when `host` is absent. The same source may be written to run on more than one
+placement, but the host never chooses between placements or falls back from one to another, so
+moving a realm is an edit to `host` that the owner reviews like any other change.
 
-The entry is `wasm/handlers.py` unless the realm declares another `entry`. The `wasm/` folder name
-is historical: the file runs on whichever target `host` names. A realm with handlers
+The entry is `wasm/handlers.py` unless the realm declares another `entry`. The folder name does
+not choose the placement: the file runs on whichever placement `host` names. A realm with handlers
 refuses handler binding, and still loads its declarative content, when:
 
 - the entry file does not exist. The reason names the file. A data-only realm, with no handlers,
@@ -823,7 +826,10 @@ dispatch alone. A host may pool workers, but nothing a call leaves in module glo
 scratch files or the environment is visible to a later dispatch. Persistence the host brokers,
 such as [dependency state](TYPESCRIPT_REALMS.md#dependency-state), keeps its own rules. `input` is
 a JSON object, checked by the [handler schema profile](README.md#captured-handler-schema-profile)
-first, and decoded as Python's standard `json` module decodes it.
+first, and decoded as Python's standard `json` module decodes it. Decode input recursively into
+JSON-compatible Python values. A number in `input` that would decode to an infinite or NaN
+`float`, such as `1e400`, ends the call as the fixed refusal before the handler runs. Nonstandard
+`NaN`, `Infinity` and `-Infinity` tokens are rejected.
 
 The return value must be a JSON value: built only from `dict` with `str` keys, `list`, `str`,
 `int`, finite `float`, `bool` and `None`. The host never converts a value to make it pass. It then
@@ -845,16 +851,25 @@ credential or file authority. Profile 1 specifies one member, `ctx.log(message)`
 one string, returns `None`, and means what the TypeScript `ctx.log` means. Python spellings of
 the other members are not yet specified. Calling one ends the call as the fixed refusal.
 
+**Imports.** A handler can import only the standard library, the modules its executor's
+[support statement](#host-support-statements) lists and the realm's own captured modules. Under
+the proposed [package lock](#pinned-python-packages-proposed), it can also import the closure the
+matching record admits. On Wasm, the executor's own modules include no package loader and no
+distribution in the runtime's inventory, so such a distribution is importable only through a
+provided entry in that closure, and the realm's own files must pass the file-admission policy that
+the executor's pair names.
+
 **Capture identity.** Admission captures the realm files, entry included. An approved capture
 keeps running those captured bytes after the checkout is edited, until it is revoked or
 superseded. The host records the executor's provenance with each dispatch. Changing the executor
 widens no grant.
 
-**Unavailable target.** When the target's executor is absent, disabled or not running, or the
-realm's [package lock](#pinned-python-packages-proposed) has no record for the `(target, runtimeId)`
-pair its executor reports, the realm
-still loads its declarative content, its functions are unavailable, and each attempted dispatch
-gets the recorded refusal the [placement](README.md#placement) notes give for a disabled Wasm
+**Unavailable executor.** An absent, disabled or stopped handler executor leaves the functions
+unavailable whether or not a lock exists. With an available executor, no lock requests no
+third-party packages, and a present [package lock](#pinned-python-packages-proposed) (proposed)
+without the executor's `(target, runtimeId)` record leaves the functions unavailable. Independent
+lock-wide failures still refuse the candidate. The realm still loads its declarative content, and
+each attempted dispatch on an unavailable function gets the recorded refusal the [placement](README.md#placement) notes give for a disabled Wasm
 host. A missing Wasm runtime never affects natively placed handlers, nor the reverse. A portable
 reason code that tells this refusal apart from a handler failure is not yet specified: it changes
 the refusal envelope every runtime shares, so it needs its own spec change.
@@ -863,8 +878,8 @@ See [pinned Python packages](#pinned-python-packages-proposed) for the package f
 
 ### Pinned Python packages (proposed)
 
-This is a proposed contract. No host yet admits Python packages, and nothing here names a
-supported package or target. Python packages are their own ecosystem, independent of
+This is a proposed contract. The reference host does not implement this package-lock profile,
+and nothing here names a supported package or target. Python packages are their own ecosystem, independent of
 [`requires`](TYPESCRIPT_REALMS.md#realm-metadata) and of the brokered
 [module dependencies](TYPESCRIPT_REALMS.md#dependencies). Declaring one never satisfies or widens
 another, and `dependencies/manifest.json` is not read for them.
@@ -873,12 +888,8 @@ another, and `dependencies/manifest.json` is not read for them.
 files it names at `python/wheels/<sha256 hex>.whl`. Both are realm files, so
 [capture identity](#host-rules) covers them. A host never fetches, builds or substitutes a
 package, and runs no `pip`, build step, install hook or script a wheel carries. An absent lock
-requests no packages. A handler can import only the standard library, the modules its executor's
-[support statement](#host-support-statements) lists, the realm's own captured modules, and the
-closure the matching record admits. On Wasm, a distribution in the runtime's inventory is
-importable only through a provided entry in that closure, the executor's own modules include no
-package loader and no distribution in the runtime's inventory, and the realm's own files must pass
-the file-admission policy that the executor's pair names.
+requests no packages. What a handler can import follows the **Imports** rule in
+[Host rules](#host-rules).
 
 **Runtime inventory.** Each Python Wasm runtime publishes an inventory for its `runtimeId`. It
 lists each distribution the runtime provides, with its exact version and requirements, and the
@@ -966,13 +977,14 @@ tries another. For the matching record, the host also checks:
 - **Compatibility.** Each wheel has at least one tag the pair supports, and its `Requires-Python`,
   when present, admits the runtime's Python version. A wheel built for one operating system and
   CPU, whose platform tag is not `any` (for example `manylinux_2_17_x86_64`), is admitted only on
-  the native target: `host: "native"` or `"docker"`. A provided entry is admitted only
+  a `native` or `docker` placement. A provided entry is admitted only
   on Wasm, and only when the runtime's inventory pins that exact name and version.
 - **Wasm numerics.** A Python Wasm runtime is a 32-bit target, so a result that depends on the
   platform word size can differ from 64-bit CPython. On Wasm, an entry for a distribution the
   runtime's inventory names as differing, wheel or provided, is refused. The reason names the
   distribution, says its results on this runtime can differ from 64-bit CPython, and says that a
-  `native` target whose support statement reports 64-bit CPython does not have this difference. The
+  `native` or `docker` executor whose support statement reports 64-bit CPython does not have this
+  word-size difference. The
   check covers named distributions only. It does not cover the standard library, where `sys.maxsize`
   and similar values are still 32-bit, nor a copy under another name or vendored inside another
   wheel.
@@ -984,9 +996,14 @@ tries another. For the matching record, the host also checks:
   member the policy cannot classify, is refused.
 - **Staging.** The host stages the closure into immutable host-owned storage, keyed by the captured
   files, the matched pair, the executor identity and, on Wasm, the inventory's digest. Paths are
-  compared in one install tree after `.data` mapping, both exactly and case-folded, and each is
-  unique. Wheels share a directory only as a namespace package directory, in which no wheel supplies
-  an `__init__.py`. Every import name has one owner. A wheel's `.dist-info` directory belongs to
+  compared in one install tree after `.data` mapping, path normalization and case folding. Each
+  staged file comes from exactly one archive member, so two members that map to the same file are
+  refused even when one wheel holds both, for example `pkg/table.json` beside
+  `<distribution>.data/purelib/pkg/table.json`. Each concrete importable module or regular package
+  has exactly one owning wheel.
+  Wheels share a directory only as a namespace package directory, in which no wheel supplies an
+  `__init__.py`; every file under it has one owning wheel. A file and directory collision or a
+  duplicate concrete module is refused. A wheel's `.dist-info` directory belongs to
   that wheel alone. A `data` or `headers` subtree is refused on every target. No wheel may supply a
   link, a `.pth` file, an editable install marker, a `sitecustomize` or `usercustomize` module, or a
   top-level name that the standard library, the executor or the realm's own captured modules supply.
@@ -999,7 +1016,7 @@ tries another. For the matching record, the host also checks:
 | --- | --- |
 | A lock-wide check fails: missing wheel, wrong digest, malformed or oversized lock, oversized wheel, ambiguous wheel | The candidate is refused as a whole, even on a host with no matching record |
 | No lock | Nothing to check for packages, and the realm gets no third-party packages. File admission and the ordinary handler-binding checks still apply |
-| A present lock has no record with the pair the realm's executor reports, or that executor is missing or disabled | Not refused. Declarative content loads and the Python functions are unavailable, as **Unavailable target** in [host rules](#host-rules) says. The matching-record checks run once the executor reports a pair, so a refusal such as **Wasm numerics** can come then rather than at install |
+| A present lock has no record with the pair the realm's executor reports, or that executor is missing or disabled | Not refused. Declarative content loads and the Python functions are unavailable, as **Unavailable executor** in [host rules](#host-rules) says. The matching-record checks run once the executor reports a pair, so a refusal such as **Wasm numerics** can come then rather than at install |
 | The matching record fails a check: incomplete closure, incompatible wheel, unpinned provided entry, a distribution named under **Wasm numerics**, refused Wasm member, staging conflict | A new candidate is refused as a whole. An approved capture that fails at re-admission is handled as **Re-admission** says |
 
 A refused candidate never replaces a realm's approved capture, and nothing falls back to partial
@@ -1156,7 +1173,7 @@ operations:
 
 The endpoint is a single fixed HTTPS origin pinned in the manifest: host present, no user
 info, port 443 or the default, no query string, fragment, percent-encoded path segment or
-`.`/`..` traversal segment, and no `{`/`}` placeholder that could turn it into a template —
+`.`/`..` traversal segment, and no `{`/`}` placeholder that could turn it into a template;
 reaching it follows the same no-redirect rule an ordinary captured API destination already
 follows. Authentication is a bearer token or an API key in a named `header`, plus up to 16
 fixed `X-` headers. The source names a credential the Realm declares with `credential:`, and a
@@ -1164,7 +1181,7 @@ query sends the secret the owner bound to that credential and is refused while n
 bound. The legacy `token-env:` spelling, which names an owner wallet entry the way an ordinary
 captured API operation's `token-env` does, is deprecated; a source may carry it alone or beside a
 `credential:` naming the same secret. At most 32 operations are declared per Realm, each with at
-most 32 variables; a variable is one of four scalar types — string, integer, number or boolean —
+most 32 variables; a variable is one of four scalar types (string, integer, number or boolean),
 with an optional required flag, a length range for string-shaped values (default 0 to 2048,
 capped at 2048), and an optional enumeration of up to 128 allowed values.
 
@@ -1176,17 +1193,17 @@ call name (`<name>.<operation>`, `<name>_<operation>`, or the two camel-cased an
 The manifest is read from the single fixed path `graphql/operations.yml`; no other file
 name is recognized, and the file itself is capped at 64 KiB. Each persisted document is
 checked once, at load time, against its own declared variables: it must be exactly one
-`query` operation — never a `mutation`, `subscription`, or `__schema`/`__type`
-introspection — with no fragments, no second top-level operation and no variable default
+`query` operation (never a `mutation`, `subscription`, or `__schema`/`__type`
+introspection), with no fragments, no second top-level operation and no variable default
 value, and its variable signature (name, GraphQL scalar type and required-ness) must match
 the declared list exactly, with nothing extra and nothing missing. This check only
 recognizes scalar-typed variables (`$name: Type`); a variable declared with a list type (for
 example `$xs: [String!]`) does not parse as one of the four scalars, so the document is
-refused at load time — a document is never left to run with an unmatched variable silently
+refused at load time; a document is never left to run with an unmatched variable silently
 dropped from validation. A call then supplies only a `variables` object; a declared optional
 variable may be omitted or null. The host validates each supplied value's type, length and
-enumeration against the declaration — each value capped at 8 KiB on its own, an integer
-bounded to a signed 64-bit value and a number required to be finite — fills in the fixed
+enumeration against the declaration (each value capped at 8 KiB on its own, an integer
+bounded to a signed 64-bit value and a number required to be finite), fills in the fixed
 document text untouched, and refuses if the assembled request body would exceed 64 KiB. The
 document text itself never varies per call and is never built from a guest-supplied
 fragment.
@@ -1205,9 +1222,9 @@ name, a missing required non-optional variable, a value of the wrong scalar type
 value outside its declared length or enumeration bound.
 
 The response is parsed as JSON. It is refused unless the parsed value is a JSON object
-carrying a `data` member, and refused if that object carries an `errors` member — an
+carrying a `data` member, and refused if that object carries an `errors` member. An
 object with neither is refused rather than treated as an empty success. On success, only
-the response's `data` member is returned, unwrapped — the rest of the response is
+the response's `data` member is returned, unwrapped; the rest of the response is
 discarded. Typing that returned data beyond this, pagination and an MCP transport remain a
 separate contract.
 
@@ -1227,7 +1244,7 @@ Give every newly bound node a label and a name, and end the statement with a lit
 caller. Shared-label exemptions, explicit sharing, anonymous or unlabelled nodes, named
 paths, variable-length paths, collection construction, procedures and model-backed
 functions are outside this profile. `params` cannot set `userId`, `worldId`,
-`workspaceId` or any name starting with `__` — those stay host-derived. Supported
+`workspaceId` or any name starting with `__`; those stay host-derived. Supported
 functions are a fixed set: `count`, `sum`, `avg`, `min`, `max`, `coalesce`, `size`,
 `tolower`, `toupper`, `trim`, `tostring`, `tointeger`, `tofloat`, `toboolean`, `abs`,
 `ceil`, `floor`, `round`, `date` and `datetime`; a call to any other function refuses.
@@ -1303,13 +1320,13 @@ graph-query resource itself, with a description naming the view it exposes.
 
 A captured Cypher statement may name an approved alias as a node label. The host inlines
 that alias's view body in its place, once, then validates the whole expanded statement
-under the same bounds an ordinary query already meets — size, a terminal `LIMIT`,
+under the same bounds an ordinary query already meets: size, a terminal `LIMIT`,
 parameters, and the function and procedure restrictions above.
 
 The host refuses: a view body that itself references another view or alias, so nesting is
 excluded; a materialized view; a view that takes parameters, since the guest cannot supply
 them; a view whose current body cannot be inlined for reasons beyond those named exclusions;
-and any alias without its own current grant — a revoked alias refuses the next query. An
+and any alias without its own current grant, so a revoked alias refuses the next query. An
 approval does not guarantee the aliased view stays expandable; a view an owner later edits
 into an unsupported shape refuses at the next query even though the alias grant itself is
 unchanged. Naming the owner's view by its real name, rather than the alias, never returns
@@ -1331,7 +1348,7 @@ description: Summarize the owner's notes
 
 `goal` uses `[a-z][a-z0-9-]{0,63}`. `handler` names a captured `namespace.function` of the
 same installation. `input` and `output` are simple type names resolved against the whole
-World's declared types, not only ones the declaring Realm itself supplies — the handler
+World's declared types, not only ones the declaring Realm itself supplies; the handler
 locality check above is the binding restriction, and type names carry no equivalent
 per-Realm restriction of their own. `input` may also be `UserInput`, the host's request
 type, delivered to the handler as `{"content": text}`. `description` is optional, at most
@@ -1373,8 +1390,8 @@ description: React to a changed note
 `trigger` uses `[a-z][a-z0-9-]{0,63}`. `source` and `consumer` name declarations in the
 Realm's own `data-pipes.yml`; a trigger is exposed only when both exist there, for the same
 installation the trigger was captured with. `mode` is exactly `observe` or `apply`. `input`,
-when present, is a subset of the seven fields a consumer receives — `offset`, `eventId`,
-`streamId`, `type`, `occurredAt`, `gap`, `payload` — with no duplicates; an absent `input`
+when present, is a subset of the seven fields a consumer receives (`offset`, `eventId`,
+`streamId`, `type`, `occurredAt`, `gap`, `payload`), with no duplicates; an absent `input`
 carries all seven. `description` is optional, at most 512 characters. A Realm's trigger
 declarations count against the same limits as its other flat manifests: 32 files, 8 KiB per
 file, 64 KiB combined.
@@ -1388,14 +1405,14 @@ same way.
 Loading trigger bindings now feeds real delivery. A bound trigger narrows what its consumer
 receives to exactly the fields `input` names (all seven when absent); the handler never sees
 more of the record than that selection carries. A consumer with no matching trigger is
-unaffected — a trigger only narrows what the untriggered wiring would already deliver, never
+unaffected: a trigger only narrows what the untriggered wiring would already deliver, never
 widens it.
 
 That guarantee assumes the installation's trigger manifest resolves cleanly. Today, a
 manifest with even one trigger naming a source, consumer or handler that does not exist fails
-to resolve at all, and delivery stops for every consumer of that installation — not just the
+to resolve at all, and delivery stops for every consumer of that installation, not just the
 consumer the bad trigger names, and regardless of whether the affected consumer is bound to a
-Realm-declared source or a host-provided one such as Discord, Slack or Telegram — until the
+Realm-declared source or a host-provided one such as Discord, Slack or Telegram, until the
 manifest is corrected. A source with no declared name of its own, like those host-provided
 channels, matches a trigger by consumer name alone; if more than one declared trigger matches
 the same consumer this way, that is itself refused as ambiguous, even when the triggers'
@@ -1404,10 +1421,10 @@ own names differ.
 In `observe` mode the handler receives its narrowed record and runs with every host call that
 would publish an event (`gateway.channel.publish`, `gateway.channel.publishBatch`), propose
 a write (`write_propose`), or invoke any approved write-effect API operation refused for the
-whole invocation — an otherwise-approved API write is refused the same as an unapproved one.
+whole invocation; an otherwise-approved API write is refused the same as an unapproved one.
 Reads stay available. That refusal is fixed on the
-retained target at bind time, so it reaches everything the handler goes on to start as well —
-a query that fetches a producer, or a sibling handler reached through the host — not just the
+retained target at bind time, so it reaches everything the handler goes on to start as well
+(a query that fetches a producer, or a sibling handler reached through the host), not just the
 handler's own frame. The handler's own returned result is discarded by the delivery path
 today rather than recorded. `apply` mode has no destination policy yet, so the host refuses
 it at bind time, before any event ever reaches the handler.
@@ -1415,10 +1432,10 @@ it at bind time, before any event ever reaches the handler.
 None of this changes the durability contract every consumer already has: delivery stays at
 least once, so a duplicate or replayed event is not filtered out here, and a binding revoked
 before its record is delivered is refused and left for retry rather than silently dropped.
-The offer stays durable — none of this promises the handler's own effects ran exactly once.
+The offer stays durable, but none of this promises the handler's own effects ran exactly once.
 
-Pending: diagnostics that name which dependency a trigger was refused for — missing source,
-consumer or handler wiring, versus a stale capture digest — are not yet specified beyond that
+Pending: diagnostics that name which dependency a trigger was refused for (missing source,
+consumer or handler wiring, versus a stale capture digest) are not yet specified beyond that
 shared refusal. Any reply path a trigger might carry also remains a separate later contract.
 
 ## Captured write proposal profile
@@ -1439,8 +1456,8 @@ operator's list is refused however the Realm declares it. `target.key` is text, 
 `decoration`. `fields` is a nonempty map; the 64-entry limit and the 4-level nesting bound
 apply to every nested object or array in the tree, not only the top level, so a guest
 cannot dodge the entry cap by nesting extra keys one level down. A key reserved for host
-identity or bookkeeping — `userId`, `worldId`, `workspaceId`, `visibleTo`, `owner`,
-`ownerId`, `labels`, or any key beginning with an underscore — refuses the whole proposal
+identity or bookkeeping (`userId`, `worldId`, `workspaceId`, `visibleTo`, `owner`,
+`ownerId`, `labels`, or any key beginning with an underscore) refuses the whole proposal
 wherever in the tree it appears. An integer outside the signed 64-bit range, or a
 non-finite decimal, also refuses. `expectedRevision`, when present, is a non-negative whole
 number. `effect` is exactly `private-storage` or `external`, naming where the write is
@@ -1547,18 +1564,18 @@ from 1 to 16. If the handler's own input schema closes its properties (an explic
 `additionalProperties: false`) without listing the page argument among them, the whole
 declaration is refused at bind time rather than left to fail opaquely on the second page. On
 the first call the host omits the page argument; on each later call it passes the cursor the
-handler returned. The handler answers with an object holding exactly `rows` and `next` — a
+handler returned. The handler answers with an object holding exactly `rows` and `next`: a
 next cursor, or a null `next` to stop; the host repeats the call until the handler stops or
 the declared page cap is reached, and the rows gathered across the whole fetch stay within
 the same cap an unpaged fetch already enforces, checked cumulatively page over page. A
 producer with no `page` declaration behaves exactly as it did before this profile existed.
 
-The host refuses: a page argument equal to the key argument; a `maxPages` outside 1–16; a
+The host refuses: a page argument equal to the key argument; a `maxPages` outside 1 to 16; a
 result that is not an object holding exactly `rows` and `next`; a next cursor that is not
 text or null, is empty, or carries a control character or invalid Unicode; a next cursor over
 2048 bytes; a next cursor repeating one already seen in the same fetch; a non-null next cursor
 on the final permitted page; more pages than declared; and a cumulative row count or byte total
-over the cap — never a silently truncated result.
+over the cap, never a silently truncated result.
 Authority is rechecked before every page and after the last; a revocation partway through
 refuses the whole fetch, never a partial one.
 
@@ -1781,7 +1798,7 @@ asset directory, alongside its existing handler allowlist:
 ```
 
 Each resource path has the shape `apps/<the entry point's own filename, extension
-included>.assets/<file>.css` or `.js` — an entry point saved as `notes.htm` takes resources
+included>.assets/<file>.css` or `.js`; an entry point saved as `notes.htm` takes resources
 from `apps/notes.htm.assets/`, not `apps/notes.html.assets/`. The count and size limits are
 the operator's, with the defaults in the table above. A path listed twice is refused. The
 host inlines every declared stylesheet inside its own `<style>` block and every script inside
@@ -1790,13 +1807,13 @@ sandboxed guest document described above. An app that declares no resources is s
 its HTML alone.
 
 Both the entry point's own filename and each resource's own file name are bounded basenames
-— up to 120 characters of letters, digits, `_`, `.` and `-` before the extension, the first
-of them a letter or digit — not arbitrary text; a name outside that shape refuses. The host refuses: a path outside the
-declaring app's own asset directory — another app's directory, `..`, an absolute path, a
-URL, or an extension other than `.css`/`.js`; more resources, or a larger resource, than
+(up to 120 characters of letters, digits, `_`, `.` and `-` before the extension, the first
+of them a letter or digit), not arbitrary text; a name outside that shape refuses. The host refuses: a path outside the
+declaring app's own asset directory (another app's directory, `..`, an absolute path, a
+URL, or an extension other than `.css`/`.js`); more resources, or a larger resource, than
 the count and size limits allow; and a resource whose
-text contains the closing tag of its own wrapper — `</style` or `</script`, in any letter
-case — refused when the resource is read, never escaped into the page. A resource's own
+text contains the closing tag of its own wrapper (`</style` or `</script`, in any letter
+case), refused when the resource is read, never escaped into the page. A resource's own
 content is otherwise inlined verbatim; it carries no separate sandbox or origin of its own,
 since it becomes part of the same guest document that requested it.
 
@@ -1842,7 +1859,7 @@ accepted-event count, generation and revocation status.
 `POST /api/v1/channel-ingress/delegated/{id}/events` accepts the bearer and exactly
 `eventId`, `streamId`, `occurredAt`, `payload`, with an event body capped at 64 KiB; this
 route refuses any request that carries a query string at all, not only one carrying
-credentials — `?trace=1` on an otherwise valid request refuses the same way a query-string
+credentials: `?trace=1` on an otherwise valid request refuses the same way a query-string
 bearer token would. The receiver supplies declared event type and
 host attribution. It returns `{receiptId, offset, replayed}` after durable storage. Quota
 exhaustion returns 429; changed event content or conflicting generation returns 409. Failed
@@ -1853,7 +1870,7 @@ The secret contains 256 random bits; the private journal stores a SHA-256 verifi
 profile allows a lifetime of one second through 30 days, up to
 10,000 accepted events, one event/request of at most 64 KiB, 32 indexed delegations/source,
 4,096/host and 32 concurrent token requests/service. Rotation does not renew expiry or quota.
-Expired/revoked indexes can be pruned at issuance; historical frames remain charged to the
+Expired/revoked indexes can be pruned at issuance; retained frames remain charged to the
 journal's finite byte budget. New grants, rotation and append use data capacity, preserving
 control reserve for revocation. Legacy records without attribution remain readable.
 
@@ -1884,7 +1901,7 @@ An unpaged producer receives one partition key and returns `{records,total}` its
 total must match the distinct record count, and a missing total refuses before persistence.
 A producer that instead declares the paging profile above returns `{rows,next}` per page as
 usual, and the host synthesizes `{records,total}` from the gathered pages, with `total` set
-to the row count it collected — the producer never supplies a declared total of its own on
+to the row count it collected; the producer never supplies a declared total of its own on
 this path. Either way, partial results, duplicate IDs, wrong partitions and reserved
 ownership/sharing/internal properties refuse before persistence. Collection source names,
 producer names and labels must each be unique across the manifest; two differently named
@@ -1986,20 +2003,20 @@ host's support is narrower than some trusted-host examples in the main specifica
 
 | Capability | State |
 | --- | --- |
-| Captured Wasm, `native`-host and `docker`-host handlers, type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
-| [Captured command aliases](README.md#commands) | Strict versioned metadata, owner discovery and direct chat dispatch to approved same-installation handlers. |
+| Captured Wasm and Node bundle handlers (on native Node or in a container with `host` absent, in a container with `host: docker`), type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
+| [Captured command aliases](README.md#commands) | Not dispatched. A valid captured command file, such as `commands/read-notes.yml`, is validated and then binds no alias, so its slash name does nothing in chat. A realm command file in the owner-managed `actionName` form is refused as a realm declaration. Chat commands dispatch `actionName` mappings only from the owner's own command configuration, a separate surface. |
 | Approved provider lifecycle and durable journal delivery | Implemented for Discord, Slack and Telegram. |
 | Captured source/consumer approval and publication | Implemented with World-load source discovery. |
-| Scheduled API-to-channel handlers | Captured schedules, approved GET operations, durable publication and consumer replay, including poller cursor persistence through `gateway.channel.position`/`publishBatch`. |
+| Scheduled API-to-channel handlers | Adopted captured manifest handlers fire under the routine gate; API calls, batch positions and consumer replay have separate checks. Poller cursors persist through `gateway.channel.position`/`publishBatch`. |
 | Captured callback to an approved sibling | Implemented within the same installation. |
-| Captured API operations and wallet bindings | Implemented for the read (GET) and write (`post`/`put`/`patch`/`delete`) profiles, each under its own grant. |
+| Captured API operations and wallet bindings | Implemented for the read (GET) and write (`post`/`put`/`patch`/`delete`) profiles. Installation authorizes a declared API operation without an additional positive grant; explicit revocation is enforced. |
 | Captured handler lenses | Versioned same-installation bindings; bounded JSON results, original-target refresh and prepared background runs. Completion and response checks retain admission; revocation clears stored data. Active work and settled storage are capped. Cache reuse is disabled. Opt-in content results hydrate owned focus under retained graph approval and select compatible built-in views; executable presentations are excluded. |
 | Legacy Realm lenses | Excluded in captured Worlds, including previously loaded definitions and retained views. Owner lenses remain available; cached results are isolated by owner. Versioned handler bindings use the captured route. |
 | Captured handler producers | Version-1 same-installation bindings, JSON batch keys and bounded record arrays. Owner precedence, retained World/approval checks, cancellation and call budgets apply. No result cache. `=`/`IN` filter pushdown through declared handler arguments; paging only through a declared cursor argument under a bounded page count, re-verified before every page. Reachable from a captured graph query along a declared join from a bound anchor; producers chain. Graph materialization preserves owner boundaries and host metadata. |
 | Collection sources and mirrors | Captured complete-snapshot receiver with separate read/storage grants, atomic private records and coverage, authority-partitioned caches and finite capacity. Public declarations need matching host policy and never publish shared nodes. |
 | Captured Virtual Cypher | Implemented owned reads and same-installation captured producers/collections with retained resource grants and rollback materialization. |
-| Owner database target approval | Adoption, upgrade, revocation and read-only production SQL use through the owner connection facade are implemented. |
-| Captured CommonJS dependencies on the `native` and `docker` hosts | Implemented for bounded, verified bundles; no runtime package installation. |
+| Owner database target approval | Owner database connections use the learning and connection APIs. No direct captured `DATA_SOURCE` receiver exists. |
+| Captured CommonJS dependencies in Node bundles (native Node or Docker) | Implemented for bounded, verified bundles; no runtime package installation. |
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
-| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` or `"docker"` with `runtime: "python"`. |
+| [Python handlers](#python-handlers) | Not implemented. The reference host runs Python code-mode scripts but binds no executor to installed Python handlers. It places `wasm/handlers.py` on Wasm and leaves it unbound, which it reports as `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` with any runtime and for `host: "docker"` with `runtime: "python"`. A `realm.yml` realm with `wasm/handlers.py`, `host: docker` and no `runtime` is placed as a Node bundle realm, and its Python source never runs. |

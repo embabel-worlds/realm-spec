@@ -15,12 +15,12 @@ follow the [glossary](GLOSSARY.md#source-and-dependency-identity).
 Most examples below use `execution: "captured"`. A captured realm runs from a verified copy
 the owner has admitted, with separately approved capabilities. A conventional realm omits
 `execution` or sets it to `"conventional"`; its capabilities follow the conventional sections
-of the [main specification](README.md). `apps`, `capturedLenses` and `watches` have the same
-form and rules in both profiles, so a conventional realm may declare them as this document
-specifies. The bundled `@embabel/realm-types` does not type them on a conventional realm
-yet, so its type check refuses them there until a later release. The declarations are valid in
-both profiles; the reference host reads `capturedLenses` and `watches` from a captured realm's
-`realm.ts` only, and does not read a conventional `apps` entry yet. `triggers`, `queries`, `credentials`, `dataPipes`, `graphql`, `views`, `skills`
+of the [main specification](README.md). The portable declaration permits `apps`,
+`capturedLenses` and `watches` in either profile. `@embabel/realm-types` on embabel-ts main, and
+the copy the reference host bundles, type them as `never` on a conventional realm, so a type
+check refuses them there. The reference loader maps conventional `capturedLenses` and `watches`
+and validates their declarations, and runs captured lenses and watches only for a captured
+installation. It maps `apps` from a captured `realm.ts` only. `triggers`, `queries`, `credentials`, `dataPipes`, `graphql`, `views`, `skills`
 and `capabilities` use the captured profile here. `goals`, `producers`, `apis` and `channels`
 have different forms in the two profiles. A host must refuse a declaration in the wrong profile,
 naming the field.
@@ -198,7 +198,7 @@ export default defineRealm({
 | --- | --- |
 | `name`, `version` | Required. Name is kebab-case; version is the realm's semantic version. The legacy YAML default remains `0.0.0`. Neither value grants authority. |
 | `requires` | Optional record of the realms this realm needs, keyed by realm name, each with a version requirement such as `"[2.0.0,3.0.0)"`. Proposed; see [Realm requirements](REALM_REQUIREMENTS.md). It grants nothing and is unrelated to `dependencies`. |
-| `host` | Optional `"wasm"`, `"native"` or `"docker"` placement hint. `"native"` runs handlers in a sandbox the host provides, directly or in a container, and does not require Docker: the Node bundle host for TypeScript and JavaScript, or for `runtime: "python"` the host's own Python sandbox, as [Python handlers](HOSTED_EXECUTION.md#python-handlers) defines. `"docker"` runs the same handlers in a container every time, and a host with no container runtime refuses them ([execution hosts](README.md#execution-hosts)). Absent means infer from the available handler source/artifact using [placement](README.md#placement), or, for `runtime: "python"`, the [Python handlers](HOSTED_EXECUTION.md#python-handlers) table. A data-only realm needs no handler artifact. |
+| `host` | Optional `"wasm"`, `"native"` or `"docker"` placement hint. `"native"` runs handlers in a sandbox the host provides, directly or in a container, and does not require Docker: the Node bundle host for TypeScript and JavaScript, or for `runtime: "python"` the host's own Python sandbox, as [Python handlers](HOSTED_EXECUTION.md#python-handlers) defines. `"docker"` runs the same handlers in a container every time, and a host with no container runtime refuses them ([execution hosts](README.md#execution-hosts)). Absent means infer from the available handler source/artifact using [placement](README.md#placement), or, for `runtime: "python"`, the [Python handlers](HOSTED_EXECUTION.md#python-handlers) table. A data-only realm needs no handler artifact. `@embabel/realm-types` on embabel-ts main types `host` as `"wasm"` or `"docker"`, so a realm that declares `"native"` needs a release that adds it. |
 | `execution` | `"conventional"` by default; `"captured"` selects the captured declaration forms and admission requirements. |
 | `runtime` | Guest language, `"typescript"` by default; also `"python"`, `"ruby"`, `"lua"`, `"compiled"`. A recognized language does not promise host execution support. For `"python"`, see [Python handlers](HOSTED_EXECUTION.md#python-handlers). An unsupported runtime refuses handler binding explicitly. In the captured profile, a host must refuse `channels`, `sources` or `consumers` when the runtime is other than `"typescript"`, even if it supports that runtime for handlers. |
 | `entry` | Realm-relative handler source path, with no leading slash, backslash or `..` segment. Defaults to `wasm/handlers.ts`, `wasm/handlers.py` for Python, or `wasm/src/lib.rs` for compiled guests. An explicit entry must exist. When handlers need compilation, the effective default must exist too; a realm with no handlers needs no entry. A host that cannot build the declared or default entry refuses handler binding, naming the entry, and never selects another file. The reference source builder builds only `wasm/handlers.ts` or `wasm/handlers.js`. |
@@ -383,7 +383,7 @@ A captured realm says what it needs to authenticate and never what the secret is
 a real secret to each declared credential when approving the realm. This is the recommended way
 for any new realm to ask for a secret.
 
-A conventional realm asks for its keys another way, with [`keys.yml`](README.md#keysyml--the-keys-a-realm-needs)
+A conventional realm asks for its keys another way, with [`keys.yml`](README.md#keysyml-the-keys-a-realm-needs)
 entries that name the variable a key is stored under. Both declarations work, and each applies
 to its own kind of realm; [keys and declared credentials](README.md#keys-and-declared-credentials)
 says which applies where and what happens when both name one secret.
@@ -480,10 +480,14 @@ The host checks at installation:
   (`<name>.<id>`, `<name>_<id>`, or the two camel-cased and joined with `_`).
 - `url` is a bare filename, `[A-Za-z0-9_-]+\.json`, under `apis/`, at most 1 MiB, OpenAPI 3.x,
   with every `$ref` pointing under `#/components/`, at most 256 paths, and each operation id
-  declared once. Proposed: the filename may also end in `.yaml` or `.yml`, holding the same
+  declared once. The filename may also (proposed) end in `.yaml` or `.yml`, holding the same
   document as YAML 1.2 (core schema), but not as `apis.yml` or `apis.yaml`. It must be exactly one
-  YAML document with no anchor, alias or explicit tag, and it is read as the JSON document it
-  spells, under the same limits. A host that does not
+  YAML document with no anchor, alias or explicit tag, every mapping key must resolve to a string
+  under the core schema (write `"200":`, not `200:`) and be unique in its mapping, and every scalar
+  must be representable as JSON, so `.nan`, `.inf` and `-.inf` are refused. A document that breaks
+  any of these is refused, naming the entry. Multiple documents are refused. It is read as the
+  JSON document it spells, and the JSON limits and OpenAPI checks apply to the resulting value. A
+  host that does not
   support YAML documents refuses such an entry by name. Legacy `apis/apis.yml` remains limited
   to 64 KiB.
 - For authenticated APIs, exactly one of `credential` or `tokenEnv`, and a `credential` must be declared in
@@ -522,13 +526,15 @@ The host checks at installation:
   GET operations only, and no write grants. Keyless access still needs operation approval.
 - Up to 16 fixed headers, each named `X-...` and holding at most 1,024 printable ASCII
   characters, with no `${` substitution. Two header names that differ only in case are refused.
-  Authors cannot override `User-Agent`; the host owns it except when the admitted authentication
-  scheme uses that header for its key. Proposed: an entry may also set `User-Agent` as one of its
-  fixed headers, under the same value rules, for a provider that refuses a generic client name,
-  for example `"User-Agent": "notes-realm/1.0 (+https://example.com/notes)"`. It is fixed in the
-  capture, so a handler cannot change it, and each operation's approval covers it. An entry
-  whose authentication scheme puts its key in `User-Agent` cannot also set it. When neither the
-  authentication scheme nor a fixed header supplies `User-Agent`, the host sends its own.
+  In the proposed profile, fixed names are permitted `X-` headers and at most one
+  case-insensitive `User-Agent`, under the same value rules, for a provider that refuses a
+  generic client name, for example `"User-Agent": "notes-realm/1.0 (+https://example.com/notes)"`.
+  The total header count and existing value limits include it. It is fixed in the capture, so a
+  handler cannot change it, and each operation's approval covers it. A fixed header that collides
+  with the admitted credential header is refused. The `User-Agent` that goes out is the admitted
+  credential header when the scheme uses it, or else the permitted fixed value, or else the host's
+  own. The reference host's guest egress path always sends its own value and refuses a credential
+  placed in `User-Agent`.
 
 Each operation is approved by the owner on its own, reads and writes under separate grants; see
 [captured API operations](HOSTED_EXECUTION.md#captured-api-operations) for what the host does on
@@ -1296,7 +1302,9 @@ goal when it loads. An SDK may warn earlier without treating an external type as
 
 A captured lens is a view the owner opens, produced by one of the realm's handlers. A watch
 re-reads a lens on a schedule and tells the owner about new items. A captured or conventional
-realm may declare `capturedLenses` on its own, or with `watches`, in the form below. Declare
+realm may declare `capturedLenses` on its own, or with `watches`, in the form below. On a
+conventional realm, published `@embabel/realm-types` refuses both at type check; the reference
+loader maps and validates them, and runs them only for a captured installation. Declare
 them together with
 `watching`, so a watch can only name a lens declared beside it. `watching` takes both blocks,
 `capturedLenses` and `watches`:
@@ -1349,6 +1357,8 @@ watch on its own, and approving a watch approves nothing else.
 
 A captured app is an HTML page the owner opens, running in a sandboxed frame with no network.
 A conventional realm may declare `apps` in the same form, and the rules below apply to it.
+Published `@embabel/realm-types` refuses a conventional `apps` entry at type check, and the
+reference loader maps `apps` from a captured `realm.ts` only.
 
 ```typescript
 apps: {
@@ -1440,11 +1450,18 @@ routes are in the [write proposal profile](HOSTED_EXECUTION.md#captured-write-pr
 
 ## Owner approval, step by step
 
-Installing a realm grants it nothing. Every capability is a separate owner approval, and every
+Under the contract, installing a realm grants it nothing. Every capability is a separate owner approval, and every
 approval names the installation revision the owner read; a stale revision answers 409 and
 changes nothing. This is what the owner walks through, in order, and what each step unlocks. The
 routes are the reference host's, all under `/api/v1`. Another host may offer the same approvals
 another way; each still grants exactly what its step unlocks, and nothing more.
+
+API operations are the one exception on the reference host. The contract asks the owner to
+approve each operation, but the reference host treats adopting the installation as that
+approval: every declared operation can be called once adoption completes and its credential is
+bound, until the owner revokes it. Step 5 there revokes an operation or takes a revocation
+back. An owner who wants a write blocked on the reference host revokes it; leaving it
+ungranted does not block it.
 
 | Step | Route | Unlocks |
 | --- | --- | --- |
@@ -1452,7 +1469,7 @@ another way; each still grants exactly what its step unlocks, and nothing more.
 | 2. Install the realm | the host's install tools | The host loads it and takes a verified copy. |
 | 3. Preview | `POST /handlers/realms/{realm}/admission/preview` with `{}` | Shows what the capture declares and its digest. |
 | 4. Adopt | `POST /handlers/realms/{realm}/admission/adopt` with `{previewDigest, expectedRevision, handlers}` | Approves the ticked handlers and creates the installation. |
-| 5. API operations | `/handlers/realms/{realm}/api-approvals/{operation}/grant` | Each read or write operation. |
+| 5. API operations | `/handlers/realms/{realm}/api-approvals/{operation}/grant`, `/revoke` | Each read or write operation. On the reference host, adoption already approves them and these routes revoke an operation or restore it. |
 | 6. Graph read and view aliases | `/realms/{realm}/resource-approvals/{resource}/grant` | `cypher_query`, and each view alias on its own. |
 | 7. Credentials | `/channels/credentials/{realm}/{credential}/bind` | Binds a secret to a declared credential. Nothing that needs it starts before. |
 | 8. Sources | `/channels/sources/{realm}/{source}/grant` | Publication to the source. |
@@ -1513,11 +1530,11 @@ work around it. The future declaration still belongs in `realm.ts`.
 | Dependencies | [Dependencies](#dependencies), including sources, methods, state and explicit batch limits of evidence. Bundled npm requirements have [legacy-only declaration status](HOSTED_EXECUTION.md#backends-and-dependencies). |
 | Types and properties | [Declaring types](DECLARING_TYPES.md#typescript-object-declarations), including visibility and property validation. Complete population, method/retrieval defaults, examples/perspective selection, value enumeration and cardinality interactions remain unspecified. Existing lifecycle, spine and hub semantics are not removed because an SDK omits their fields. |
 | Producers and joins | [Captured producers](#producers), [conventional producers](README.md#producers) and [Virtual Cypher](VIRTUAL_CYPHER.md). `persistMinted` remains refused at validation/install. An SDK accepting it does not permit persistence of minted anchors. Exhaustive nested-field/default tables and SDK coverage of query inputs, per-rule producer selection and paging remain deferred. |
-| APIs and credentials | [APIs](#apis), [credentials](#credentials), [GraphQL](#graphql) and [hosted API operations](HOSTED_EXECUTION.md#captured-api-operations). Public reads use `auth: "none"`. The current captured profile uses JSON documents/responses and a host-owned User-Agent, which an entry may (proposed) set as a fixed header. YAML API documents are proposed. Additional codecs/raw responses and media negotiation require a later profile. |
+| APIs and credentials | [APIs](#apis), [credentials](#credentials), [GraphQL](#graphql) and [hosted API operations](HOSTED_EXECUTION.md#captured-api-operations). Public reads use `auth: "none"`. The base captured API profile defines JSON documents and a host-supplied `User-Agent`. Strict YAML document admission and a capture-bound fixed `User-Agent` are proposed extensions. Consult the host support statement for document formats, response codecs and headers supported on the selected route. Additional codecs/raw responses and media negotiation require a later profile. |
 | Channels and events | [Channels](#channels), [sources/consumers/triggers](#sources-consumers-and-triggers) and [publication](#publishing-events). Conventional event and channel forms remain governed by the [main specification](README.md). |
 | Actions, goals and webhooks | [Captured goals](#goals) and the conventional [main specification](README.md) remain distinct. Spec-required goal inputs and webhook fields remain required even if an SDK makes them optional. Complete conventional OAuth, LLM-option and webhook field mappings are deferred. Retired filesystem secret sources must not be recommended; use the host's credential binding. |
 | Lenses, focuses and agents | [Captured lenses](#lenses-and-watches) use handlers; conventional query and procedural/module lenses retain their separate forms in the [main specification](README.md). `vc` is an SDK formatting helper, not permission to replace procedural source with a graph query. Conventional focus null/default, builtin categories and skills follow that specification, even where SDK types are narrower. Agent-scope questions explicitly marked open there remain open, not portable defaults. |
-| Views | `views` declares a captured list of named queries; `queries.views` instead references admitted views and does not declare them. A view's `returns` (`Record<string, ViewReturnType>`) states column types as in [Typed rows](README.md#typed-rows--what-a-views-columns-are). Existing node/tabular, materialization and TTL semantics are in [Views](README.md#views--saved-queries-and-the-two-shapes-they-come-in) and [Virtual Cypher](VIRTUAL_CYPHER.md#8-views--a-saved-query-used-as-a-label). Parameter-choice coercion, audience, data-contract modes and whole-list refusal scope need a complete portable contract; SDK transformations are not normative. |
+| Views | `views` declares a captured list of named queries; `queries.views` instead references admitted views and does not declare them. A view's `returns` (`Record<string, ViewReturnType>`) states column types as in [Typed rows](README.md#typed-rows-what-a-views-columns-are). Existing node/tabular, materialization and TTL semantics are in [Views](README.md#views-saved-queries-and-the-two-shapes-they-come-in) and [Virtual Cypher](VIRTUAL_CYPHER.md#8-views--a-saved-query-used-as-a-label). Parameter-choice coercion, audience, data-contract modes and whole-list refusal scope need a complete portable contract; SDK transformations are not normative. |
 | Skills and model | [Shipped skills](#shipped-skills), [model call](#the-model-call) and [hosted model capability](HOSTED_EXECUTION.md#the-model-call). Full skill frontmatter/reference traversal and digest-format rules remain deferred. |
 | Apps and write proposals | [Apps](#apps), [write proposals](#write-proposals); the host rechecks captured identity and grants before returning results or accepting effects. |
 | Cross-realm composition | [Graph boundaries](LABELS_AND_COMPOSITION.md#definition-imports-and-realm-boundaries). `from.realm` is reserved and explicitly refused today. Future consent, version lookup, variants and policy-required provenance remain possible. |

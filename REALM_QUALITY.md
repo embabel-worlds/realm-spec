@@ -229,7 +229,7 @@ number. Declare the edge, or carry the name beside the id ([Declaring types §3.
 ### K3 — SHOULD: a composite key is declared as its parts. *Review.*
 
 *Why:* `owner/repo` as one string cannot be split back into two path parameters. Use
-`producerKeyFields` and `keyArgs` ([README, composite-key joins](README.md#predicate-pushdown-pushdown--scope-the-fetch-at-the-source)).
+`producerKeyFields` and `keyArgs` ([README, composite-key joins](README.md#predicate-pushdown-pushdown-scope-the-fetch-at-the-source)).
 
 ---
 
@@ -263,7 +263,7 @@ door, a model picks one at random unless the description says which answers whic
 
 A filter the source applies is a filter that costs nothing. A filter the graph applies after the
 fetch costs every record the source returned. The rules for what a producer declares, and how each
-kind applies a pushed filter, are in the [README, predicate pushdown](README.md#predicate-pushdown-pushdown--scope-the-fetch-at-the-source).
+kind applies a pushed filter, are in the [README, predicate pushdown](README.md#predicate-pushdown-pushdown-scope-the-fetch-at-the-source).
 
 ### R1 — MUST: a producer that can filter at its source declares `pushdown:`. *Checked.*
 

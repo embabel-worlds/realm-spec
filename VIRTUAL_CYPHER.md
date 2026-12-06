@@ -4477,7 +4477,7 @@ Every view's rows are typed, whatever its shape. The host reads each `RETURN` co
 (an aggregate, a function, an operator, a literal, or a property the world's types declare) and leaves
 `unknown` whatever the body does not settle, never a guess. A view's optional `returns: {column: type}`
 overrides inference column by column. Callers see the result as `gateway.views.<Name>(params?)`, a typed
-function per view. The rules are in [README — Typed rows](README.md#typed-rows--what-a-views-columns-are).
+function per view. The rules are in [README, Typed rows](README.md#typed-rows-what-a-views-columns-are).
 
 ### 8.3 Composing views
 
@@ -5487,7 +5487,7 @@ stumbled into.
 
 The calls above are the operator's door. A realm that declares an expensive producer should not have
 to hope somebody finds out that fills exist, works out the right query and POSTs it: it declares the
-sweep as a `sweeps:` entry on one of its own agents (README, [`agents/`](README.md#agents--agents-and-their-routines)),
+sweep as a `sweeps:` entry on one of its own agents (README, [`agents/`](README.md#agents-agents-and-their-routines)),
 each naming a view of the realm's that takes no arguments. The host then runs it as a fill with
 everything above true of it — budgeted, paced, resumable, cancellable, warned about where it cannot
 converge.
