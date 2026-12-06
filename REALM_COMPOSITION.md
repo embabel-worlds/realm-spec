@@ -54,7 +54,10 @@ export default {
 
 Each folder exports a record. `realm.ts` assembles them. This captured realm exposes a small
 catalogue through a handler, a producer and a lens. Its `lenses/` record goes in
-`capturedLenses`; a conventional realm uses the conventional `lenses` declaration instead.
+`capturedLenses`. A conventional realm may declare `capturedLenses` in the same form, or use the
+conventional `lenses` declaration. The reference loader maps `capturedLenses` in either definition
+profile; running a captured lens still requires an admitted captured installation and handler
+authority.
 
 ```text
 realm.ts

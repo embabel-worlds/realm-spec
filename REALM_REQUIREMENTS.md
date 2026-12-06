@@ -31,7 +31,7 @@ handlers or grants. [Graph composition](LABELS_AND_COMPOSITION.md) and gateway c
 - **The reserved `from: { realm: ... }` dependency source.** It stays reserved and refused. When it is
   specified, the realm it names will be taken from `requires`, so the version comes from resolution and
   is not written twice.
-- **Optional labels.** [Optional labels](README.md#optional-labels--reading-a-companion-realm-that-may-be-absent)
+- **Optional labels.** [Optional labels](README.md#optional-labels-reading-a-companion-realm-that-may-be-absent)
   cover a companion realm that may be absent. A required realm must be present.
 - **An older host.** A host that does not implement this document treats `requires` as an unknown
   metadata field: it ignores it, notes the unknown field the way it notes any other, and loads the realm
@@ -526,7 +526,7 @@ places a host meets it, and both say it with problem code `UNOWNED_LABEL` and th
   same problem. A run of one of its views carries `UNOWNED_LABEL` among its warnings. Taking the
   realm out of the world would trade one broken view for an outage, so a load never refuses it.
 
-A label the realm lists under [`optionalLabels`](README.md#optional-labels--reading-a-companion-realm-that-may-be-absent)
+A label the realm lists under [`optionalLabels`](README.md#optional-labels-reading-a-companion-realm-that-may-be-absent)
 and reads only under `OPTIONAL MATCH` is awaited, not unowned. It is a note in both places, and an
 install that meets only notes goes ahead.
 

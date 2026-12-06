@@ -58,7 +58,7 @@ types: {
 known, queries over the edge are planned, and until a binding arrives a traversal of it returns no
 rows *with a diagnostic*: `UNBOUND_EDGE`, naming the type, the anchor and the relationship. The realm
 is `active`; its status lists every unbound edge under `unbound`, each with the binding realm that
-bound it or `awaiting`. This is the [optional label](README.md#optional-labels--reading-a-companion-realm-that-may-be-absent)
+bound it or `awaiting`. This is the [optional label](README.md#optional-labels-reading-a-companion-realm-that-may-be-absent)
 rule applied to an edge: an awaited binding is a note, and an empty answer from it means "not
 bound", never "no data".
 

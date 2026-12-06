@@ -9,12 +9,17 @@ guest to bypass those checks.
 
 > **Status: living draft.** Sections marked _forward-looking_ describe shape that is settled but may still be in implementation across hosts. Other sections describe portable declarations and trusted-host formats; capability support differs by host profile. Where this document cites concrete defaults or behaviour of "the reference host", it means the host implementation this spec is developed against; those values are informative, not part of the contract.
 
-**Licence.** The specification text in this repository — this document, [Virtual Cypher](VIRTUAL_CYPHER.md) and their companions — is [CC BY-ND 4.0](LICENSE); the embedded code, YAML and Cypher samples are [Apache 2.0](LICENSE-SAMPLES-APACHE-2.0). Authoring realms and building software that uses them is free and unconditional; implementing these specifications in another engine or platform requires a written agreement. [NOTICE.md](NOTICE.md) states the rights in full, and [License](#license) summarizes them.
+**Licence.** The specification text in this repository (this document, [Virtual Cypher](VIRTUAL_CYPHER.md) and their companions) is [CC BY-ND 4.0](LICENSE); the embedded code, YAML and Cypher samples are [Apache 2.0](LICENSE-SAMPLES-APACHE-2.0). Authoring realms and building software that uses them is free and unconditional; implementing these specifications in another engine or platform requires a written agreement. [NOTICE.md](NOTICE.md) states the rights in full, and [License](#license) summarizes them.
 
 **Writing a captured realm in TypeScript?** [TypeScript realms](TYPESCRIPT_REALMS.md) walks through
 `defineRealm` from end to end: handlers and their context, credentials, APIs, channels, sources and
 consumers, dependencies, producers, graph queries, goals, lenses, watches, apps, write proposals,
 and the owner approvals each one needs.
+
+**Writing a captured realm in Python?** [Python handlers](HOSTED_EXECUTION.md#writing-a-python-handler)
+shows the `realm.ts` declaration, the handler signature, a call and its reply, and where the
+handler runs. The reference host runs Python code-mode scripts but binds no executor to installed
+Python realm handlers; the profile applies to hosts that claim Python support.
 
 **Exposing an existing application to worlds?** The
 [Realm Publishing Protocol](https://github.com/embabel-worlds/publisher) (proposal, Apache 2.0) lets an
@@ -36,7 +41,7 @@ pushdown, caching, views and examples. `embabel realm audit` scores a realm agai
 can be checked from its files.
 
 **Asking for a result without writing the steps?** [Planning](VIRTUAL_CYPHER.md#16-planning-ask-for-the-result-not-the-steps)
-takes a goal — the final query, or a question in English — and a deterministic planner chooses the
+takes a goal (the final query, or a question in English) and a deterministic planner chooses the
 realm's views and DERIVE rules that reach it, compiled to one ordinary query that is shown before it
 runs and pinned once saved. A view becomes a step by making a named, described fact; a view may declare
 its `goal:` instead of its `cypher:`.
@@ -67,8 +72,8 @@ Each entry exposes the realms whose name matches `realm-*` from the given GitHub
 ```
 realm-name/
 ├── realm.yml              # Required only in this legacy YAML layout
-├── icon.svg               # Realm icon (optional) — any path, named by realm.yml `icon`
-├── actions/              # Action specifications (YAML) — framework + host-extension stepTypes
+├── icon.svg               # Realm icon (optional): any path, named by realm.yml `icon`
+├── actions/              # Action specifications (YAML): framework + host-extension stepTypes
 │   └── my-action.yml
 ├── goals/                # Goal specifications (YAML)
 │   └── my-goal.yml
@@ -78,11 +83,11 @@ realm-name/
 │   └── my-producers.yml
 ├── reference/            # Reference/catalog data seeded into the KG on load (YAML, optional)
 │   └── my-reference.yml
-├── views/                # Named Cypher views (YAML, optional) — runnable by name, and a node view composes as a label
+├── views/                # Named Cypher views (YAML, optional): runnable by name, and a node view composes as a label
 │   └── my-views.yml
-├── rules/                # DERIVE rule sets (YAML, optional) — derived labels/relationships, one rule set per file
+├── rules/                # DERIVE rule sets (YAML, optional): derived labels/relationships, one rule set per file
 │   └── my-rules.yml
-├── lenses/               # Named lenses (YAML, optional) — captured handlers or host-specific definitions
+├── lenses/               # Named lenses (YAML, optional): captured handlers or host-specific definitions
 │   └── my-lens.yml
 ├── apis/                 # API entries (YAML)
 │   └── my-api.yml
@@ -101,12 +106,12 @@ realm-name/
 │   └── my-command.yml
 ├── webhooks/             # Webhook registrations (YAML)
 │   └── my-webhook.yml
-├── events/               # Event ingestion — push + poll
+├── events/               # Event ingestion: push + poll
 │   └── my-source.yml
 ├── data-pipes.yml        # Captured channel source and consumer declarations
 ├── channels/             # Realm-shipped provider connector drafts (YAML)
 │   └── my-channel.yml
-├── agents/               # Agents — named colleagues whose routines react to signals/cron, adopted by the world
+├── agents/               # Agents: named colleagues whose routines react to signals/cron, adopted by the world
 │   ├── my-handler.yml
 │   └── my-handler.md     # optional; the agent's prompt for a conversation
 ├── decorations/          # Scheduled KG node-decoration manifests
@@ -137,7 +142,7 @@ All directories are optional in the legacy layout. A legacy realm needs `realm.y
 ## Realm shapes
 
 A realm is a directory of capabilities. *How* those capabilities are
-expressed is up to the author — realms span a spectrum from
+expressed is up to the author: realms span a spectrum from
 pure-declarative to handlers-driven:
 
 ### Declarative-only (e.g. `realm-github`, `realm-email`)
@@ -150,7 +155,7 @@ declarations and wires them into the runtime.
   consumes the action specs; the poll executor consumes the event
   specs; the API allowlist consumes the apis manifest. No
   TypeScript, no `src/`.
-- `realm-email`: a pure abstract-concept realm — `types/email.yml`
+- `realm-email`: a pure abstract-concept realm: `types/email.yml`
   declares the universal `email.thread` DomainType, and
   `actions/*.yml` ships the attention-worthiness policies that
   operate on it. Signal *producers* (in-tree Gmail today, future
@@ -159,9 +164,9 @@ declarations and wires them into the runtime.
 
 ### Handlers-driven (e.g. `realm-google`)
 
-When the integration genuinely needs imperative code — guarded
+When the integration genuinely needs imperative code (guarded
 mutations with revision checks, multi-step orchestration of vendor
-APIs, custom domain logic — the realm ships TypeScript handlers
+APIs, custom domain logic), the realm ships TypeScript handlers
 alongside the standard YAML.
 
 - `realm-google`: `src/api/docs-editor.ts` implements an editing
@@ -174,7 +179,7 @@ alongside the standard YAML.
   handler's contract. `package.json` / `tsconfig.json` /
   `vitest.config.ts` complete the project. The realm also carries
   `apis/` (vendored OpenAPI specs), `skills/` (workflow docs for
-  small models), and `prompts/` like any other realm — they aren't
+  small models), and `prompts/` like any other realm; they aren't
   mutually exclusive.
 
 The host loads the handlers through the framework's TypeScript
@@ -185,7 +190,7 @@ for declarative realms. Authors choose freely per file.
 
 - Start declarative. If a YAML `stepType: action` (or any
   host-extension `stepType` identifier) can express what
-  you need, that's the right tool — no build step, no runtime code
+  you need, that's the right tool: no build step, no runtime code
   path, the host's planner reasons about it directly.
 - Reach for handlers when the operation has invariants the planner
   can't enforce on its own (atomicity, revision guards, ordering
@@ -219,7 +224,7 @@ Required metadata file at the realm root.
 
 ```yaml
 name: github
-description: "GitHub integration — analyze and fix issues"
+description: "GitHub integration: analyze and fix issues"
 version: 0.1.0
 author: Embabel
 url: https://github.com/embabel/realm-github
@@ -240,17 +245,17 @@ tags:
 | `icon` | No | An image the realm ships, as a path **relative to the realm root**. See [Icons](#icons). |
 | `category` | No | What the realm is for: one id from the published list of categories. See [Category](#category). |
 | `tags` | No | Free-text keywords, for finding the realm. They are not its category. |
-| `maturity` | No | The author's own readiness claim: `experimental`, `beta`, `stable` or `deprecated`. Absent means the realm makes no claim — which is **not** a claim of being finished. See [Maturity](#maturity). |
-| `host` | No | Execution host for the Realm's Functions: `docker` (the Node bundle host, which needs no container) or `wasm`. Absent means the platform infers it from what's on disk. See [Execution hosts](#execution-hosts). |
+| `maturity` | No | The author's own readiness claim: `experimental`, `beta`, `stable` or `deprecated`. Absent means the realm makes no claim, which is **not** a claim of being finished. See [Maturity](#maturity). |
+| `host` | No | Execution host for the Realm's Functions: `native` (a sandbox the host provides: Node, or Python for `runtime: python`), `docker` (the same code, always in a container) or `wasm`. No reference host accepts `native` yet, and published `@embabel/realm-types` rejects it: the reference host and the published types accept only `docker` and `wasm` today (see [Execution hosts](#execution-hosts)). Absent means the platform infers it (see [Placement](#placement)). |
 | `capabilities` | No | Captured realms only. What the realm asks the owner to grant at admission beyond its handlers and resources. The one value is `model`, which asks for [the model call](HOSTED_EXECUTION.md#the-model-call). The owner may grant none of them. |
-| `optionalLabels` | No | Labels this realm's views read but do not need: each owned by a companion realm that may be absent, and read only under `OPTIONAL MATCH`. See [Optional labels](#optional-labels--reading-a-companion-realm-that-may-be-absent). |
+| `optionalLabels` | No | Labels this realm's views read but do not need: each owned by a companion realm that may be absent, and read only under `OPTIONAL MATCH`. See [Optional labels](#optional-labels-reading-a-companion-realm-that-may-be-absent). |
 | `vocabulary` | No | A file the realm ships, relative to the realm root, listing the things it holds one per line, so a host can route a question that names one of them to this realm. See [Vocabulary](#vocabulary). |
 | `requires` | No | Realms this realm needs: a map of realm name to a version range in Maven notation, such as `crm-core: "[2.0.0,3.0.0)"`, or a bare version that is only recommended. Keys follow the realm name rule (kebab-case, at most 64 characters). Versions are ordered by Semantic Versioning, and a realm's published versions are its `v<version>` Git tags. A host that does not know the field ignores it with an unknown-field note. Proposed. See [Realm requirements](REALM_REQUIREMENTS.md). |
 
 ### Icons
 
-A realm may ship an image for hosts that draw a realm list — a launcher, a
-directory, a settings pane:
+A realm may ship an image for hosts that draw a realm list (a launcher, a
+directory, a settings pane):
 
 ```yaml
 icon: icon.svg          # or assets/movie.png, or anything under the realm root
@@ -261,7 +266,7 @@ drew a letter tile before keep drawing it. Nothing else in the manifest depends
 on it, and a host that ignores the field entirely is still conformant.
 
 **It must be a file the realm ships**, addressed relative to the realm root.
-Hosts are required to refuse anything else — an absolute path, a `..` that
+Hosts are required to refuse anything else: an absolute path, a `..` that
 climbs out of the realm, a symbolic link that resolves outside it, or a URL:
 
 | Declared | Result |
@@ -274,15 +279,15 @@ climbs out of the realm, a symbolic link that resolves outside it, or a URL:
 
 The URL case is the one worth stating plainly, because it looks convenient. A
 remote icon makes every host that renders a realm list fetch a third party on
-the user's behalf — telling whoever serves the image which user is browsing
+the user's behalf, telling whoever serves the image which user is browsing
 which realms, from what address, and handing the realm author a hit counter on
 someone else's UI. A realm's icon travels with the realm, like the rest of it.
 
-SVG is the sensible default (small, sharp at any tile size). Raster formats —
-PNG, JPEG, WebP, AVIF, GIF, ICO — are also fine. Keep it square and legible at
+SVG is the sensible default (small, sharp at any tile size). Raster formats
+(PNG, JPEG, WebP, AVIF, GIF, ICO) are also fine. Keep it square and legible at
 about 40px: this is a tile, not an illustration.
 
-**Apps declare their own**, separately and by the web's usual means — a
+**Apps declare their own**, separately and by the web's usual means: a
 `<link rel="icon" href="…">` in the app's `<head>`, pointing at a file beside
 it in `apps/`. Same principle, existing convention, no new field.
 
@@ -329,18 +334,18 @@ maturity: experimental   # or: beta, stable, deprecated
 ```
 
 The author is the only party who knows whether a realm is finished, so this is
-where that is said. It is a **claim, not a measurement** — nothing inspects a
+where that is said. It is a **claim, not a measurement**; nothing inspects a
 realm to verify it, and no host may imply otherwise.
 
 Four values, compared case-insensitively: `Experimental` in a manifest and
-`experimental` in a host's configuration are one claim. No other cleverness — no
+`experimental` in a host's configuration are one claim. No other cleverness: no
 plural folding, no synonyms, and no implied ranking between the four.
 
 **Absence is not a claim of being finished.** Hosts are required to treat a
 missing `maturity` as *unstated*, never as `stable`. Most realms that exist say
 nothing, and a host that read stability out of silence would be marking every
 one of them as ready. Hosts are required to treat an **unrecognized** value the
-same way — unstated — rather than refusing the realm or guessing at what was
+same way (unstated) rather than refusing the realm or guessing at what was
 meant: a realm is an arbitrary git repository, and one misspelled line in one
 repository must not break a directory everybody browses.
 
@@ -350,12 +355,12 @@ direction that matters: a realm tagged `experimantal` is offered to everybody as
 though finished, and nothing anywhere says so. So this is its own field, with a
 closed set of values.
 
-**What a host may do with it** *(informative — the behaviour of the reference
+**What a host may do with it** *(informative: the behaviour of the reference
 host, not part of the contract)*:
 
 | Claim | Reference host behaviour |
 |---|---|
-| `experimental` | Installing requires the user's **explicit confirmation**: the host asks, carrying the realm's own warning, and only a yes proceeds. Surfaces that list realms leave it out by default, behind a visible opt-in that says how many were left out. An already-installed experimental realm is never hidden — it is part of that world whatever its author thinks of it. |
+| `experimental` | Installing requires the user's **explicit confirmation**: the host asks, carrying the realm's own warning, and only a yes proceeds. Surfaces that list realms leave it out by default, behind a visible opt-in that says how many were left out. An already-installed experimental realm is never hidden; it is part of that world whatever its author thinks of it. |
 | `beta`, `stable`, `deprecated` | Shown as a badge where realms are listed. No other behaviour today. |
 
 Two consequences worth stating, because they are easy to get backwards:
@@ -404,7 +409,7 @@ and on an id that is not listed, naming the ids it could have been.
 
 **Absence is not an error.** Hosts are required to treat a missing `category` as
 *uncategorised*, and an **unrecognized** value the same way, rather than refusing
-the realm or guessing at what was meant — for the reason given under
+the realm or guessing at what was meant, for the reason given under
 [Maturity](#maturity): one misspelled line in one repository must not break a
 directory everybody browses. An uncategorised realm is still listed, still found
 by search and still installable.
@@ -414,7 +419,7 @@ them. Many say how a realm is built (`openapi`, `skills`) rather than what it is
 for, and most are used by one realm only. A realm keeps its tags as search
 keywords; it says what it is for here.
 
-**What a host may do with it** *(informative — the behaviour of the reference
+**What a host may do with it** *(informative: the behaviour of the reference
 host, not part of the contract)*: the catalogue carries a realm's `category` only
 when it is on the list, and a store may offer the categories as a way to browse,
 each with the list's own label and icon. A host that discovers realms without
@@ -426,14 +431,14 @@ uncategorised rather than infer one.
 A captured host keeps this legacy host configuration outside Realm execution. Use the
 [captured handler migration](HOSTED_EXECUTION.md#legacy-executable-migration) for captured Realms.
 
-Action specifications — YAML files that define executable operations. The host's planner picks them by their declared input / output types and runs them as GOAP actions. The `stepType` discriminator selects the shape. Its value is an identifier the realm writes: either a registered short name (e.g. `action`, `goal`) **or a host-extension identifier spelled like a fully-qualified class name** (`com.example.MyCustomActionSpec`). The identifier is an opaque string to the realm; how a host maps it to a shape is the host's. A host refuses an identifier it does not recognise, naming the file.
+Action specifications: YAML files that define executable operations. The host's planner picks them by their declared input / output types and runs them as GOAP actions. The `stepType` discriminator selects the shape. Its value is an identifier the realm writes: either a registered short name (e.g. `action`, `goal`) **or a host-extension identifier spelled like a fully-qualified class name** (`com.example.MyCustomActionSpec`). The identifier is an opaque string to the realm; how a host maps it to a shape is the host's. A host refuses an identifier it does not recognise, naming the file.
 
 | `stepType` value | Shape |
 |---|---|
 | `action` | A typed LLM call producing `outputTypeName` |
 | `<identifier>` | A host-extension shape named by its identifier. Use this when shipping a host-extension shape whose YAML contract isn't yet stable enough to claim a short name. |
 
-**Short name vs extension identifier.** A short name like `action` is a public contract; once realm authors write it, you can't change the spec's shape without breaking their YAML. Reserve short names only for shapes that have stabilised. An extension identifier lets a host iterate freely on field names, parsing, and dispatch semantics without committing to a YAML slot upstream. The flip side: an identifier that appears in published realm YAML is itself public — a host must keep accepting it, whatever it renames internally, or every realm that wired against it breaks.
+**Short name vs extension identifier.** A short name like `action` is a public contract; once realm authors write it, you can't change the spec's shape without breaking their YAML. Reserve short names only for shapes that have stabilised. An extension identifier lets a host iterate freely on field names, parsing, and dispatch semantics without committing to a YAML slot upstream. The flip side: an identifier that appears in published realm YAML is itself public: a host must keep accepting it, whatever it renames internally, or every realm that wired against it breaks.
 
 Example host extension (the reference host's predicate-driven policy action, identifier `com.embabel.world.policy.spec.PolicyActionSpec`):
 
@@ -451,9 +456,9 @@ value: 1.0
 
 The framework's resolver calls `Class.forName(stepType)` and deserializes the rest of the YAML into that class. No `registerSubtypes(...)` call required, no `@JsonTypeName` annotation on the class.
 
-### `stepType: action` — typed LLM call
+### `stepType: action`: typed LLM call
 
-The general-purpose prompted action. The LLM produces a typed object the planner can chain into other actions. `nullable: true` declares that the LLM may return null (no output) — the planner sees the missing binding and replans.
+The general-purpose prompted action. The LLM produces a typed object the planner can chain into other actions. `nullable: true` declares that the LLM may return null (no output); the planner sees the missing binding and replans.
 
 ```yaml
 # actions/triage-issue.yml
@@ -473,7 +478,7 @@ value: 1.0
 
 Fields: `name`, `description`, `llm` (LlmOptions, optional), `inputTypeNames`, `outputTypeName`, `pre` / `post` (extra preconditions / effects, optional), `cost` / `value` (UtilityAI economics, default 0), `canRerun` (default false), `prompt`, `toolGroups` / `tools` / `references` (optional), `nullable` (default false), `export` (auto-generate a chat-callable goal, default false).
 
-### LLM-judged signals — `stepType: action` producing `AttentionVerdict`
+### LLM-judged signals: `stepType: action` producing `AttentionVerdict`
 
 LLM-judged attention rules are plain `stepType: action` prompted actions whose output is an `AttentionVerdict` (a typed `{reason, confidence, tier}` value) and which declare `nullable: true` so the LLM can return null = "skip". The host provides a generic wrap action that lifts `(AttentionVerdict, Signal)` to `AttentionCandidate`, closing the catchup chain.
 
@@ -500,11 +505,11 @@ cost: 0.5
 value: 1.0
 ```
 
-The wrap is a two-step GOAP chain per signal: the prompted action emits an `AttentionVerdict`, then the host's wrap action emits the final `AttentionCandidate`. The wrap is keyed off `(AttentionVerdict, Signal)` inputs so it composes generically with *any* LLM-judgment realm — realm-email, realm-slack, realm-calendar, etc. — without needing per-signal-type wrap classes.
+The wrap is a two-step GOAP chain per signal: the prompted action emits an `AttentionVerdict`, then the host's wrap action emits the final `AttentionCandidate`. The wrap is keyed off `(AttentionVerdict, Signal)` inputs so it composes generically with *any* LLM-judgment realm (realm-email, realm-slack, realm-calendar, etc.) without needing per-signal-type wrap classes.
 
-### Deterministic rules — host-extension via FQN
+### Deterministic rules: host-extension via FQN
 
-The reference host ships a policy action for cheap, no-LLM rules over a single signal — fires when its predicate matches and writes an `AttentionCandidate`. **No `surface:` block** — how the candidate gets rendered into a notification is a downstream concern, not the producer's call.
+The reference host ships a policy action for cheap, no-LLM rules over a single signal: it fires when its predicate matches and writes an `AttentionCandidate`. **No `surface:` block**: how the candidate gets rendered into a notification is a downstream concern, not the producer's call.
 
 The YAML uses FQN dispatch (the predicate DSL is still iterating, so we don't reserve a short stepType slot upstream yet):
 
@@ -520,13 +525,13 @@ inputTypeNames:
 whenExpr: "reviewer == $self and age >= 48h"
 
 # Same top-level cost / value as a prompted action. Cheap predicate:
-# low cost, standard value — the planner picks this before any LLM
+# low cost, standard value: the planner picks this before any LLM
 # judgment on the same signal type.
 cost: 0.01
 value: 1.0
 ```
 
-#### `whenExpr` — the predicate DSL
+#### `whenExpr`: the predicate DSL
 
 A boolean expression over the matched signal's fields. Grammar (today; expect additions as concrete rules need them):
 
@@ -550,12 +555,12 @@ A boolean expression over the matched signal's fields. Grammar (today; expect ad
 | `true`, `false` | boolean |
 | `30s`, `5m`, `48h`, `7d`, `2w` | duration (seconds / minutes / hours / days / weeks) |
 
-**Identifiers** — dotted paths walk the signal's fields. `signal.subject`, `source.url`, `reviewer`, `last_sender`. Whatever properties the `inputTypeNames` DomainType declares is reachable. Unresolvable paths fail the comparison (logged at debug, not a parse error) so a misspelled field surfaces as "rule never fires" rather than a load-time crash.
+**Identifiers**: dotted paths walk the signal's fields. `signal.subject`, `source.url`, `reviewer`, `last_sender`. Whatever properties the `inputTypeNames` DomainType declares is reachable. Unresolvable paths fail the comparison (logged at debug, not a parse error) so a misspelled field surfaces as "rule never fires" rather than a load-time crash.
 
 **Special tokens:**
 
-- `$self` — the user's identity bundle (username + configured aliases — emails, github handle, etc., from `assistant.policy.self.<username>` in `application.yml`). Use in `==`, `!=`, or as the LHS of `in`. `reviewer == $self`, `$self in participants`.
-- `age` — derived `now - signal.occurredAt` as a `Duration`. Compare against a duration literal: `age >= 24h`, `age < 5m`.
+- `$self`: the user's identity bundle (username + configured aliases: emails, github handle, etc., from `assistant.policy.self.<username>` in `application.yml`). Use in `==`, `!=`, or as the LHS of `in`. `reviewer == $self`, `$self in participants`.
+- `age`: derived `now - signal.occurredAt` as a `Duration`. Compare against a duration literal: `age >= 24h`, `age < 5m`.
 
 **Grouping:** `()` for explicit precedence. `not (a or b)`.
 
@@ -568,11 +573,11 @@ mentioned == $self and not acknowledged
 source.kind == "email" and message_count > 1
 ```
 
-Errors at parse time include source span and the unexpected token — realm authors see the column the parser tripped on.
+Errors at parse time include source span and the unexpected token; realm authors see the column the parser tripped on.
 
 ### How policies and LLM-judgment actions compose
 
-For each fresh signal of type `T`, the host runs one `AgentProcess` whose goal is "an `AttentionCandidate` exists on the blackboard". Every loaded action whose preconditions match `T` is a candidate; UtilityAI picks in value-minus-cost order. A cheap deterministic rule ((cost 0.01, value 1.0) → utility 0.99) wins over an LLM `stepType: action` producing AttentionVerdict ((cost 0.5, value 1.0) → utility 0.5) — so the cheap rule runs first, writes the AttentionCandidate, the goal is satisfied, and the LLM call never happens.
+For each fresh signal of type `T`, the host runs one `AgentProcess` whose goal is "an `AttentionCandidate` exists on the blackboard". Every loaded action whose preconditions match `T` is a candidate; UtilityAI picks in value-minus-cost order. A cheap deterministic rule ((cost 0.01, value 1.0) → utility 0.99) wins over an LLM `stepType: action` producing AttentionVerdict ((cost 0.5, value 1.0) → utility 0.5), so the cheap rule runs first, writes the AttentionCandidate, the goal is satisfied, and the LLM call never happens.
 
 When the cheap policy doesn't match, its `hasRun_<name>=TRUE` blocks re-picking; the LLM action still has positive utility; the planner picks it; it produces an AttentionVerdict (or null = skip); if non-null, the host's wrap action fires; goal satisfied. If the LLM returns null and no other action can produce an AttentionCandidate, the planner terminates naturally with no candidate.
 
@@ -586,7 +591,7 @@ handler to Realm-declared input and output types; a legacy file of the shape bel
 captured Realm is reported and never parsed. See the
 [captured handler migration](HOSTED_EXECUTION.md#legacy-executable-migration).
 
-Goal specifications — multi-step workflows composed of actions.
+Goal specifications: multi-step workflows composed of actions.
 
 ```yaml
 # goals/fix-issue.yml
@@ -600,9 +605,9 @@ outputTypeName: BackgroundMessage
 
 ## `types/`
 
-Dynamic type definitions — custom input/output types for actions, signal types, and the data dictionary in general. A type with `parents:` declared inherits properties from its parent types (which may be JVM-known host types or other realm-declared types).
+Dynamic type definitions: custom input/output types for actions, signal types, and the data dictionary in general. A type with `parents:` declared inherits properties from its parent types (which may be JVM-known host types or other realm-declared types).
 
-A type may also declare itself a **spine** (`spine:`) — a shared identity that records from *other* realms resolve onto, so that a CRM's customer, a helpdesk's company and a billing system's account are one node. That, and the rule for choosing between `parents:` and `spine:`, is [VIRTUAL_CYPHER.md §5.4.1–5.4.3](VIRTUAL_CYPHER.md); it is the foundation of every cross-realm join that is not already on a person or an email domain.
+A type may also declare itself a **spine** (`spine:`): a shared identity that records from *other* realms resolve onto, so that a CRM's customer, a helpdesk's company and a billing system's account are one node. That, and the rule for choosing between `parents:` and `spine:`, is [VIRTUAL_CYPHER.md §5.4.1 to 5.4.3](VIRTUAL_CYPHER.md); it is the foundation of every cross-realm join that is not already on a person or an email domain.
 
 ```yaml
 # types/github.yml
@@ -616,7 +621,7 @@ A type may also declare itself a **spine** (`spine:`) — a shared identity that
     body: "Issue body"
 ```
 
-A type whose `parents:` includes `Signal` (the host-defined signal base type) is a **signal type** — automatically eligible for the consequence engine, triage rules, and persistence as a `SignalRecord`. See [`events/`](#events--event-ingestion) below.
+A type whose `parents:` includes `Signal` (the host-defined signal base type) is a **signal type**, automatically eligible for the consequence engine, triage rules, and persistence as a `SignalRecord`. See [`events/`](#events-event-ingestion) below.
 
 ```yaml
 # types/stripe.yml
@@ -634,9 +639,9 @@ A type whose `parents:` includes `Signal` (the host-defined signal base type) is
 
 Every entry created via `create_entry` for a type defined here lands as a node in the world graph (the same graph the host's Cypher / schema-projector / proposition-recall tools talk to). Two consequences worth knowing when writing a realm:
 
-- **The entry's `name` is the host's headline for it.** The host picks a single field per type to use as the node `name` for rendering — first `title`, then `name`, then `summary` if any exists. Add at least one of those if you want list / Cypher output to be human-readable.
+- **The entry's `name` is the host's headline for it.** The host picks a single field per type to use as the node `name` for rendering: first `title`, then `name`, then `summary` if any exists. Add at least one of those if you want list / Cypher output to be human-readable.
 - **The host can add an implicit edge to the acting human principal's `AssistantUser` node.** The
-  compatibility default is `(entry)-[:OWNED_BY]->(principal)` — fine for most human-authored types.
+  compatibility default is `(entry)-[:OWNED_BY]->(principal)`, fine for most human-authored types.
   Service principals have no implicit anchor. When the predicate reads more naturally in the other
   direction, declare a `userAnchor:` on the type:
 
@@ -651,14 +656,14 @@ Every entry created via `create_entry` for a type defined here lands as a node i
     imdbId: "IMDb id of the rated Movie."
     rating:
       type: int
-      description: "1–10."
+      description: "1 to 10."
 ```
 
 | Field | Default | Notes |
 |-------|---------|-------|
 | `predicate` | `OWNED_BY` | Cypher-style relationship name. Required when the key is declared. Stored uppercase. |
 | `direction` | `from-entry` | `from-entry` → `(entry)-[:PREDICATE]->(principal)`. `from-user` → `(principal)-[:PREDICATE]->(entry)`. Pick whichever reads naturally. |
-| (sentinel) | — | Set `userAnchor: false` to opt the type out of the implicit edge entirely (reference data, type registries, etc.). |
+| (sentinel) | None | Set `userAnchor: false` to opt the type out of the implicit edge entirely (reference data, type registries, etc.). |
 
 #### Explicit relations between entries
 
@@ -678,15 +683,15 @@ create_entry({
 //   - The OF edge comes from `relations:` (explicit, from the skill).
 ```
 
-Each relation is `{predicate, to: {type, ...keyProps}}` — `to.type` names the target's type, and the
+Each relation is `{predicate, to: {type, ...keyProps}}`: `to.type` names the target's type, and the
 remaining `to.*` fields are the key properties the host MATCHes against on target nodes in the same
 host-bound visibility scope. Cross-context matching is never implicit. Use this pattern any time a realm's typed records form a small
-connected graph (rating → movie, comment → ticket, note → contact, etc.) — the same graph is then
+connected graph (rating → movie, comment → ticket, note → contact, etc.); the same graph is then
 walkable by Cypher and feeds the recall path automatically.
 
 ### Populating types from an external system (deterministic, no code)
 
-The patterns above cover types the *user* creates. A realm can also declare a type that the host **populates automatically from a connected external system — deterministically, with no LLM and no Kotlin/Java in the realm.** A structured record (a CRM contact, an issue, a calendar attendee) is already typed at the source, so extracting it with an LLM is wasteful and error-prone; instead the realm declares a *projection* in property `metadata:` and the host's projector does the rest.
+The patterns above cover types the *user* creates. A realm can also declare a type that the host **populates automatically from a connected external system, deterministically, with no LLM and no Kotlin/Java in the realm.** A structured record (a CRM contact, an issue, a calendar attendee) is already typed at the source, so extracting it with an LLM is wasteful and error-prone; instead the realm declares a *projection* in property `metadata:` and the host's projector does the rest.
 
 This builds on a small canonical-entity model the host ships: within one host-bound visibility scope,
 a `Contact` is a `Person` resolved by email. The host-side merge key is
@@ -695,7 +700,7 @@ a `Contact` is a `Person` resolved by email. The host-side merge key is
 Declare a **mirror type** that `parents: [Contact]` and annotate each property:
 
 ```yaml
-# types/hubspot.yml — populated from HubSpot CRM, no Kotlin in the realm
+# types/hubspot.yml: populated from HubSpot CRM, no Kotlin in the realm
 - name: HubSpotContact
   parents: [Contact]
   visibility: internal          # machinery, not a user-browsable repository type
@@ -717,10 +722,10 @@ Declare a **mirror type** that `parents: [Contact]` and annotate each property:
 | Metadata key | Effect |
 |--------------|--------|
 | `identity: "true"` | This field's value is the email portion of the **merge key**: records with the same `(worldId, visibilityScopeId, type, email)` resolve to one canonical `:Person` (no LLM entity resolution). Also unioned onto the Person's `emails`. |
-| `hub: <Spine>` | **The opt-in.** This field's value keys the named spine — `Person`, `Organization`, or a spine a realm declares with `spine:`. Without a `hub:` a type is never canonicalized, whatever its `identity`. May sit on a property other than the identity one, when what identifies the record (a CRM id) is not what identifies the entity (a website). Writable first-class (`hub: Person`) or under `metadata:`. See [VIRTUAL_CYPHER.md §5.4](VIRTUAL_CYPHER.md). |
+| `hub: <Spine>` | **The opt-in.** This field's value keys the named spine: `Person`, `Organization`, or a spine a realm declares with `spine:`. Without a `hub:` a type is never canonicalized, whatever its `identity`. May sit on a property other than the identity one, when what identifies the record (a CRM id) is not what identifies the entity (a website). Writable first-class (`hub: Person`) or under `metadata:`. See [VIRTUAL_CYPHER.md §5.4](VIRTUAL_CYPHER.md). |
 | `canonical: <field>` | Project this source field onto the canonical Person's `<field>`. Single-valued → a winner is chosen by host precedence then most-recent; mark `multivalued: "true"` (or `cardinality: LIST`) to **union** instead. |
 | `relationship: <EDGE>` + `target: <Label>` + `matchBy: <prop>` | Create-or-match a `<Label>` keyed on `matchBy`, and link `(:Person)-[:EDGE]->(:Label)`. |
-| *(none)* | Source-private — the value lands only on the per-record mirror node. |
+| *(none)* | Source-private: the value lands only on the per-record mirror node. |
 
 **Storage model.** Each source record becomes a per-record mirror node (`:<TypeName>:RemoteHandle`) holding the raw fields + provenance, linked to one canonical `:Person` that holds the *resolved* values (queryable: `MATCH (p:Person) WHERE p.jobTitle = 'CEO'`). The mirror's label is the namespace, so two sources never clash on a field; "what does HubSpot specifically say" is one hop to the mirror. A record with no email becomes a mirror-only orphan (reaped in the background).
 
@@ -728,23 +733,23 @@ Declare a **mirror type** that `parents: [Contact]` and annotate each property:
 
 ### Joining types on demand (virtual joins, not mirrored)
 
-Population (above) **eagerly mirrors** a whole external collection into the graph on a schedule. For large or volatile collections you usually only ever touch a tiny slice — there a **virtual join** is better: the type's instances are fetched **on demand** when a Cypher query traverses to them, materialized transiently for that query, then **rolled back** (no persistence, no sync, no GC). It's the traversal-triggered sibling of `population:`.
+Population (above) **eagerly mirrors** a whole external collection into the graph on a schedule. For large or volatile collections you usually only ever touch a tiny slice; there a **virtual join** is better: the type's instances are fetched **on demand** when a Cypher query traverses to them, materialized transiently for that query, then **rolled back** (no persistence, no sync, no GC). It's the traversal-triggered sibling of `population:`.
 
-**Virtual Cypher — the engine.** The host mechanism that powers on-demand joins is called **Virtual Cypher**. A realm never invokes it directly; you declare the pieces (`virtualJoins:` + `producers/`, and bridge `resolve:` chains) and it plans and runs the fetch. For a user query that traverses to a virtual label it:
+**Virtual Cypher: the engine.** The host mechanism that powers on-demand joins is called **Virtual Cypher**. A realm never invokes it directly; you declare the pieces (`virtualJoins:` + `producers/`, and bridge `resolve:` chains) and it plans and runs the fetch. For a user query that traverses to a virtual label it:
 
-1. **probes** the bound *real* anchors the query selects — applying the query's own `WHERE` / pinned-literal predicates so only the anchors that will survive are chosen (a filtered `… WHERE p.name CONTAINS 'governor'` resolves just those people, not the whole address book), preferring an existing real node and only **seeding** a transient one when none exists;
-2. **plans** each fetch with a cost-based optimizer — pushing predicates to the source (below), fetching **per-key or batched** per the producer's declared capability (`batchSafe`), and budgeting calls against the source's shared rate bucket (`cost:`), emitting an `EXPLAIN` with rewrite **advice** when a query can't fit the budget;
+1. **probes** the bound *real* anchors the query selects, applying the query's own `WHERE` / pinned-literal predicates so only the anchors that will survive are chosen (a filtered `… WHERE p.name CONTAINS 'governor'` resolves just those people, not the whole address book), preferring an existing real node and only **seeding** a transient one when none exists;
+2. **plans** each fetch with a cost-based optimizer, pushing predicates to the source (below), fetching **per-key or batched** per the producer's declared capability (`batchSafe`), and budgeting calls against the source's shared rate bucket (`cost:`), emitting an `EXPLAIN` with rewrite **advice** when a query can't fit the budget;
 3. **fetches** the external records through the named **producer**;
-4. **materializes** them — and any `brings` sub-graph — as transient nodes carrying the extra `:Virtual` label, a `dateRetrieved` timestamp, and the host-bound `worldId`, `contextId`, and access-policy revision (with the acting principal retained separately for audit);
+4. **materializes** them (and any `brings` sub-graph) as transient nodes carrying the extra `:Virtual` label, a `dateRetrieved` timestamp, and the host-bound `worldId`, `contextId`, and access-policy revision (with the acting principal retained separately for audit);
 5. runs the user's (scope-rewritten) query over the combined **real + virtual** graph;
-6. **rolls back** — nothing persists.
+6. **rolls back**: nothing persists.
 
-Identity **bridges** (`writeThrough`, below) are the one exception: they persist as a warm cache and re-resolve after `refreshAfter`. The contract you write — declarative joins + producers — is the same whether the source is one record or a million; the engine handles probing, planning, fan-out caps and rollback. **Execution model + worked examples (including vector/semantic edges): [`VIRTUAL_CYPHER.md`](./VIRTUAL_CYPHER.md).**
+Identity **bridges** (`writeThrough`, below) are the one exception: they persist as a warm cache and re-resolve after `refreshAfter`. The contract you write (declarative joins + producers) is the same whether the source is one record or a million; the engine handles probing, planning, fan-out caps and rollback. **Execution model + worked examples (including vector/semantic edges): [`VIRTUAL_CYPHER.md`](./VIRTUAL_CYPHER.md).**
 
-A virtual type declares one or more `virtualJoins:`. Each says how the type is reached — from an anchor label along a relationship, keyed by an anchor field, fetched by a named **producer**:
+A virtual type declares one or more `virtualJoins:`. Each says how the type is reached: from an anchor label along a relationship, keyed by an anchor field, fetched by a named **producer**:
 
 ```yaml
-# types/hubspot.yml — fetched on demand, NOT mirrored
+# types/hubspot.yml: fetched on demand, NOT mirrored
 - name: HubSpotContact
   visibility: internal
   properties:
@@ -766,13 +771,13 @@ A virtual type declares one or more `virtualJoins:`. Each says how the type is r
           id: id
 ```
 
-`virtualJoins` fields: `anchorLabel`, `relationship`, `keyField`, `recordKeyField` (defaults to `keyField` — a same-property id-match), `producer`, optional `materializedKeyField` (the property on every fetched TARGET record that holds this join's key — see *Finding a virtual node by its key* below), optional `sweepDoor` (the whole-book producer read in this join's place — see *Which book a sweep reads* below), optional `brings` (declared sub-graph), `maxAnchors`/`maxFanoutTotal` (caps). For a join to an **external-identity node** (a bridge like `GitHubIdentity` / `HubSpotOwner`), declare a `resolve:` rule chain + `writeThrough`/`refreshAfter` instead — see **Identity bridges** below (`persist: true` is the older eager-only form, and is refused on a join that is not a bridge — VIRTUAL_CYPHER §5.2.1). There is no flag that keeps a MINTED anchor: an unbound back-hop mints one per `materializedKeyField` value for the length of the query, and keeping a discovered identity is a bridge's job. A list with more than one entry, or any join that can fan in, requires an `identity` property so convergent paths dedupe to one node.
+`virtualJoins` fields: `anchorLabel`, `relationship`, `keyField`, `recordKeyField` (defaults to `keyField`, a same-property id-match), `producer`, optional `materializedKeyField` (the property on every fetched TARGET record that holds this join's key; see *Finding a virtual node by its key* below), optional `sweepDoor` (the whole-book producer read in this join's place; see *Which book a sweep reads* below), optional `brings` (declared sub-graph), `maxAnchors`/`maxFanoutTotal` (caps). For a join to an **external-identity node** (a bridge like `GitHubIdentity` / `HubSpotOwner`), declare a `resolve:` rule chain + `writeThrough`/`refreshAfter` instead; see **Identity bridges** below (`persist: true` is the older eager-only form, and is refused on a join that is not a bridge; VIRTUAL_CYPHER §5.2.1). There is no flag that keeps a MINTED anchor: an unbound back-hop mints one per `materializedKeyField` value for the length of the query, and keeping a discovered identity is a bridge's job. A list with more than one entry, or any join that can fan in, requires an `identity` property so convergent paths dedupe to one node.
 
-The query may only reach a virtual label by **traversing a declared join from a bound anchor** — a naked `MATCH (hc:HubSpotContact)` is rejected. Every materialized node carries the extra `:Virtual` label, a `dateRetrieved` ISO-8601 timestamp, and the host-bound `worldId`, `contextId`, and access-policy revision (so the normal scope rewriter matches it) — bookkeeping that `labels()`, `keys()` and `properties()` leave out, so a fetched node reads as the stored record would ([VIRTUAL_CYPHER.md §2](VIRTUAL_CYPHER.md#2-the-execution-model)); the user's query runs through the rewriter unchanged, and the whole materialization is rolled back when the query completes.
+The query may only reach a virtual label by **traversing a declared join from a bound anchor**; a naked `MATCH (hc:HubSpotContact)` is rejected. Every materialized node carries the extra `:Virtual` label, a `dateRetrieved` ISO-8601 timestamp, and the host-bound `worldId`, `contextId`, and access-policy revision (so the normal scope rewriter matches it): bookkeeping that `labels()`, `keys()` and `properties()` leave out, so a fetched node reads as the stored record would ([VIRTUAL_CYPHER.md §2](VIRTUAL_CYPHER.md#2-the-execution-model)); the user's query runs through the rewriter unchanged, and the whole materialization is rolled back when the query completes.
 
-A query may also reach a virtual node by **pinning the anchor with a literal** — `MATCH (g:GitHubIdentity {login:'octocat'})-[:RAISED]->(i:GitHubIssue)` — even when no `GitHubIdentity{login:'octocat'}` exists in the graph. The literal (inline `{...}` **or** a `WHERE alias.login = '…'`) seeds a transient anchor, so a producer can be keyed on a *named* identity (any GitHub login, not just the connecting user's), fetched with the connecting user's credentials. Multiple joins onto the same virtual node compose: `(me)-[:RAISED]->(i)<-[:ASSIGNED]-(:GitHubIdentity {login:'octocat'})` materializes both sides and intersects them.
+A query may also reach a virtual node by **pinning the anchor with a literal** (`MATCH (g:GitHubIdentity {login:'octocat'})-[:RAISED]->(i:GitHubIssue)`), even when no `GitHubIdentity{login:'octocat'}` exists in the graph. The literal (inline `{...}` **or** a `WHERE alias.login = '…'`) seeds a transient anchor, so a producer can be keyed on a *named* identity (any GitHub login, not just the connecting user's), fetched with the connecting user's credentials. Multiple joins onto the same virtual node compose: `(me)-[:RAISED]->(i)<-[:ASSIGNED]-(:GitHubIdentity {login:'octocat'})` materializes both sides and intersects them.
 
-**Finding a virtual node by its key.** A join may declare `materializedKeyField` — the property on every fetched record of the TARGET that holds the join's key:
+**Finding a virtual node by its key.** A join may declare `materializedKeyField`: the property on every fetched record of the TARGET that holds the join's key:
 
 ```yaml
 - name: BiblePerson
@@ -785,7 +790,7 @@ A query may also reach a virtual node by **pinning the anchor with a literal** �
       producer: biblePeopleByName
 ```
 
-Then the target can be matched by that property directly, with no door written: `MATCH (p:BiblePerson {name:'Moses'})` — or `WHERE p.name = 'Moses'`, `WHERE p.name IN [...]`, or a value bound upstream — is answered as if `(:BibleNameQuery {name:'Moses'})-[:NAMED]->(p)` had been written, and `p` anchors any join that leaves it (`(p)-[:FATHER*]->(a:BiblePerson)`). The query's own predicate still applies to the fetched rows with Cypher's semantics, so a producer that matches keys case-insensitively may fetch rows an exact `=` then filters out. The declaration is required: a target property that merely shares the key's name is never treated as the key, because fetching by a coincidence of spelling answers a different question with full confidence. Without it the bare match is still rejected as a naked scan, and the rejection names the keyed form when one is declared. When several joins declare a `materializedKeyField` the query pins, the first in declaration order is taken.
+Then the target can be matched by that property directly, with no door written: `MATCH (p:BiblePerson {name:'Moses'})` (or `WHERE p.name = 'Moses'`, `WHERE p.name IN [...]`, or a value bound upstream) is answered as if `(:BibleNameQuery {name:'Moses'})-[:NAMED]->(p)` had been written, and `p` anchors any join that leaves it (`(p)-[:FATHER*]->(a:BiblePerson)`). The query's own predicate still applies to the fetched rows with Cypher's semantics, so a producer that matches keys case-insensitively may fetch rows an exact `=` then filters out. The declaration is required: a target property that merely shares the key's name is never treated as the key, because fetching by a coincidence of spelling answers a different question with full confidence. Without it the bare match is still rejected as a naked scan, and the rejection names the keyed form when one is declared. When several joins declare a `materializedKeyField` the query pins, the first in declaration order is taken.
 
 **Which book a sweep reads: `sweepDoor`.** When a keyed join has more keys than one fetch may ask for, or the keys would cost more than reading the book, the engine reads a whole-book door in its place and links the records back by the join's `materializedKeyField` (or, on a spine edge, by `ridesHub`). Undeclared, that book is the target type's implicit door, which is right only when it holds every record the join could return. When it does not (an implicit door over ACTIVE subscriptions, beside a join over subscriptions of every status), name the book that does:
 
@@ -799,12 +804,12 @@ The sweep then reads that book and no other, spine edges included. The engine ca
 
 ### `producers/`
 
-Producers are the source-specific fetchers a `virtualJoins.producer` references — declared once, reused. Conceptually each is a **Repository** over an external store (the Spring Data analogue: one `Repository` abstraction, different stores underneath); the `kind` discriminator picks the store. Each `.yml` in `producers/` is a list. **Batch contract:** a producer takes ALL anchor keys at once and returns the matching records — never one call per key (no N+1).
+Producers are the source-specific fetchers a `virtualJoins.producer` references, declared once, reused. Conceptually each is a **Repository** over an external store (the Spring Data analogue: one `Repository` abstraction, different stores underneath); the `kind` discriminator picks the store. Each `.yml` in `producers/` is a list. **Batch contract:** a producer takes ALL anchor keys at once and returns the matching records, never one call per key (no N+1).
 
 ```yaml
 # producers/hubspot.yml
 - name: contactsByEmail
-  kind: remote                    # a RemoteRepository — gateway op (realm handler or learned API)
+  kind: remote                    # a RemoteRepository: gateway op (realm handler or learned API)
   operation: objectsSearch
   queryArgs: { segment: string }    # typed request input from an edge's realm map
   sourceFilters: [segment]         # source capability; does not itself narrow a request
@@ -813,7 +818,7 @@ Producers are the source-specific fetchers a `virtualJoins.producer` references 
   args: { objectType: contacts, filterGroups: [ { filters: [ { propertyName: email, operator: IN } ] } ] }
   cache: { kind: ttl, seconds: 300 }
 
-# producers/github.yml — string mode: keys render into a query string
+# producers/github.yml (string mode: keys render into a query string)
 - name: issuesByAuthor
   kind: remote
   operation: search/issues-and-pull-requests
@@ -826,7 +831,7 @@ Producers are the source-specific fetchers a `virtualJoins.producer` references 
       qualifier: "repo:{value}"
       valuePattern: '(?:github\.com/|repos/)?([\w.-]+/[\w.-]+?)(?:/|$)'
 
-# producers/warehouse.yml — relational source
+# producers/warehouse.yml: relational source
 - name: ordersByCustomer
   kind: sql
   datasource: warehouse           # a realm/world SQL datasource (sql/datasources.yml)
@@ -836,7 +841,7 @@ Producers are the source-specific fetchers a `virtualJoins.producer` references 
 A `kind: sql` producer's `datasource` names an entry of the realm's `sql/datasources.yml` (or of the
 world's own `config/sql/datasources.yml`, for a database the owner connected). A realm's entry is
 keyed the way an API entry is, so the realm carries no host, database or user of its own and installs
-anywhere: `${VAR}` in `jdbcUrl` and `username` resolves from the realm's [`keys.yml`](#keysyml--the-keys-a-realm-needs)
+anywhere: `${VAR}` in `jdbcUrl` and `username` resolves from the realm's [`keys.yml`](#keysyml-the-keys-a-realm-needs)
 when the realm loads, as an API entry's `server-variables` do, and `passwordEnv` may name a declared
 secret key, read from the owner's keys before the process environment. `credential` (a wallet item
 named for the datasource) keeps precedence over `passwordEnv` where both are given.
@@ -848,7 +853,7 @@ named for the datasource) keeps precedence over `passwordEnv` where both are giv
   username: "${WAREHOUSE_USER}"
   passwordEnv: WAREHOUSE_PASSWORD        # a declared secret key, else an ops environment variable
 
-# keys.yml — the datasource's connection is a key the owner sets once
+# keys.yml: the datasource's connection is a key the owner sets once
 - name: warehouse
   displayName: Warehouse database
   fields:
@@ -860,7 +865,7 @@ named for the datasource) keeps precedence over `passwordEnv` where both are giv
 
 A realm names only its own keys here too: a `${VAR}` that the realm's `keys.yml` does not declare is
 refused when the realm loads, with a problem naming the datasource and the variable, and so is one
-that is declared but not set — the datasource is not registered until the key is, and a literal
+that is declared but not set; the datasource is not registered until the key is, and a literal
 `${…}` never reaches a JDBC driver. Setting the key and refreshing the realms registers it. The
 world's own `config/sql/datasources.yml` is read as written, with no keys to resolve from.
 
@@ -883,40 +888,40 @@ Producer `kind`s:
 
 | kind | fetch | notes |
 |------|-------|-------|
-| `remote` (alias `api`) | a `gateway.<name>.*` op (realm handler or learned API) — a **RemoteRepository** | list mode (`keyArg` → array) or string mode (`keyTemplate` + `{keys}`); `records` JSONPaths the response |
-| `sql` | a SELECT against a host-configured realm/world `datasource`, or a read-only stored procedure's result set (`procedure:`) | keys expand into `IN (…)`; rows are the records; SELECT-only. The host mediates approved credentials and operations; governed captured callers require a retained resource receiver. A `procedure:` is called once per key on a read-only datasource and rolled back after the read — see Virtual Cypher §5.15.1 |
-| `compute` | an in-process computation over the keys | scores / rollups / synthesis — no external I/O; *local*, so NOT a RemoteRepository |
-| `vector` | top-k **semantic similarity** to the anchor | for joins with no key — similarity *is* the join (related docs/chunks); rides the host embedder. `index: memory` is what the assistant remembers about the acting user, under the shared `Memory` label — see Virtual Cypher §6.8 |
-| `generative` | **GENERATES** the edge (resumably) rather than reading it — an LLM's world knowledge (`SIMILAR_TO`, `IN_INDUSTRY`) or a code function | pluggable generator (`llm` \| `function`); keeps generating; resolves each answer onto the type spine; provenance-stamped |
-| `aggregate` | **REDUCES** an anchor's connected neighborhood to ONE node (fan-IN) — e.g. a per-principal or per-organization summary distilled from many rows | gathers via a scoped graph read; delegates the reduction to an existing LLM aggregation (`synthesize`/`summarize`/…); TTL-cache = periodic refresh |
-| `jar` | a **Java jar's classes**, read from the jar when a query reaches it — types, fields, methods, field accesses, calls | `emit:` the collection, `by:` the row property the key selects on; no ingestion, nothing stored — see [Virtual Cypher §5.18](./VIRTUAL_CYPHER.md#518-jar--a-java-jars-classes-as-a-keyed-source) |
-| `source-tree` with `from: jar` | the **source a jar was compiled from** — files, spans, declarations, call sites, locals | `emit:`, `roots:` (folders, `-sources.jar`s, `{git, ref}`); keyed by a jar row's `sourceKey` / `spanKey` — see [Virtual Cypher §5.19](./VIRTUAL_CYPHER.md#519-source-tree-with-from-jar--the-source-a-jar-was-compiled-from) |
+| `remote` (alias `api`) | a `gateway.<name>.*` op (realm handler or learned API), a **RemoteRepository** | list mode (`keyArg` → array) or string mode (`keyTemplate` + `{keys}`); `records` JSONPaths the response |
+| `sql` | a SELECT against a host-configured realm/world `datasource`, or a read-only stored procedure's result set (`procedure:`) | keys expand into `IN (…)`; rows are the records; SELECT-only. The host mediates approved credentials and operations; governed captured callers require a retained resource receiver. A `procedure:` is called once per key on a read-only datasource and rolled back after the read; see Virtual Cypher §5.15.1 |
+| `compute` | an in-process computation over the keys | scores / rollups / synthesis; no external I/O; *local*, so NOT a RemoteRepository |
+| `vector` | top-k **semantic similarity** to the anchor | for joins with no key: similarity *is* the join (related docs/chunks); rides the host embedder. `index: memory` is what the assistant remembers about the acting user, under the shared `Memory` label; see Virtual Cypher §6.8 |
+| `generative` | **GENERATES** the edge (resumably) rather than reading it: an LLM's world knowledge (`SIMILAR_TO`, `IN_INDUSTRY`) or a code function | pluggable generator (`llm` \| `function`); keeps generating; resolves each answer onto the type spine; provenance-stamped |
+| `aggregate` | **REDUCES** an anchor's connected neighborhood to ONE node (fan-IN), e.g. a per-principal or per-organization summary distilled from many rows | gathers via a scoped graph read; delegates the reduction to an existing LLM aggregation (`synthesize`/`summarize`/…); TTL-cache = periodic refresh |
+| `jar` | a **Java jar's classes**, read from the jar when a query reaches it: types, fields, methods, field accesses, calls | `emit:` the collection, `by:` the row property the key selects on; no ingestion, nothing stored; see [Virtual Cypher §5.18](./VIRTUAL_CYPHER.md#518-jar--a-java-jars-classes-as-a-keyed-source) |
+| `source-tree` with `from: jar` | the **source a jar was compiled from**: files, spans, declarations, call sites, locals | `emit:`, `roots:` (folders, `-sources.jar`s, `{git, ref}`); keyed by a jar row's `sourceKey` / `spanKey`; see [Virtual Cypher §5.19](./VIRTUAL_CYPHER.md#519-source-tree-with-from-jar--the-source-a-jar-was-compiled-from) |
 
 > **Naming:** `kind: remote` is the current spelling for an externally-backed repository; `kind: api` is accepted as a back-compat alias and still works in existing realms.
 
-#### `kind: generative` — a generated edge
+#### `kind: generative`: a generated edge
 
 Where `remote`/`sql`/`vector` **retrieve** records from a store and `compute` derives them once, a
-**generative** producer **generates** them — and can be asked for MORE (the generator model). The
+**generative** producer **generates** them, and can be asked for MORE (the generator model). The
 generation is pluggable via `generator.kind`:
 
-- **`llm`** — the model's world knowledge. The **prompt is authored by the realm, inline**; the host's
+- **`llm`**: the model's world knowledge. The **prompt is authored by the realm, inline**; the host's
   generative backend is domain-agnostic and ships no prompt of its own. Parametric, so a `volatile` fact is
   refused (it would be confidently stale).
-- **`function`** — a host/realm-supplied **resumable function** (a `GeneratorFunction` bean), the
+- **`function`**: a host/realm-supplied **resumable function** (a `GeneratorFunction` bean), the
   Python-generator analogue: given the keys, the exclusion set, constraints, demand and round, it yields
   candidates. No LLM, no volatility gate.
 
-The rest — resolving each answer onto the type spine, provenance, and demand-driven re-probing — is shared.
+The rest (resolving each answer onto the type spine, provenance, and demand-driven re-probing) is shared.
 
 ```yaml
 - name: similarMovies
   kind: generative
   edgeType: SIMILAR_TO            # the edge this fills (host may whitelist which edges generate)
-  identityField: imdbId          # the target type's identity — records carry it after resolveVia
+  identityField: imdbId          # the target type's identity; records carry it after resolveVia
   anchorKeyField: similarTo      # record field the anchor key is echoed into (links each answer to its anchor)
   nameField: title               # the human name the generator emits (dedup/exclusion happen in THIS space)
-  volatility: static             # static | slow | volatile — a volatile fact is refused for an `llm` generator
+  volatility: static             # static | slow | volatile; a volatile fact is refused for an `llm` generator
   confidenceFloor: 0.3           # drop answers below this confidence
   defaultWant: 25                # a view has no LIMIT; keep generating until this many SURVIVE the filters
   generator:                     # llm (prompt) OR function (operation)
@@ -943,59 +948,59 @@ A function generator instead:
 
 Semantics (both generators):
 - **Resumable / demand-driven.** The host re-probes (pushing a growing exclusion set into the generator)
-  until `want` records *survive the query's filters* — a query `LIMIT`, else `defaultWant`. So a
+  until `want` records *survive the query's filters*: a query `LIMIT`, else `defaultWant`. So a
   heavily-filtered view (most rows knocked out by a genre or availability filter) still fills up.
 - **Constraints pushdown.** Target-node predicates in the query (e.g. `WHERE m.genre CONTAINS 'Noir'`) reach
   the generator as `constraints`, so it only proposes matching answers, and they count toward survival.
 - **Rejection feedback.** Constraints alone are not enough when the filtered property is one the generator
-  cannot know precisely from memory — an exact runtime, a release year, a page count. So after each round the
+  cannot know precisely from memory: an exact runtime, a release year, a page count. So after each round the
   host feeds the REJECTED candidates back to the generator **with the real values they were rejected on**
   (`The Kid (runtimeMinutes=68)`), taken from the resolved record. The generator re-aims from evidence
   instead of guessing again, and a narrow range (`runtimeMinutes >= 80 AND <= 90`) stops starving. This is
   automatic for an `llm` generator: the host appends the correction itself, so a realm prompt needs no new
   variable and cannot forget to opt in. A `function` generator gets the typed `constraints` and evaluates
-  them itself, so it is not sent the feedback. Coverage only — the query's `WHERE` is still the filter of record.
+  them itself, so it is not sent the feedback. Coverage only: the query's `WHERE` is still the filter of record.
 - **Starvation is reported, never silent.** If a round produces real candidates and the query's filters reject
   every one, the result carries a `FILTER_STARVED` warning naming the steer, the filters, and a sample of the
-  near-misses with their values — enough for the answer to say "18 films matched your taste, but the shortest
+  near-misses with their values, enough for the answer to say "18 films matched your taste, but the shortest
   ran 94 minutes" rather than a bare "no results". Read the `warnings`, always.
 - **Fill the whole type.** A producer materialising a typed node fills that type's FULL property surface
   (via `resolveVia.project`), not just its identity.
-- **Provenance.** Each record is stamped `_source` (the generator kind — `llm`/`function`), `_confidence`,
+- **Provenance.** Each record is stamped `_source` (the generator kind, `llm`/`function`), `_confidence`,
   `_asOf`.
 
 `cache:` is orthogonal to kind (`none` / `ttl` / `session` / `immutable`).
 
-#### `kind: aggregate` — a fan-IN summary NODE
+#### `kind: aggregate`: a fan-IN summary NODE
 
 Every other producer is **fan-OUT**: one anchor → many target records. An `aggregate` producer is the
 **fan-IN** mirror: it gathers the anchor's connected neighborhood and **reduces it to ONE node**. Use it when
-the reduction should itself be a node you can traverse to and cache — a per-principal summary, a per-org rollup, a
-per-topic digest — rather than a scalar computed inline.
+the reduction should itself be a node you can traverse to and cache (a per-principal summary, a per-org rollup, a
+per-topic digest) rather than a scalar computed inline.
 
 It does **not** reimplement the reduction: it **delegates to an existing LLM aggregation** (`synthesize` /
-`summarize` / `themes` / … — the same functions a query can call inline as `synthesize(text, goal)`). So there
+`summarize` / `themes` / …, the same functions a query can call inline as `synthesize(text, goal)`). So there
 is one implementation of "LLM-reduce a group of text", whether you write it in Cypher or declare it on a
-producer. The neighborhood traversal, the per-item text, and the reduction goal are **all realm-authored** — the
+producer. The neighborhood traversal, the per-item text, and the reduction goal are **all realm-authored**: the
 host ships no domain prompt and no model (the aggregation uses the ops-controlled aggregation LLM).
 
 ```yaml
-# producers/movie.yml — one MovieTasteSummary node distilled from all of a user's ratings
+# producers/movie.yml: one MovieTasteSummary node distilled from all of a user's ratings
 - name: movieTasteSummary
   kind: aggregate
   edgeType: HAS_MOVIE_TASTE_SUMMARY
   identityField: anchorKey       # ONE node per bound anchor inside the host-bound world
-  anchorKeyField: anchorKey      # the join's recordKeyField — links the one node back to the anchor
+  anchorKeyField: anchorKey      # the join's recordKeyField; links the one node back to the anchor
   collect:                       # the fan-IN neighborhood: a scoped read (a:anchorLabel)-[:via]->(t:targetLabel)
     anchorLabel: AssistantUser
     via: RATED
     targetLabel: MovieRating
-    text: "{{ title }} — rated {{ rating }}/10"   # Jinja per neighbor node → one text item for the reducer
+    text: "{{ title }}, rated {{ rating }}/10"   # Jinja per neighbor node → one text item for the reducer
     where: "t.rating >= 1"       # optional extra predicate on the neighbor alias `t`
   reduce:
     using: synthesize            # a registered LLM aggregation
     into: summary                # the record field the reduced value lands in (a declared property on the type)
-    args:                        # aggregation args — e.g. the GOAL for synthesize
+    args:                        # aggregation args, e.g. the GOAL for synthesize
       - "In ~100 words, second person, sum up this person's taste in film."
   cache: { kind: ttl, seconds: 604800 }   # weekly-refreshed node
 ```
@@ -1004,23 +1009,23 @@ The node is virtual like any other: reached only from a bound anchor (`(me:Assis
 [:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)`), materialized on demand, rolled back after the query. Give
 its type a Movie/Foo **prefix** so the label and edge can't collide with another realm's summary type.
 
-#### A join is declared under the type it PRODUCES — and chains (multi-stage)
+#### A join is declared under the type it PRODUCES, and chains (multi-stage)
 
-**Rule (easy to get wrong):** a `virtualJoins:` entry is declared under the **target type** — the type it
-materializes — with `anchorLabel` naming where it starts. `SIMILAR_TO` produces `Movie`, so it lives under
+**Rule (easy to get wrong):** a `virtualJoins:` entry is declared under the **target type** (the type it
+materializes) with `anchorLabel` naming where it starts. `SIMILAR_TO` produces `Movie`, so it lives under
 `Movie` with `anchorLabel: MovieRating`; `AVAILABLE_ON` produces `StreamingService`, so it lives under
 `StreamingService` with `anchorLabel: Movie`. A join does **not** go under its anchor type. Put it under the
 wrong type and the planner registers it against the wrong target and it silently never fires.
 
 The anchor of one join can be the **virtual target** of another, and the engine stages them in one read tx:
-**Keep every hop pattern-bound.** The probe follows `MATCH` patterns. A node re-bound out of a list — `WITH collect(run) AS runs … UNWIND runs AS f MATCH (f)-[:HAS_JOB]->(j)` — is NOT probed for its joins: the second hop fetches nothing and the query returns no jobs, with no warning (verified 2026-09-23). Narrow with `WITH run ORDER BY … LIMIT n` and hop from `run` itself. `OPTIONAL MATCH` over a virtual hop is likewise not probed; use `MATCH`.
+**Keep every hop pattern-bound.** The probe follows `MATCH` patterns. A node re-bound out of a list (`WITH collect(run) AS runs … UNWIND runs AS f MATCH (f)-[:HAS_JOB]->(j)`) is NOT probed for its joins: the second hop fetches nothing and the query returns no jobs, with no warning (verified 2026-09-23). Narrow with `WITH run ORDER BY … LIMIT n` and hop from `run` itself. `OPTIONAL MATCH` over a virtual hop is likewise not probed; use `MATCH`.
 
 `StagedVirtualCypher` materializes stage 1, treats its target as real, re-probes, then materializes stage 2 off
-it (up to `MAX_STAGES` deep). So a fan-IN → fan-OUT pipeline is expressible — reduce a user's ratings to one
+it (up to `MAX_STAGES` deep). So a fan-IN → fan-OUT pipeline is expressible: reduce a user's ratings to one
 `MovieTasteSummary` node, then generate films *from that summary*. Both joins go under the type each produces:
 
 ```yaml
-# types/movies.yml — BOTH joins under Movie (what they produce), not under their anchors
+# types/movies.yml: BOTH joins under Movie (what they produce), not under their anchors
 - name: Movie
   virtualJoins:
     - anchorLabel: MovieRating          # films similar to ONE rated film (fan-OUT)
@@ -1041,13 +1046,15 @@ WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbI
 RETURN DISTINCT m
 ```
 
-The intermediate node is transient (materialized then rolled back with the read) — it need **not** be persisted
+The intermediate node is transient (materialized then rolled back with the read); it need **not** be persisted
 for the downstream join to see it, because both stages run in the same read tx. Give the summary type a TTL
 `cache:` (weekly) so the expensive fan-IN reduction is reused across queries within the window.
 
-#### Predicate pushdown (`pushdown:`) — scope the fetch at the source
+<a id="predicate-pushdown-pushdown--scope-the-fetch-at-the-source"></a>
 
-By default the graph filters *after* materialization: a virtual join fetches broadly, then the query's `WHERE` drops non-matches. For a prolific anchor that's wasteful and can hit the source's result cap before the matches you want. **Pushdown** translates a query predicate on the virtual *target* node into the source's native filter so the fetch is scoped before it returns — the Spring Data analogue is pushing a `Specification`/`Criteria` to the store, with whatever can't be pushed still filtered in the graph (so correctness never depends on pushdown, only cost and coverage).
+#### Predicate pushdown (`pushdown:`): scope the fetch at the source
+
+By default the graph filters *after* materialization: a virtual join fetches broadly, then the query's `WHERE` drops non-matches. For a prolific anchor that's wasteful and can hit the source's result cap before the matches you want. **Pushdown** translates a query predicate on the virtual *target* node into the source's native filter so the fetch is scoped before it returns. The Spring Data analogue is pushing a `Specification`/`Criteria` to the store, with whatever can't be pushed still filtered in the graph (so correctness never depends on pushdown, only cost and coverage).
 
 A `remote` repository declares `pushdown:` rules; the host renders matching predicates into the `{filters}` placeholder of `args`:
 
@@ -1059,11 +1066,11 @@ pushdown:
     valuePattern: '…([\w.-]+/[\w.-]+?)(?:/|$)'   # optional regex; group 1 replaces {value} (the whole match when it has no group)
 ```
 
-So `WHERE i.html_url CONTAINS 'acme-corp/widgets'` turns `is:issue author:X {filters}` into `is:issue author:X repo:acme-corp/widgets` — one scoped search instead of fetching the author's thousands and intersecting in the graph. The mapping is declarative and source-specific; the engine knows nothing of `repo:`.
+So `WHERE i.html_url CONTAINS 'acme-corp/widgets'` turns `is:issue author:X {filters}` into `is:issue author:X repo:acme-corp/widgets`: one scoped search instead of fetching the author's thousands and intersecting in the graph. The mapping is declarative and source-specific; the engine knows nothing of `repo:`.
 
-**Only a LITERAL is pushed.** `run.created_at >= '2026-09-16T00:00:00Z'` renders into the source's filter; `run.created_at >= toString(datetime() - duration({days: 7}))` does not — the value is not known when the fetch is planned, so the fetch is broad and the comparison is applied in the graph. A view's declared params become literals before the query is read (VIRTUAL_CYPHER §7.6.1), which is how a windowed view gets a pushed-down window: take `since` as a parameter and let the app or the asker supply the date. A relative window ("the last 7 days") cannot be pushed by any spelling; say so in the view's description and bound the fetch with `paging.maxPages`.
+**Only a LITERAL is pushed.** `run.created_at >= '2026-09-16T00:00:00Z'` renders into the source's filter; `run.created_at >= toString(datetime() - duration({days: 7}))` does not: the value is not known when the fetch is planned, so the fetch is broad and the comparison is applied in the graph. A view's declared params become literals before the query is read (VIRTUAL_CYPHER §7.6.1), which is how a windowed view gets a pushed-down window: take `since` as a parameter and let the app or the asker supply the date. A relative window ("the last 7 days") cannot be pushed by any spelling; say so in the view's description and bound the fetch with `paging.maxPages`.
 
-**Every common spelling of a date reaches a temporal rule.** A range bound (`>`, `>=`, `<`, `<=`) that fails a rule's `valuePattern` as written is tried once more in its canonical UTC spelling, `yyyy-MM-ddTHH:mm:ssZ`, and the pattern decides again: `'2026-10-22'`, `'2026-10-22T00:00:00+00:00'`, `'2026-10-22T00:00:00.000Z'`, `'2026-10-22 00:00:00'` and `'2026-10-22T00:00:00'` all reach a `since:` rule declared on that form as `2026-10-22T00:00:00Z`. A bare date is midnight UTC; a date-time with no zone is read as UTC. The source keeps exactly the rows the graph's own comparison keeps: under `>` and `<=` the bound sent is the second before the instant, since a stored `…T00:00:00Z` sorts after the bare `'2026-10-22'`. A spelling the graph compares differently — an offset other than zero (`…T02:00:00+02:00`), or a space before a time other than midnight — is not re-spelled, and nor is an equality (`= '2026-10-22'` names a day, which midnight is not). A value that still fails the pattern stays a graph-side filter, as before, and is now **said**: see `PUSHDOWN_VALUE_UNMATCHED` (VIRTUAL_CYPHER §diagnostics).
+**Every common spelling of a date reaches a temporal rule.** A range bound (`>`, `>=`, `<`, `<=`) that fails a rule's `valuePattern` as written is tried once more in its canonical UTC spelling, `yyyy-MM-ddTHH:mm:ssZ`, and the pattern decides again: `'2026-10-22'`, `'2026-10-22T00:00:00+00:00'`, `'2026-10-22T00:00:00.000Z'`, `'2026-10-22 00:00:00'` and `'2026-10-22T00:00:00'` all reach a `since:` rule declared on that form as `2026-10-22T00:00:00Z`. A bare date is midnight UTC; a date-time with no zone is read as UTC. The source keeps exactly the rows the graph's own comparison keeps: under `>` and `<=` the bound sent is the second before the instant, since a stored `…T00:00:00Z` sorts after the bare `'2026-10-22'`. A spelling the graph compares differently, such as an offset other than zero (`…T02:00:00+02:00`) or a space before a time other than midnight, is not re-spelled, and nor is an equality (`= '2026-10-22'` names a day, which midnight is not). A value that still fails the pattern stays a graph-side filter, as before, and is now **said**: see `PUSHDOWN_VALUE_UNMATCHED` (VIRTUAL_CYPHER §diagnostics).
 
 **A rule can say how its source spells a date: `format:`.** Some sources compare a date or date-time only in their own spelling and refuse any other; one answers HTTP 500 to `'2000-01-01T00:00:00Z'` because it expects `'2000-01-01 00:00:00'`. A rule may declare `format:`, a `java.time` pattern for that spelling. Every ISO-8601 spelling of a range bound (a bare date, `Z`, `+00:00`, a fraction, no zone) is then re-spelled into it, in UTC, before `valuePattern` sees it, and the bound is the instant the graph's own comparison of the written text keeps (the second before it under `>` and `<=`, as above). A pattern with no time of day (`yyyy-MM-dd`) is a date column, and takes only bare dates. An equality, and each `IN` member, is taken only in the canonical spelling. A bound that cannot be said exactly in the format is not sent, and `PUSHDOWN_VALUE_UNMATCHED` names the format.
 
@@ -1085,17 +1092,17 @@ The source's spelling and the graph's should agree, or a bound sent correctly is
 
 **Three consequences of "attached" predicates, verified the hard way (2026-09-23) and the first two re-measured (2026-10-17) now that a predicate over a projected name is pushed like any other:**
 
-1. **Attachment decides what `pushdown:` sees; what the fetch ASKED its source for decides the cache key.** Every predicate on the target node is attached (the shapes in VIRTUAL_CYPHER §7.6.1), and attachment does not stop at a `WITH`: `MATCH …->(run) WITH run WHERE run.status = 'completed'` is attached exactly as if it were in the MATCH's own WHERE, so is a wrapped one (`toInteger(run.id) = 123`), and so — since the engine began reading a predicate through the name a `WITH` introduced — is one written over a projected name (`WITH run, run.created_at AS createdAt WHERE createdAt >= $since`), which is the predicate on the property it names and is pushed exactly as that property’s is. The KEY is the narrower set: the filter a rule absorbed and rendered into the request, plus a `LIMIT` the planner could push. A predicate no rule absorbs — a fold, a property with no rule — is attached, is seen, is **not sent**, and is no part of the key, so the graph applies it to cached records exactly as to fresh ones. Two views whose REQUESTS differ are two keys; a cached complete read serves the narrower of the two (the unfiltered read serves the filtered view, a pushed `LIMIT 50` serves `LIMIT 10` in the same declared order) and never the broader, so the order the views run in decides the calls (VIRTUAL_CYPHER §5.13). **No spelling makes a family share one read.** The trick this bullet used to teach — filter on projected variables, because such a predicate attached to nothing — worked only while that was a defect, and the engine has since fixed it: a predicate over a projected name attaches and is pushed like any other. What works instead, measured on a family of three windows over one door (2026-10-17): let the broad view read FIRST and every window after it is free in any order (a window read first serves neither the broad question nor a wider window, and each pays its own call); limit a terminal result by **list slice** (`ORDER BY … WITH collect(row) AS rows UNWIND rows[0..$limit] AS row`) rather than by a `LIMIT` the planner can push, which leaves a prefix and not the collection; keep ONE `WITH … LIMIT` directly before a hop, carrying its order key (`WITH run, createdAt ORDER BY createdAt DESC LIMIT $n MATCH (run)-[:HAS_JOB]->(j)`), where it bounds the hop’s anchors (a LIMIT that feeds a later stage sets no demand target, and a `WITH` between it and the hop hides it); to bound a hop to ONE record, rank and take one (`WITH run, CASE WHEN toInteger(run.id) = $id THEN 0 ELSE 1 END AS pick ORDER BY pick LIMIT 1 MATCH (run)-[:HAS_JOB]->(j) WITH j, pick WHERE pick = 0`); and where a family must share one read WHATEVER the order, read it through a door that absorbs nothing — a `periods:` door, whose window is a key rather than a narrowing, or a door declared `readWhole: true`, which keeps its `pushdown:` rules and sends none of them, so every view of it shares one read whatever the order (give it a `ttl` or `immutable` cache, or there is nothing to share). Measured on a `periods:` door: these shapes took a 12-view app from 91 s to a few seconds, every view 0 calls after the first read.
-2. **Two traversals of the same door in one query share ONE fetch, and what that fetch asks is decided for the group.** So a predicate on one traversal can scope the records the other sees — a summary over all runs beside a second `MATCH` over the same door `WHERE f.conclusion = 'failure'` is a figure worth checking against the same figure read through a query that reads the door once. Measured 2026-10-17 on the shipping engine: a `count` over every run beside a filtered second `MATCH` of the same door asks the source for the whole collection, so the total is over everything and the filtered count is its own, in either spelling. Do not reach for a spelling to arrange that: no spelling un-attaches a predicate from its node any more (bullet 1). The levers are a sort-and-`LIMIT` on a `WITH`, and giving the second reading its own door.
+1. **Attachment decides what `pushdown:` sees; what the fetch ASKED its source for decides the cache key.** Every predicate on the target node is attached (the shapes in VIRTUAL_CYPHER §7.6.1), and attachment does not stop at a `WITH`: `MATCH …->(run) WITH run WHERE run.status = 'completed'` is attached exactly as if it were in the MATCH's own WHERE, so is a wrapped one (`toInteger(run.id) = 123`), and so (since the engine began reading a predicate through the name a `WITH` introduced) is one written over a projected name (`WITH run, run.created_at AS createdAt WHERE createdAt >= $since`), which is the predicate on the property it names and is pushed exactly as that property’s is. The KEY is the narrower set: the filter a rule absorbed and rendered into the request, plus a `LIMIT` the planner could push. A predicate no rule absorbs (a fold, a property with no rule) is attached, is seen, is **not sent**, and is no part of the key, so the graph applies it to cached records exactly as to fresh ones. Two views whose REQUESTS differ are two keys; a cached complete read serves the narrower of the two (the unfiltered read serves the filtered view, a pushed `LIMIT 50` serves `LIMIT 10` in the same declared order) and never the broader, so the order the views run in decides the calls (VIRTUAL_CYPHER §5.13). **No spelling makes a family share one read.** The trick this bullet used to teach (filter on projected variables, because such a predicate attached to nothing) worked only while that was a defect, and the engine has since fixed it: a predicate over a projected name attaches and is pushed like any other. What works instead, measured on a family of three windows over one door (2026-10-17): let the broad view read FIRST and every window after it is free in any order (a window read first serves neither the broad question nor a wider window, and each pays its own call); limit a terminal result by **list slice** (`ORDER BY … WITH collect(row) AS rows UNWIND rows[0..$limit] AS row`) rather than by a `LIMIT` the planner can push, which leaves a prefix and not the collection; keep ONE `WITH … LIMIT` directly before a hop, carrying its order key (`WITH run, createdAt ORDER BY createdAt DESC LIMIT $n MATCH (run)-[:HAS_JOB]->(j)`), where it bounds the hop’s anchors (a LIMIT that feeds a later stage sets no demand target, and a `WITH` between it and the hop hides it); to bound a hop to ONE record, rank and take one (`WITH run, CASE WHEN toInteger(run.id) = $id THEN 0 ELSE 1 END AS pick ORDER BY pick LIMIT 1 MATCH (run)-[:HAS_JOB]->(j) WITH j, pick WHERE pick = 0`); and where a family must share one read WHATEVER the order, read it through a door that absorbs nothing: a `periods:` door, whose window is a key rather than a narrowing, or a door declared `readWhole: true`, which keeps its `pushdown:` rules and sends none of them, so every view of it shares one read whatever the order (give it a `ttl` or `immutable` cache, or there is nothing to share). Measured on a `periods:` door: these shapes took a 12-view app from 91 s to a few seconds, every view 0 calls after the first read.
+2. **Two traversals of the same door in one query share ONE fetch, and what that fetch asks is decided for the group.** So a predicate on one traversal can scope the records the other sees: a summary over all runs beside a second `MATCH` over the same door `WHERE f.conclusion = 'failure'` is a figure worth checking against the same figure read through a query that reads the door once. Measured 2026-10-17 on the shipping engine: a `count` over every run beside a filtered second `MATCH` of the same door asks the source for the whole collection, so the total is over everything and the filtered count is its own, in either spelling. Do not reach for a spelling to arrange that: no spelling un-attaches a predicate from its node any more (bullet 1). The levers are a sort-and-`LIMIT` on a `WITH`, and giving the second reading its own door.
 3. A predicate that is attached is also what `pushdown:` sees; one that is not attached is never pushed. The two mechanisms read the same set.
 
-> **Verify that a pushdown actually narrows — some sources ignore unknown filters SILENTLY.** The engine cannot tell a filter the source honoured from one it discarded: both return 200 with records. A source that responds to an unrecognised filter key by returning the *entire unfiltered collection* turns a typo, a renamed upstream field, or an optimistic guess into a full-collection scan that looks like a success — the query still returns correct rows (the graph filters what pushdown didn't), so nothing fails; you just quietly fetch everything, every time. This is real: the NSW planning feed used by `realm-nsw-property` returns all 426,096 records for a misspelled filter and never errors.
+> **Verify that a pushdown actually narrows: some sources ignore unknown filters SILENTLY.** The engine cannot tell a filter the source honoured from one it discarded: both return 200 with records. A source that responds to an unrecognised filter key by returning the *entire unfiltered collection* turns a typo, a renamed upstream field, or an optimistic guess into a full-collection scan that looks like a success: the query still returns correct rows (the graph filters what pushdown didn't), so nothing fails; you just quietly fetch everything, every time. This is real: the NSW planning feed used by `realm-nsw-property` returns all 426,096 records for a misspelled filter and never errors.
 >
-> Before declaring a `pushdown:` rule, call the source twice — once with the filter, once without — and confirm the **counts differ**. Declare rules only for keys you have proven narrow, and say so in a comment. When a source's filter surface is partly unsupported, the honest producer declares the few verified keys and leaves the rest to graph-side filtering; document which properties do *not* push down, because a query author will otherwise assume a `WHERE` on any property is cheap.
+> Before declaring a `pushdown:` rule, call the source twice (once with the filter, once without) and confirm the **counts differ**. Declare rules only for keys you have proven narrow, and say so in a comment. When a source's filter surface is partly unsupported, the honest producer declares the few verified keys and leaves the rest to graph-side filtering; document which properties do *not* push down, because a query author will otherwise assume a `WHERE` on any property is cheap.
 
-**A source that applies no filters declares `pushdown: []`.** Some endpoints take nothing: a conversation's messages come back as the whole thread or not at all; a list keyed by status accepts no other parameter. Writing `pushdown: []` is the author saying so, and it is a different statement from leaving the key out. An absent key states nothing — the engine cannot tell "I have not got to it yet" from "there is nothing to declare" — so it warns at load that the producer declares no `pushdown:`, notes on every read of 25 records or more that a `WHERE` was applied in the graph and advises a rule (`FILTERED_IN_GRAPH`), and ends `EXPLAIN`'s residual line with the same advice. A declared empty list clears all three: the load warning is not raised, the read's cost note says the source applies no filters and advises nothing, and `EXPLAIN` names the residual without an instruction. What it does not change is the note itself, which stays on the read: it is the evidence that the read was complete and the graph applied the filter, which is what lets an empty answer be reported as an exact empty rather than as records that were fetched and matched nothing. There is no field to cross-check it against, because the declaration *is* the `pushdown:` key: a producer carries either rules or an empty list, never both. Declare it only when the source really takes nothing — it cannot be undone by the engine, and a rule the source would have applied is then never written.
+**A source that applies no filters declares `pushdown: []`.** Some endpoints take nothing: a conversation's messages come back as the whole thread or not at all; a list keyed by status accepts no other parameter. Writing `pushdown: []` is the author saying so, and it is a different statement from leaving the key out. An absent key states nothing. The engine cannot tell "I have not got to it yet" from "there is nothing to declare", so it warns at load that the producer declares no `pushdown:`, notes on every read of 25 records or more that a `WHERE` was applied in the graph and advises a rule (`FILTERED_IN_GRAPH`), and ends `EXPLAIN`'s residual line with the same advice. A declared empty list clears all three: the load warning is not raised, the read's cost note says the source applies no filters and advises nothing, and `EXPLAIN` names the residual without an instruction. What it does not change is the note itself, which stays on the read: it is the evidence that the read was complete and the graph applied the filter, which is what lets an empty answer be reported as an exact empty rather than as records that were fetched and matched nothing. There is no field to cross-check it against, because the declaration *is* the `pushdown:` key: a producer carries either rules or an empty list, never both. Declare it only when the source really takes nothing: it cannot be undone by the engine, and a rule the source would have applied is then never written.
 
-**A door meant to be shared declares `readWhole: true` instead.** It sits beside `pushdown:` on any kind that declares rules, and it is not a cache setting: it changes what the source is asked. Every read asks for the key's whole collection, the declared rules stay declared and are not sent, and the graph applies every filter. Every read is then keyed the same, so with a `ttl` or `immutable` cache a family of views over the door — windows over one listing, a summary beside its detail — costs one read in any order, where a door that sends its rules pays one read per window unless the broad view happens to run first. The read keeps its cost note, which names the declaration and advises no rule; the quote and `EXPLAIN` put the filters on the graph's line. Without a `ttl` or `immutable` cache there is nothing to share and loading warns; with `requiresFilter: true` it is refused. Keep the rules on it, so a second, narrow door over the same operation can send them:
+**A door meant to be shared declares `readWhole: true` instead.** It sits beside `pushdown:` on any kind that declares rules, and it is not a cache setting: it changes what the source is asked. Every read asks for the key's whole collection, the declared rules stay declared and are not sent, and the graph applies every filter. Every read is then keyed the same, so with a `ttl` or `immutable` cache a family of views over the door (windows over one listing, a summary beside its detail) costs one read in any order, where a door that sends its rules pays one read per window unless the broad view happens to run first. The read keeps its cost note, which names the declaration and advises no rule; the quote and `EXPLAIN` put the filters on the graph's line. Without a `ttl` or `immutable` cache there is nothing to share and loading warns; with `requiresFilter: true` it is refused. Keep the rules on it, so a second, narrow door over the same operation can send them:
 
 ```yaml
 - name: runsWhole                    # the family's door: one read per repository, shared by every view
@@ -1149,13 +1156,13 @@ Rules:
 - **A pushed filter must be exact.** The graph still applies every predicate after the fetch, so a looser source filter only costs extra rows. A stricter one, such as an equality that misses a language-tagged literal, loses rows nothing can recover. Compare through the expression that makes the source agree with the graph, for example `expr: "STR(?label)"`.
 - **Validation.** `realm_validate` reports an error for a declared entry whose slot is missing from the query, and for an entry the kind cannot honour (`having` without `expr`, a `cypher` entry without `expr`, an `sql` entry on a stored procedure or an unexposed column, a field a feed item does not have). It warns about a slot with no entry, and about a declared property the query does not appear to project.
 
-**`project` paths: use `[*]`, never `[0]`.** An INDEXED path is not honoured and projects **null silently** — no warning, no error, just an empty property, and any predicate over it then drops every row. Only the `[*]` form reaches into a nested array, and it yields a **list**, so a single-valued nested field arrives as a one-element list the consumer must unwrap. Write `address: "Location[*].FullAddress"`, not `Location[0].FullAddress`. (Verified 2026-07-28: with `[0]`, every address and coordinate in a fetched collection was null while the flat scalar fields projected fine — the kind of defect that reads as "the source didn't return that field".)
+**`project` paths: use `[*]`, never `[0]`.** An INDEXED path is not honoured and projects **null silently**: no warning, no error, just an empty property, and any predicate over it then drops every row. Only the `[*]` form reaches into a nested array, and it yields a **list**, so a single-valued nested field arrives as a one-element list the consumer must unwrap. Write `address: "Location[*].FullAddress"`, not `Location[0].FullAddress`. (Verified 2026-07-28: with `[0]`, every address and coordinate in a fetched collection was null while the flat scalar fields projected fine, the kind of defect that reads as "the source didn't return that field".)
 
 **`project` takes paths, not expressions.** A JSONPath filter (`steps[?(@.conclusion=='failure')].name`) or function (`steps.length()`) projects **null silently**, exactly like an indexed path. Project the parallel lists (`step_names: "steps[*].name"`, `step_conclusions: "steps[*].conclusion"`) and derive in Cypher: `[i IN range(0, size(j.step_names) - 1) WHERE j.step_conclusions[i] = 'failure' | j.step_names[i]]`.
 
-Relatedly, **a declared type is what a value arrives as; an undeclared property arrives as the source encodes it.** A JSON feed that quotes its numbers sends strings. When the target type declares the property `int`/`long`/`decimal`/`number`/`boolean`, the fetched value is stored as that type — `"35703978620"` becomes a number, so `WHERE run.id = 35703978620` matches; a declared list is converted element by element. A property with **no** declared type keeps the source's own value, so `WHERE n.cost >= $min` on a quoted cost compares a string to a number and matches nothing: declare the property's type, or coerce at the point of use (`toFloat(n.cost)`). A value the declared type cannot read (`"n/a"` in an `int` property) is kept as sent rather than failing the fetch, and a numeric comparison against it does not match — say in the property's description when a source sends such values. And beware that a null-propagating comparison also *removes* rows with no value at all — which for something like a cost bound means records the user would have wanted to see silently vanish.
+Relatedly, **a declared type is what a value arrives as; an undeclared property arrives as the source encodes it.** A JSON feed that quotes its numbers sends strings. When the target type declares the property `int`/`long`/`decimal`/`number`/`boolean`, the fetched value is stored as that type: `"35703978620"` becomes a number, so `WHERE run.id = 35703978620` matches; a declared list is converted element by element. A property with **no** declared type keeps the source's own value, so `WHERE n.cost >= $min` on a quoted cost compares a string to a number and matches nothing: declare the property's type, or coerce at the point of use (`toFloat(n.cost)`). A value the declared type cannot read (`"n/a"` in an `int` property) is kept as sent rather than failing the fetch, and a numeric comparison against it does not match; say in the property's description when a source sends such values. And beware that a null-propagating comparison also *removes* rows with no value at all, which for something like a cost bound means records the user would have wanted to see silently vanish.
 
-**Composite-key joins — when no single anchor property is the key.** A source keyed on a *pair* — a latitude/longitude point for a geospatial lookup, an owner/repo slug — declares the join with `producerKeyFields` and **omits `keyField`**:
+**Composite-key joins: when no single anchor property is the key.** A source keyed on a *pair* (a latitude/longitude point for a geospatial lookup, an owner/repo slug) declares the join with `producerKeyFields` and **omits `keyField`**:
 
 ```yaml
 - anchorLabel: WeatherLocation
@@ -1165,7 +1172,7 @@ Relatedly, **a declared type is what a value arrives as; an undeclared property 
   producer: weather.current
 ```
 
-The engine composes the named anchor properties, in order, into one opaque key per anchor and hands those to the producer. **The link is the whole composite**: each record must carry the exact key it was fetched for under `recordKeyField` — a `remote` producer gets this for free by declaring `echoKeyAs: key`; a TypeScript handler echoes the key it received. A record never links to an anchor that merely shares one component, and an anchor with any component absent contributes no key (the same null rule as a single `keyField`).
+The engine composes the named anchor properties, in order, into one opaque key per anchor and hands those to the producer. **The link is the whole composite**: each record must carry the exact key it was fetched for under `recordKeyField`: a `remote` producer gets this for free by declaring `echoKeyAs: key`; a TypeScript handler echoes the key it received. A record never links to an anchor that merely shares one component, and an anchor with any component absent contributes no key (the same null rule as a single `keyField`).
 
 A **remote producer** destructures the composite back into separate request arguments with `keyArgs`, naming one argument per component in the same order:
 
@@ -1174,15 +1181,15 @@ keyArgs: [latitude, longitude]    # → latitude=…&longitude=… per call
 echoKeyAs: key
 ```
 
-`keyArgs` implies one source call per key. The composite's own separator is reserved by the engine and always takes precedence over `keySplit` — and the two do **not** compose: a composite component is handed to `keyArgs` **as one argument**, never re-split by `keySplit`. So a source-shaped component like `"owner/repo"` does NOT become two path parameters; declare the parts as separate anchor properties (`producerKeyFields: [owner, repo, id]`, projected from the record that produced the anchor) and name one `keyArgs` entry per part. (Verified 2026-09-23: `producerKeyFields: [repository, id]` with `keyArgs: [owner, repo, run_id]` sent `owner=embabel/embabel-agent`, `repo=<the id>` and no `run_id`, a 404 that read like a missing run.)
+`keyArgs` implies one source call per key. The composite's own separator is reserved by the engine and always takes precedence over `keySplit`, and the two do **not** compose: a composite component is handed to `keyArgs` **as one argument**, never re-split by `keySplit`. So a source-shaped component like `"owner/repo"` does NOT become two path parameters; declare the parts as separate anchor properties (`producerKeyFields: [owner, repo, id]`, projected from the record that produced the anchor) and name one `keyArgs` entry per part. (Verified 2026-09-23: `producerKeyFields: [repository, id]` with `keyArgs: [owner, repo, run_id]` sent `owner=embabel/embabel-agent`, `repo=<the id>` and no `run_id`, a 404 that read like a missing run.)
 
-A composite that is itself echoed (`echoKeyAs: runKey` on a first hop) may be a component of the NEXT hop's composite: `producerKeyFields: [runKey, id]` splits back into every part of `runKey` followed by `id`, so a three-hop chain (repository → run → job → annotation) threads the path parameters down without any record having to carry them. Name every part in `keyArgs`, in order, even the ones the operation does not declare — an undeclared name is simply not sent, and it keeps the positions aligned.
+A composite that is itself echoed (`echoKeyAs: runKey` on a first hop) may be a component of the NEXT hop's composite: `producerKeyFields: [runKey, id]` splits back into every part of `runKey` followed by `id`, so a three-hop chain (repository → run → job → annotation) threads the path parameters down without any record having to carry them. Name every part in `keyArgs`, in order, even the ones the operation does not declare: an undeclared name is simply not sent, and it keeps the positions aligned.
 
 **A key with an empty path segment is refused, not sent.** A URL (`https://…`, whose `//` is an empty segment) is therefore never a usable key for a path-parameter producer, and `keySplit: "/"` over one is refused with a warning naming the key. Compose the parts instead, as above.
 
-`project` itself still maps flat paths only — there is no template or concatenation form *inside* `project`; composition is the join declaration's job, as above. A TypeScript handler (`src/api/*.ts`) remains the escape hatch when the source needs more than destructured arguments.
+`project` itself still maps flat paths only; there is no template or concatenation form *inside* `project`; composition is the join declaration's job, as above. A TypeScript handler (`src/api/*.ts`) remains the escape hatch when the source needs more than destructured arguments.
 
-#### Pagination (`paging:`) — capture more than one page
+#### Pagination (`paging:`): capture more than one page
 
 A search/list op returns one page; `paging:` makes the producer walk pages and accumulate, bounded by `maxPages`, so a scoped fetch that still exceeds a page is fully captured (and a cross-join intersection doesn't silently miss matches past page 1).
 
@@ -1200,10 +1207,10 @@ paging: { style: cursor, size: 100, maxPages: 10, cursorParam: after, cursorPath
 | `startPage` | 1 | Page-number style only: first non-negative page number sent to the source. Set `0` for zero-based APIs. |
 | `size` | 100 | Records per page (set to the endpoint's max). |
 | `maxPages` | 5 | Hard cap on pages fetched, independent of page numbers. `startPage: 0, maxPages: 2` fetches pages 0 and 1. For page-number or offset paging, a `total` reported on page one may extend it up to twice `maxPages` (VIRTUAL_CYPHER §5.3). |
-| `cursorParam` / `cursorPath` | `after` / — | Cursor style only: request arg + JSONPath to the next cursor. `startPage` is ignored. |
-| `total` | — | Page-number or offset style: JSONPath to the count of the whole collection on a page (`meta.total_count`). With it the pages after the first are fetched together, and a short page that the total says is not the last is reported (VIRTUAL_CYPHER §5.3). |
+| `cursorParam` / `cursorPath` | `after` / None | Cursor style only: request arg + JSONPath to the next cursor. `startPage` is ignored. |
+| `total` | None | Page-number or offset style: JSONPath to the count of the whole collection on a page (`meta.total_count`). With it the pages after the first are fetched together, and a short page that the total says is not the last is reported (VIRTUAL_CYPHER §5.3). |
 | `totalIgnores` | `[]` | Request parameters the `total` does NOT count by. A read that sends a filter under one of them is walked as though no `total` were declared. See below. |
-| `totalRespects` | — | The other spelling: the only parameters the `total` counts by. A read whose pushed filters are not all among them is walked without the total. Omitted, the total is trusted for every read `totalIgnores` does not exclude. |
+| `totalRespects` | None | The other spelling: the only parameters the `total` counts by. A read whose pushed filters are not all among them is walked without the total. Omitted, the total is trusted for every read `totalIgnores` does not exclude. |
 
 **A total that does not count every filter: `totalIgnores` / `totalRespects`.** Some sources report a collection's total without applying every filter the request carried. One billing API answers a request for one customer's 13 invoices with the book's `total_count` of 4,638. Read as the walk's total, that announces pages that do not exist, and the exact 13 is reported as a possibly incomplete answer. Name the parameters the total ignores, as the SOURCE's parameter names (the first segment of a pushdown rule's `argPath`):
 
@@ -1229,43 +1236,43 @@ An operation that declares no paging and no page size returns its whole collecti
 client can tell, so its reads are complete. A learned listing that declares a page size sends it at
 the declared default, and only a full page reports `PARTIAL_RESULT` (`TRUNCATED`).
 
-`param` / `sizeParam` name **parameters declared on the operation**, so an API that takes paging somewhere other than the query string is addressed by naming the parameters it actually declares. A handful of APIs pass paging (and even filtering) as HTTP **headers** — the NSW planning feed used by `realm-nsw-property` takes `PageSize`, `PageNumber` and a JSON `filters` string as headers. Declare them as `in: header` parameters in the vendored spec and name them here; the walker then drives them correctly (verified against a live world, 2026-07-28).
+`param` / `sizeParam` name **parameters declared on the operation**, so an API that takes paging somewhere other than the query string is addressed by naming the parameters it actually declares. A handful of APIs pass paging (and even filtering) as HTTP **headers**: the NSW planning feed used by `realm-nsw-property` takes `PageSize`, `PageNumber` and a JSON `filters` string as headers. Declare them as `in: header` parameters in the vendored spec and name them here; the walker then drives them correctly (verified against a live world, 2026-07-28).
 
-> **Always set `param`/`sizeParam` when the endpoint's paging arguments are not literally named `page` and `per_page`.** The defaults are injected as *query* parameters, and a source that ignores unknown query parameters — many do, silently — will return **page 1 for every request**. The walker cannot detect this: it sees `maxPages` successful 200s with a full page of records each time, and reports the product as the record count. In the case that motivated this note it reported 3,200 records that were 400 records repeated eight times, with no warning, and every downstream statistic was computed over eight copies of the same page.
+> **Always set `param`/`sizeParam` when the endpoint's paging arguments are not literally named `page` and `per_page`.** The defaults are injected as *query* parameters, and a source that ignores unknown query parameters (many do, silently) will return **page 1 for every request**. The walker cannot detect this: it sees `maxPages` successful 200s with a full page of records each time, and reports the product as the record count. In the case that motivated this note it reported 3,200 records that were 400 records repeated eight times, with no warning, and every downstream statistic was computed over eight copies of the same page.
 >
 > The failure is silent by construction, so verify rather than assume: check that page 2's records differ from page 1's before trusting a paged producer. A count that is suspiciously close to `size × maxPages` is the tell.
 
-> **A failed fetch produces zero rows — the `warnings` are what tell you it failed. NEVER discard them.** When a producer errors (a timeout, a 401, a cancelled request) it contributes **no records**, and the rows are then indistinguishable from a legitimately empty result. The engine does surface the failure: `gateway.kg.query` returns an **unconditional `{rows, warnings}` envelope**, and a fetch failure lands there as a diagnostic. A consumer that reads `result.rows` and ignores `result.warnings` throws away the only signal separating "the source says there is nothing here" from "we never found out", and renders a broken fetch as a confident negative.
+> **A failed fetch produces zero rows: the `warnings` are what tell you it failed. NEVER discard them.** When a producer errors (a timeout, a 401, a cancelled request) it contributes **no records**, and the rows are then indistinguishable from a legitimately empty result. The engine does surface the failure: `gateway.kg.query` returns an **unconditional `{rows, warnings}` envelope**, and a fetch failure lands there as a diagnostic. A consumer that reads `result.rows` and ignores `result.warnings` throws away the only signal separating "the source says there is nothing here" from "we never found out", and renders a broken fetch as a confident negative.
 >
 > ```javascript
 > const { rows, warnings } = await gateway.kg.query({ cypher, params });
-> // A zero count with a FETCH_FAILURE warning is NOT a finding — report it as incomplete.
+> // A zero count with a FETCH_FAILURE warning is NOT a finding; report it as incomplete.
 > ```
 >
-> For most joins, silently degrading to zero is tolerable. For any question where **absence is the reassuring answer** — is anything being built near this address, are there recalls on this product, does this person have open issues — it is the dangerous direction: a zero must never be presented as a finding when a warning says the fetch did not complete. Withhold the derived figure rather than computing a rate over a failed fetch.
+> For most joins, silently degrading to zero is tolerable. For any question where **absence is the reassuring answer** (is anything being built near this address, are there recalls on this product, does this person have open issues), it is the dangerous direction: a zero must never be presented as a finding when a warning says the fetch did not complete. Withhold the derived figure rather than computing a rate over a failed fetch.
 >
-> This bites hardest on a paged walk of a slow or throttling source: latency climbs page over page until the request is cancelled part-way, so the fetch that fails is the one that would have returned the *most* data — the large result set, not the empty one.
+> This bites hardest on a paged walk of a slow or throttling source: latency climbs page over page until the request is cancelled part-way, so the fetch that fails is the one that would have returned the *most* data: the large result set, not the empty one.
 
-**Chunking (`maxKeysPerCall`).** Producers chunk the unioned anchor keys into batches of `maxKeysPerCall` — so a traversal over many anchors stays within the endpoint's limit and never becomes N+1. Set it to the endpoint's documented cap: a search `IN`/`OR` (query-length bound; the `api` default is host-defined and documented, about 50 on the reference host), a dedicated **bulk-by-ids** endpoint (HubSpot `/batch/read` 100, Jira `bulkfetch`), or a `$batch`/composite multiplex (Microsoft Graph 20, Salesforce 25). `sql` defaults to 500.
+**Chunking (`maxKeysPerCall`).** Producers chunk the unioned anchor keys into batches of `maxKeysPerCall`, so a traversal over many anchors stays within the endpoint's limit and never becomes N+1. Set it to the endpoint's documented cap: a search `IN`/`OR` (query-length bound; the `api` default is host-defined and documented, about 50 on the reference host), a dedicated **bulk-by-ids** endpoint (HubSpot `/batch/read` 100, Jira `bulkfetch`), or a `$batch`/composite multiplex (Microsoft Graph 20, Salesforce 25). `sql` defaults to 500.
 
-**Per-key vs batched (`batchSafe`).** A producer batches up to `maxKeysPerCall` keys per call by default. Set **`batchSafe: false`** when one call covering many keys is **not complete per key** — a globally-ranked, capped search is the classic case: GitHub issue search `author:a author:b` returns ONE `updated`-desc list capped at `paging.maxPages × size`, so a prolific author fills the cap and a low-volume colleague's results fall off the end (you'd list them for one question and find nothing for the next). With `batchSafe: false` Virtual Cypher fetches **one key per call**, giving each key its own budget. It is a declared **capability**, not a magic number — you do NOT also shrink `maxKeysPerCall`, so a realm can't reintroduce the starvation bug by forgetting to. (`echoKeyAs` already implies per-key.)
+**Per-key vs batched (`batchSafe`).** A producer batches up to `maxKeysPerCall` keys per call by default. Set **`batchSafe: false`** when one call covering many keys is **not complete per key**. A globally-ranked, capped search is the classic case: GitHub issue search `author:a author:b` returns ONE `updated`-desc list capped at `paging.maxPages × size`, so a prolific author fills the cap and a low-volume colleague's results fall off the end (you'd list them for one question and find nothing for the next). With `batchSafe: false` Virtual Cypher fetches **one key per call**, giving each key its own budget. It is a declared **capability**, not a magic number: you do NOT also shrink `maxKeysPerCall`, so a realm can't reintroduce the starvation bug by forgetting to. (`echoKeyAs` already implies per-key.)
 
-There is a second, more mundane reason to set it, distinct from the starvation case above: the source is **structurally single-key** — its endpoint accepts exactly one value and there is no batch form. A point-in-polygon lookup (`geometry=lng,lat`), a "get by id" path parameter, and a single-document fetch are all of this shape. Batching is not merely incomplete there, it is impossible, so declare `batchSafe: false` and size `cost:` for the fan-out you will actually incur. When the producer also stamps the key with `echoKeyAs`, per-key is already implied and `batchSafe` is redundant — but stating it costs nothing and documents the source's shape for the next author.
+There is a second, more mundane reason to set it, distinct from the starvation case above: the source is **structurally single-key**: its endpoint accepts exactly one value and there is no batch form. A point-in-polygon lookup (`geometry=lng,lat`), a "get by id" path parameter, and a single-document fetch are all of this shape. Batching is not merely incomplete there, it is impossible, so declare `batchSafe: false` and size `cost:` for the fan-out you will actually incur. When the producer also stamps the key with `echoKeyAs`, per-key is already implied and `batchSafe` is redundant, but stating it costs nothing and documents the source's shape for the next author.
 
 Conversely, do not reach for `batchSafe: false` just because a source *looks* single-valued: check whether the filter accepts a list. A source that takes one name per call in its examples may accept several (the NSW planning feed's `CouncilName` takes an array, verified by comparing counts for one council against two), and a genuine batch is an order of magnitude cheaper than a per-key fan-out.
 
-**Search vs bulk-by-ids.** When the join key is the *target's own id*, prefer the source's dedicated bulk-read endpoint (`operation:` = that op, `keyArg:` = its ids array, `maxKeysPerCall:` = its cap) — it's cheaper than a search and supports field/expand selection. Use search (`IN`/`OR`) only when the key is a *secondary* field (email, login, domain), where there is no by-id endpoint. Pair `brings` with the endpoint's `expand`/`include`/sideload params so the sub-graph arrives in the same call rather than a follow-up. **If a search result doesn't carry the key you searched by** (so `recordKeyField` has nothing to match), set `echoKeyAs:` — the producer then calls one key per call and stamps the queried key onto each record (see **Identity bridges**).
+**Search vs bulk-by-ids.** When the join key is the *target's own id*, prefer the source's dedicated bulk-read endpoint (`operation:` = that op, `keyArg:` = its ids array, `maxKeysPerCall:` = its cap); it's cheaper than a search and supports field/expand selection. Use search (`IN`/`OR`) only when the key is a *secondary* field (email, login, domain), where there is no by-id endpoint. Pair `brings` with the endpoint's `expand`/`include`/sideload params so the sub-graph arrives in the same call rather than a follow-up. **If a search result doesn't carry the key you searched by** (so `recordKeyField` has nothing to match), set `echoKeyAs:`, and the producer then calls one key per call and stamps the queried key onto each record (see **Identity bridges**).
 
-**Field selection & cursor paging (set them in `args`/`paging`).** Two efficiency levers that need no producer code — just declare them:
+**Field selection & cursor paging (set them in `args`/`paging`).** Two efficiency levers that need no producer code; just declare them:
 
-- **Field masks / sparse fieldsets** — request only the fields the join needs via the op's field param (`fields`, `$fields`, `X-Goog-FieldMask`, `properties: [...]`). Smaller payloads, lower latency, less server CPU. Across Google, Zendesk, Jira, HubSpot this is the single cheapest win.
-- **Cursor paging** — prefer `style: cursor` over offset in `paging:`. Beyond performance, some sources (e.g. Slack) grant a *higher rate-limit tier* to cursor-paginated calls than un-paginated ones, so cursor paging is a quota win too.
+- **Field masks / sparse fieldsets**: request only the fields the join needs via the op's field param (`fields`, `$fields`, `X-Goog-FieldMask`, `properties: [...]`). Smaller payloads, lower latency, less server CPU. Across Google, Zendesk, Jira, HubSpot this is the single cheapest win.
+- **Cursor paging**: prefer `style: cursor` over offset in `paging:`. Beyond performance, some sources (e.g. Slack) grant a *higher rate-limit tier* to cursor-paginated calls than un-paginated ones, so cursor paging is a quota win too.
 
 These hold across the ~13 SaaS APIs surveyed (Jira, Salesforce, Microsoft Graph, Shopify, HubSpot, Stripe, GitHub, Zendesk, Google, Slack, Notion, Airtable). The very tightest (Notion 3 req/s with no bulk endpoint; Airtable 5 req/s) make `cache:` and chunking mandatory, and are the case for the (deferred) `$batch`/composite multiplex producer kind.
 
 ### Connected-account identity bridges (`identityBridge:`)
 
-A lightweight bridge type can be populated **reliably for the connecting user** from a connected account's resolved identity, on OAuth authorize — no producer needed. When the user authorizes the provider, the resolved account id (the apis.yml `identity.account-id-field`, e.g. GitHub `login`) becomes the bridge's identity, linked to the user's own anchor (matched by email):
+A lightweight bridge type can be populated **reliably for the connecting user** from a connected account's resolved identity, on OAuth authorize, with no producer needed. When the user authorizes the provider, the resolved account id (the apis.yml `identity.account-id-field`, e.g. GitHub `login`) becomes the bridge's identity, linked to the user's own anchor (matched by email):
 
 ```yaml
 # types/github.yml
@@ -1277,11 +1284,11 @@ A lightweight bridge type can be populated **reliably for the connecting user** 
   # then GitHubIssue can virtualJoin on GitHubIdentity by login
 ```
 
-This covers the *user's own* identity (all OAuth knows). **Other people's** identities — "Jasper's HubSpot contacts", "who that I email raised a GitHub issue" — are resolved by the bridge's `resolve:` chain, below.
+This covers the *user's own* identity (all OAuth knows). **Other people's** identities ("Jasper's HubSpot contacts", "who that I email raised a GitHub issue") are resolved by the bridge's `resolve:` chain, below.
 
-### Identity bridges (`resolve:` chains) — link Person/Organization to any external system
+### Identity bridges (`resolve:` chains): link Person/Organization to any external system
 
-A **bridge** is a virtualJoin to an external-identity node (`GitHubIdentity`, `HubSpotOwner`, …) from a canonical `Person`/`Organization`. Instead of `persist`+`keyField`, declare an **ordered `resolve:` rule chain**. At query time, for the anchors a query actually binds — **any person/org, not just the connecting user** — the host resolves the bridge **lazily**, **first matching rule wins**, and (with `writeThrough`) **persists** it so it's reused next time. Downstream joins (e.g. `RAISED` on a resolved `GitHubIdentity`) then anchor on the now-real bridge.
+A **bridge** is a virtualJoin to an external-identity node (`GitHubIdentity`, `HubSpotOwner`, …) from a canonical `Person`/`Organization`. Instead of `persist`+`keyField`, declare an **ordered `resolve:` rule chain**. At query time, for the anchors a query actually binds (**any person/org, not just the connecting user**), the host resolves the bridge **lazily**, **first matching rule wins**, and (with `writeThrough`) **persists** it so it's reused next time. Downstream joins (e.g. `RAISED` on a resolved `GitHubIdentity`) then anchor on the now-real bridge.
 
 ```yaml
 # types/github.yml
@@ -1306,17 +1313,17 @@ A **bridge** is a virtualJoin to an external-identity node (`GitHubIdentity`, `H
 
 | rule | does |
 |---|---|
-| `existingBridge` | If a fresh bridge is already linked to the anchor (persisted, learned, or manually added), use it — stop. |
+| `existingBridge` | If a fresh bridge is already linked to the anchor (persisted, learned, or manually added), use it and stop. |
 | `learnedHandle: { property, as }` | Read an explicit identity stored on the anchor (e.g. `Person.githubLogin`) → bridge `{ <as>: handle }`. No email lookup. |
 | `canonicalEmail: { producer }` | Resolve via the anchor's **canonical email set** (host-owned: `primaryEmail`/`email`/`emails`) → call `producer`. |
 | `canonicalDomain: { producer }` | Same for an `Organization`'s `domain`/`domains`. |
 
-Canonical identity is **host-owned** — realms never hardcode `email` vs `primaryEmail`; the `canonical*` rules read the right properties for you.
+Canonical identity is **host-owned**: realms never hardcode `email` vs `primaryEmail`; the `canonical*` rules read the right properties for you.
 
-**Producer requirement for a `canonical*` rule:** the producer must return records carrying the bridge's `identity` property AND the matched `recordKeyField`. If the source can't echo the key you searched by (e.g. GitHub `search/users` returns `login` but not the queried email), set **`echoKeyAs`** on the producer — it calls the op one key per call and stamps `record[<echoKeyAs>] = <that key>`:
+**Producer requirement for a `canonical*` rule:** the producer must return records carrying the bridge's `identity` property AND the matched `recordKeyField`. If the source can't echo the key you searched by (e.g. GitHub `search/users` returns `login` but not the queried email), set **`echoKeyAs`** on the producer; it calls the op one key per call and stamps `record[<echoKeyAs>] = <that key>`:
 
 ```yaml
-# producers/github.yml — search returns login, NOT the queried email → echo it
+# producers/github.yml: search returns login, NOT the queried email → echo it
 - name: githubUsersByEmail
   kind: remote
   operation: search/users
@@ -1326,18 +1333,18 @@ Canonical identity is **host-owned** — realms never hardcode `email` vs `prima
   records: "$.items[*]"
 ```
 
-Most producers don't need `echoKeyAs` — e.g. HubSpot owners/contacts records already carry `email`. A `canonical*` rule whose producer op has **no gateway tool** simply yields nothing (the chain falls through); wire the op (in `apis/`) or supply a `learnedHandle` for those anchors.
+Most producers don't need `echoKeyAs`: e.g. HubSpot owners/contacts records already carry `email`. A `canonical*` rule whose producer op has **no gateway tool** simply yields nothing (the chain falls through); wire the op (in `apis/`) or supply a `learnedHandle` for those anchors.
 
-(`persist: true` without a `resolve:` chain is the older form: an eager enrichment over *all* anchors that commits the bridge. It also takes the join OUT of the query path, so until enrichment has run the traversal answers nothing and asks nothing — which is why it is refused on a join whose target nothing anchors on. Prefer `resolve:` — it's lazy, works for any anchor, and self-heals. See VIRTUAL_CYPHER §5.2.1.)
+(`persist: true` without a `resolve:` chain is the older form: an eager enrichment over *all* anchors that commits the bridge. It also takes the join OUT of the query path, so until enrichment has run the traversal answers nothing and asks nothing, which is why it is refused on a join whose target nothing anchors on. Prefer `resolve:`; it's lazy, works for any anchor, and self-heals. See VIRTUAL_CYPHER §5.2.1.)
 
-### CypherScript — Cypher woven into TypeScript/JavaScript
+### CypherScript: Cypher woven into TypeScript/JavaScript
 
-Anywhere a realm ships code that runs in the host's `code_mode` sandbox — a **routine** (`agents/`), a **decoration** action, a skill recipe — it writes **CypherScript**: an ordinary TypeScript/JavaScript program that interleaves graph queries with procedural logic, integration calls, and inline LLM, all over the one typed `gateway.*` surface. It is not a separate language — it's TS/JS with first-class graph access:
+Anywhere a realm ships code that runs in the host's `code_mode` sandbox, such as a **routine** (`agents/`), a **decoration** action, or a skill recipe, it writes **CypherScript**: an ordinary TypeScript/JavaScript program that interleaves graph queries with procedural logic, integration calls, and inline LLM, all over the one typed `gateway.*` surface. It is not a separate language; it's TS/JS with first-class graph access:
 
-- **Cypher for the graph** — `await gateway.kg.query({ cypher, params })`. The query runs through **Virtual Cypher** (above): rewritten to the host-bound world, context, and access policy, read-only, and materializing on-demand virtual joins exactly as a chat query would — so one `MATCH` spans persisted **and** virtual (integration) data.
-- **TypeScript/JavaScript** for what Cypher can't express — branching, aggregation, reshaping, loops.
-- **Integrations** — `gateway.<ns>.*` (the Realm's own Functions + connected APIs), e.g. fetch the actual email body the graph only holds an edge for.
-- **Inline LLM** — `gateway.ai.classify` / `gateway.ai.*` for fuzzy predicates Cypher can't state.
+- **Cypher for the graph**: `await gateway.kg.query({ cypher, params })`. The query runs through **Virtual Cypher** (above): rewritten to the host-bound world, context, and access policy, read-only, and materializing on-demand virtual joins exactly as a chat query would, so one `MATCH` spans persisted **and** virtual (integration) data.
+- **TypeScript/JavaScript** for what Cypher can't express: branching, aggregation, reshaping, loops.
+- **Integrations**: `gateway.<ns>.*` (the Realm's own Functions + connected APIs), e.g. fetch the actual email body the graph only holds an edge for.
+- **Inline LLM**: `gateway.ai.classify` / `gateway.ai.*` for fuzzy predicates Cypher can't state.
 
 ```ts
 // CypherScript: a graph query (through Virtual Cypher) + JS + integration + LLM in ONE program.
@@ -1358,7 +1365,7 @@ for (const p of busy) {
 
 A captured handler has no `gateway.ai`: it reaches a model only through the `model` capability, described in [the model call](HOSTED_EXECUTION.md#the-model-call).
 
-## `views/` — saved queries, and the two shapes they come in
+## `views/`: saved queries, and the two shapes they come in
 
 A realm ships named Cypher queries under `views/*.yml`. They appear in the console's Views list and
 are runnable by name, which is most of what they are for. The part that is easy to miss is that one
@@ -1386,7 +1393,7 @@ RETURN c.email, d.name
 | | Body | Used as |
 |---|---|---|
 | **Node view** | `MATCH … RETURN <one bare node variable>` | a label **or** by name. COMPOSES. |
-| **Tabular view** | a projection — `RETURN c.email AS email, count(d) AS deals` | by name, or LEADING a query, where each row is a map of its columns. |
+| **Tabular view** | a projection: `RETURN c.email AS email, count(d) AS deals` | by name, or LEADING a query, where each row is a map of its columns. |
 
 A node view yields nodes of exactly one type and keeps their identity, so the view's name reads as a
 named subtype: `KeyAccounts ⊆ HubSpotContact`. A tabular view's rows are not nodes, so it cannot
@@ -1397,7 +1404,7 @@ rows. See [A tabular view leads a query](#a-tabular-view-leads-a-query).
 knowing about: a node view whose body traverses a declared join to a virtual type is, as a label, a
 way to say "these fetched records" once and reuse it. `MATCH (a:NdisDisabilityFilers)` expands the
 view, materializes its `AisReturn`s through their producer, and the rest of the query treats them as
-the §2 execution model always does — transient, rolled back with the read.
+the §2 execution model always does: transient, rolled back with the read.
 
 Two consequences follow from the fact that a reference is an INLINE of the body, not a subquery:
 
@@ -1410,15 +1417,15 @@ Two consequences follow from the fact that a reference is an INLINE of the body,
 
 | Field | Required | Description |
 |---|---|---|
-| `name` | yes | What it is run and matched by. A node view may NOT be named like a label the world already holds — matching that label anywhere, including inside other views, would silently come to mean "the nodes this view selects". |
+| `name` | yes | What it is run and matched by. A node view may NOT be named like a label the world already holds: matching that label anywhere, including inside other views, would silently come to mean "the nodes this view selects". |
 | `cypher` | yes, unless `goal` | The body. Standard Cypher, parsed by the real parser; there is no `DEFINE VIEW` statement and no subquery form. |
-| `goal` | no | In place of `cypher`: the final read query only. The world plans the views and rules that reach it, and pins the compiled statement per world. A realm ships `goal:` alone — a shipped `compiled:` or `plan:` is a validation error. See [Virtual Cypher §16.10](VIRTUAL_CYPHER.md#1610-goal-views--a-saved-answer-whose-steps-are-planned). |
+| `goal` | no | In place of `cypher`: the final read query only. The world plans the views and rules that reach it, and pins the compiled statement per world. A realm ships `goal:` alone; a shipped `compiled:` or `plan:` is a validation error. See [Virtual Cypher §16.10](VIRTUAL_CYPHER.md#1610-goal-views--a-saved-answer-whose-steps-are-planned). |
 | `description` | no | What it answers, for the Views list and for a model choosing between views. |
-| `params` | no | Declared bind values, each with a `type` (`string`, `int`, `number`, `float`, `double`, `boolean`, `date`), a `description`, and ideally a `default` so the view stays runnable bare. A param with no default must be supplied, unless it declares `required: false`: then an invocation may omit it and it is bound to `null` (so `WHERE $p IS NULL OR x.k = $p` skips the filter). An explicit `null` argument is accepted for any param — it takes the default when one is declared, and is bound as `null` otherwise. `default: null` alone does not make a param optional; declare `required: false`. One value each: a view needing a list reads it inside its own body rather than taking `IN $p`. |
+| `params` | no | Declared bind values, each with a `type` (`string`, `int`, `number`, `float`, `double`, `boolean`, `date`), a `description`, and ideally a `default` so the view stays runnable bare. A param with no default must be supplied, unless it declares `required: false`: then an invocation may omit it and it is bound to `null` (so `WHERE $p IS NULL OR x.k = $p` skips the filter). An explicit `null` argument is accepted for any param: it takes the default when one is declared, and is bound as `null` otherwise. `default: null` alone does not make a param optional; declare `required: false`. One value each: a view needing a list reads it inside its own body rather than taking `IN $p`. |
 | `outputLabel` | inferred | The type a node view's rows are. **Inferred** when the body returns a single bare node variable, which is why most views never declare it. On a `materialized` view it chooses what is cached ([Virtual Cypher §8.4](VIRTUAL_CYPHER.md#84-what-a-materialized-view-caches)): with one, the member nodes, so the body must return a node of that type, and a label over a body that returns columns is an error; without one, the rows, which is right for a tabular view such as a table of judgements. A host may still require it on every materialized view; `realm-validate --host` judges a realm for such a host. |
-| `materialized` | no | `false` (default) expands the body at query time, always fresh. `true` commits the result and reads the cache until the TTL expires — the interactive query then does no producer calls at all. |
+| `materialized` | no | `false` (default) expands the body at query time, always fresh. `true` commits the result and reads the cache until the TTL expires; the interactive query then does no producer calls at all. |
 | `ttl` | no | Cache lifetime for a materialized view (`30m`, `2h`, `1d`). Default `1h`. Ignored when regular. |
-| `returns` | no | Column types, `{column: type}`, for the columns the host cannot infer from the body or infers wrongly. Each entry overrides that column's inferred type. A type is a property type (`string`, `int`, `number`, `boolean`, `date`, `datetime`, …), `list`, `list<T>`, `map` or `unknown`. See [Typed rows](#typed-rows--what-a-views-columns-are). |
+| `returns` | no | Column types, `{column: type}`, for the columns the host cannot infer from the body or infers wrongly. Each entry overrides that column's inferred type. A type is a property type (`string`, `int`, `number`, `boolean`, `date`, `datetime`, …), `list`, `list<T>`, `map` or `unknown`. See [Typed rows](#typed-rows-what-a-views-columns-are). |
 
 **What is refused, rather than answered wrong:** a tabular view anywhere but the head of a query (see
 below); a node view named
@@ -1427,12 +1434,12 @@ and a label in the body that is a near miss for one the realm knows (`GitHubIsue
 `GitHubIssue`), reported at the view's file and line.
 
 **A label nothing installed declares is reported.** A view reading a label that no installed realm
-declares — as a type, a parent, a derived label, a join's anchor, a `projected: true` type or another
-view's output — is reported on its realm, which reads `degraded`, and a run of it carries an
+declares (as a type, a parent, a derived label, a join's anchor, a `projected: true` type or another
+view's output) is reported on its realm, which reads `degraded`, and a run of it carries an
 `UNOWNED_LABEL` warning: a plain MATCH over such a label can never return a row, and an empty answer
 from it means "not installed", not "no data".
 
-### Typed rows — what a view's columns are
+### Typed rows: what a view's columns are
 
 A view's rows are typed, so a script can compose views without running each one first to learn its
 columns. The host infers each `RETURN` column's type from the body, and a column computed in a `WITH`
@@ -1515,7 +1522,7 @@ admit), a relationship on the row, a `MATCH` shared with another pattern, using 
 second view after it, and a body ending `RETURN *` or a `UNION`. A tabular view named like a label the
 world holds never composes, so the label keeps its meaning.
 
-### Optional labels — reading a companion realm that may be absent
+### Optional labels: reading a companion realm that may be absent
 
 Some views are built to answer on their own realm alone and to read MORE when a companion realm is
 installed: realm-odoo's meeting briefing fills in each customer's ultimate owner from Diffbot when
@@ -1536,20 +1543,20 @@ OPTIONAL MATCH (c)-[:HAS_DIFFBOT_ORG]->(d:DiffbotOrganization)
 RETURN c.name AS customer, d.ultimateParentName AS ultimateOwner
 ```
 
-**Guarantee — an awaited label is a note, not a defect.** While no installed realm declares it, the
+**Guarantee: an awaited label is a note, not a defect.** While no installed realm declares it, the
 host reports the views as able to read more once a realm declaring the label is installed. That is a
 note: the realm stays `active`. A run of such a view carries `OPTIONAL_LABEL_ABSENT` in place of
 `UNOWNED_LABEL`, saying the rows are whole and the columns read through the label are absent, not
 known to be empty.
 
-**Guarantee — the declaration is checked against the Cypher.** A label is honoured as optional only
+**Guarantee: the declaration is checked against the Cypher.** A label is honoured as optional only
 in a view that reads it nowhere but inside `OPTIONAL MATCH` clauses (their `WHERE`, and subqueries
 written there, included). A view that also reads it in a plain `MATCH` cannot answer without it, so
 it is reported as unowned, and the report says the declaration did not apply. A body the host cannot
 parse honours nothing.
 
 **Neither half is enough alone.** An `OPTIONAL MATCH` without the declaration is still reported:
-whether an absent optional side is harmless is the author's knowledge, not the query's — `OPTIONAL
+whether an absent optional side is harmless is the author's knowledge, not the query's. `OPTIONAL
 MATCH (a)-[:TRACKED_AS]->(k:CrmAccount) … WHERE crmRecords = 0` answers "every account is missing from
 the CRM" when `CrmAccount` is merely unowned. Declare a label optional only when its absence leaves
 columns empty and changes no row.
@@ -1694,16 +1701,16 @@ Only identity-preserving node views compose this way. A tabular/projection view 
 traversal. Invoke it by name, or let it lead the query
 ([A tabular view leads a query](#a-tabular-view-leads-a-query)).
 
-## `sources.yml` — declaring how a COLLECTION behaves
+## `sources.yml`: declaring how a COLLECTION behaves
 
 `producers/` say how to *fetch* records. `sources.yml` says what the collection *is*: how big, what it
 can be filtered by, what order it arrives in, how often it changes, and whether it should be mirrored
-at all. The platform cannot infer any of that, and getting it wrong is not a performance problem —
+at all. The platform cannot infer any of that, and getting it wrong is not a performance problem;
 it is a correctness one.
 
 The failure that motivated this: a register of ~426,000 planning applications, filterable only by
 council, **returned oldest-first with no sort option**. Reading it with a page cap looked prudent and
-was silently catastrophic — the records outside the cap were always the most RECENT ones, so a
+was silently catastrophic: the records outside the cap were always the most RECENT ones, so a
 surface reporting "no application on this lot" was omitting exactly the applications a user was
 asking about. Nothing in a producer spec could have expressed that hazard.
 
@@ -1769,7 +1776,7 @@ diff. Assume the wrong one and a day of changes vanishes silently. Declare it.
 **`declaredTotal`.** Where the source states a partition's true size, completeness stops being an
 assumption and becomes checkable arithmetic.
 
-### `Coverage` — completeness is a fact in the graph, not a hope
+### `Coverage`: completeness is a fact in the graph, not a hope
 
 A mirrored source records what it actually holds, per partition:
 
@@ -1788,9 +1795,9 @@ A coverage record describes one world's mirror. It is kept per world, source and
 another world's walk of a source by the same name never answers for it.
 
 Because the engine already knows which labels a query touches, it can attach the matching coverage to
-every result through the **existing `{rows, warnings}` envelope** — no new plumbing, and no realm has
+every result through the **existing `{rows, warnings}` envelope**, with no new plumbing, and no realm has
 to remember to do it. A street-level question carries *"Inner West complete as at 29 Jul"*; a
-statewide aggregate carries *"3 of 128 councils ingested — this is not a statewide figure"*.
+statewide aggregate carries *"3 of 128 councils ingested; this is not a statewide figure"*.
 
 Two rules follow, and they are not the same rule:
 
@@ -1798,21 +1805,21 @@ Two rules follow, and they are not the same rule:
    users to distrust the surface; qualifying composes and stays honest.
 2. **Withhold a DERIVED STATISTIC when coverage is inadequate.** An approval rate computed over
    whichever partitions happen to be ingested is not a weak figure, it is a wrong one. This is the
-   same discipline as withholding a percentage over a tiny denominator — the denominator here is
+   same discipline as withholding a percentage over a tiny denominator; the denominator here is
    partitions, not rows.
 
 **Coverage is what makes lazy ingestion safe.** Without it, every aggregate over a partially-mirrored
 source is quietly incorrect, and the surface cannot tell. With it, `on-first-use` ingestion is honest
-and a full statewide mirror becomes an optimisation rather than a correctness requirement — so build
+and a full statewide mirror becomes an optimisation rather than a correctness requirement, so build
 the coverage record BEFORE building any ingestion.
 
-### `visibility: public` — a world's mirror, and why the scope differs from `reference/`
+### `visibility: public`: a world's mirror, and why the scope differs from `reference/`
 
 A mirrored public dataset belongs to no user: its only writer is the source's ingestion, not a
 person. A source that declares `visibility: public` therefore opens its `label`, and its anchor's
 label, in the world that installs the realm. The records its ingestion writes there carry the
 **`Public`** label and the world they were mirrored for, and the scope rewriter reads them without a
-per-user predicate — the same treatment as a REFERENCE taxonomy, for a very different kind of data.
+per-user predicate, the same treatment as a REFERENCE taxonomy, for a very different kind of data.
 
 The distinction matters operationally even though the scoping is identical. A `reference/` vocabulary
 is a handful of curated nodes, seeded, static, safe to wipe and rebuild, small enough to project into
@@ -1825,8 +1832,8 @@ The declaration is narrow, and the engine holds it there:
 - **It takes effect only in the world that installs the realm.** A label name is not a namespace:
   another world's `Customer` may be its owner's private CRM records, or a mirror of a different
   feed. Everywhere else the label keeps its ordinary scope. A world has one owner, so the mirrored
-  records are readable by that owner and by everything acting in the world for them — chat,
-  handlers, routines and agents — and by no other user. Removing the realm withdraws the
+  records are readable by that owner and by everything acting in the world for them (chat,
+  handlers, routines and agents) and by no other user. Removing the realm withdraws the
   declaration: once the world is rebuilt without it, the label is private again there too.
 - **It opens only what ingestion wrote.** In the declaring world, `MATCH (c:Customer)` answers the
   source's mirrored records and the caller's own `Customer` records. It never answers another
@@ -1849,28 +1856,28 @@ The declaration is narrow, and the engine holds it there:
 - **`Public` is opt-in per label and never inferred.** The rewriter's default stays fail-closed at
   PRIVATE, and a label no source in the world declares public is private.
 
-### Filling a mirror before anyone asks — a whole index as graph
+### Filling a mirror before anyone asks: a whole index as graph
 
 By default a mirror is filled by the first question that reaches it (`trigger: on-first-use`). A
-realm whose questions READ the graph rather than fetch — a DERIVE rule set, which only sees what is
-already there ([Virtual Cypher §13.6](VIRTUAL_CYPHER.md)) — needs the whole collection in the graph
+realm whose questions READ the graph rather than fetch, such as a DERIVE rule set, which only sees what is
+already there ([Virtual Cypher §13.6](VIRTUAL_CYPHER.md)), needs the whole collection in the graph
 first. Two declarations do that:
 
 - **`trigger: on-install`** walks the source once the world has loaded (after its reference data is
   seeded) when the world has never completed it, when the source's declaration *or its producer's* has
   changed since the walk that completed, or when any partition's last walk did not complete.
-  **`trigger: scheduled`** with `sync.schedule` (six-field cron, host zone) walks it again on that cron —
-  how a mirror is refreshed. `realm_sync_documents` also walks a realm's mirror sources on request. Each
+  **`trigger: scheduled`** with `sync.schedule` (six-field cron, host zone) walks it again on that cron;
+  that is how a mirror is refreshed. `realm_sync_documents` also walks a realm's mirror sources on request. Each
   runs in the background; one walk per source at a time, and a second trigger is reported, not queued.
-- **An unpartitioned source is one partition — the whole collection.** Declare no `partition` and no
+- **An unpartitioned source is one partition: the whole collection.** Declare no `partition` and no
   `partitionProperty`, and every walk reads all of it. A partitioned source walks the partitions
   `sync.partitions` names (`partitions: [Inner West Council, Waverley Council]`); naming none leaves its
   partitions to be walked as questions reach them.
 
 The records land exactly as a first-use walk lands them: real nodes of `label`, merged on
 `identityProperty` (so a second walk updates, never duplicates), each partition's `Coverage` recorded
-against the total the source declared. With `visibility: public` they are ordinary graph in the world —
-`MATCH (c:AmlCompany) RETURN count(c)` counts them, and two mirrored labels join on their properties —
+against the total the source declared. With `visibility: public` they are ordinary graph in the world:
+`MATCH (c:AmlCompany) RETURN count(c)` counts them, and two mirrored labels join on their properties,
 even when the label is also the target of a join that fetches it.
 
 A whole Elasticsearch index, mirrored on install, with the cluster's address supplied by the deployment
@@ -1902,7 +1909,7 @@ sources:
 ```
 
 ```yaml
-# keys.yml — every `*Env` a producer names is a variable the realm declares
+# keys.yml: every `*Env` a producer names is a variable the realm declares
 - name: aml-elasticsearch
   displayName: Sanctions-screening Elasticsearch
   fields:
@@ -1913,8 +1920,8 @@ sources:
 ### Source authority profile
 
 Source contracts are kept per world. The contracts a world's realms declare decide how that world's
-reads are served — which mirror answers, which coverage record judges a partition, what age limit
-and completeness rule apply — and a realm in another world declaring the same source name or label
+reads are served (which mirror answers, which coverage record judges a partition, what age limit
+and completeness rule apply), and a realm in another world declaring the same source name or label
 changes none of it. A world's contracts are replaced whole each time it is built, so a read in
 progress sees one build or the next and never a mix, and they are dropped when the world is evicted.
 
@@ -1923,10 +1930,10 @@ profile](HOSTED_EXECUTION.md#captured-collection-snapshots), which implements pe
 read/storage approval and a retained, authority-partitioned mirror and coverage receiver. A producer
 or handler grant does not authorize public graph access.
 
-### `lane: documents` — a collection that lands as searchable DOCUMENTS
+### `lane: documents`: a collection that lands as searchable DOCUMENTS
 
 Everything above mirrors records into the graph. A collection of long-form, reasonably stable
-*content* — a published text, a documentation site, a regulator's guidance, a policy library —
+*content* (a published text, a documentation site, a regulator's guidance, a policy library)
 belongs in the document store instead: chunked, embedded, and reachable by document search and
 relevance joins (`RELEVANT_TO`). `lane: documents` declares that, with no handler code: the host
 reads the records, renders each into a document, and keeps them current.
@@ -1943,7 +1950,7 @@ sources:
         RETURN p.osis AS osis, p.name AS title, collect({n: v.verse, text: v.text}) AS verses
       # urls: [https://…, https://…]     #   pages the host fetches
     document:                            # Jinja; each record's columns are the model
-      uri: "bible://kjv/{{ osis }}"      # the replace key — a stable `<scheme>://<id>`
+      uri: "bible://kjv/{{ osis }}"      # the replace key: a stable `<scheme>://<id>`
       title: "{{ title }} (KJV)"
       content: |                         # markdown preferred: headings drive chunking
         # {{ title }}
@@ -1967,7 +1974,7 @@ user's own queries; a read the host cannot scope is a failed sync, never an unsc
 `from.urls` gives one record per URL, exposed to the templates as `url`.
 
 **Two kinds of document.** A record renders either **text** (`document.uri` + `document.content`: the
-realm renders the content itself, under a locator in its own scheme — the same `uri` contract as
+realm renders the content itself, under a locator in its own scheme, the same `uri` contract as
 [`EXTERNAL_DOCUMENTS.md`](EXTERNAL_DOCUMENTS.md) §3, so `http(s)://`, `file://` and `upload://` are
 refused) or a **page** (`from.urls`, or `document.url` per row: the host fetches and converts it, and
 the URL is its identity). Never both.
@@ -1978,18 +1985,18 @@ held before anything is fetched or embedded:
 | | Token |
 |---|---|
 | `document.sourceModifiedAt` declared | the rendered value |
-| rendered text, none declared | a hash of the rendered content — an unchanged record is never re-embedded |
+| rendered text, none declared | a hash of the rendered content; an unchanged record is never re-embedded |
 | a page, none declared | the `Last-Modified` it is served with; a page that states none is re-read on every run |
 
 **Triggers.** `on-install` runs a source when the world has never completed it, when its declaration
-has changed since, or when its last run did not complete — after the realm's `reference/` data is
+has changed since, or when its last run did not complete. It runs after the realm's `reference/` data is
 seeded, so a `cypher:` source reading it never sees an empty graph. `scheduled` runs it on its cron,
 registered and removed with the realm. `manual` runs it only when asked. A run is always in the
 background; a second trigger while one is running is reported, not queued.
 
 **Watching for changes.** A source whose records are expensive to read but rarely change declares
-`sync.watch`: a `cypher:` read, cheap to run, whose rows change whenever the records may have — a
-project's commit, an edition's date. The host reads it about once a minute for every world that has
+`sync.watch`: a `cypher:` read, cheap to run, whose rows change whenever the records may have (a
+project's commit, an edition's date). The host reads it about once a minute for every world that has
 the realm installed and loaded, and runs the source when the rows differ from those of its last
 COMPLETE run, so a change is picked up within a minute or two whatever the trigger. A scheduled or
 `on-install` run whose watch is unchanged ends there, reading nothing else: it is reported as
@@ -2016,8 +2023,8 @@ current.
 realm asks: `realm_sync_documents` (realm, and optionally one source) over MCP, or from an app through
 the app runtime's gateway, `gateway.realms.realmSyncDocuments({realm, source})`. It is the user's own
 world, read with the user's own scoping, so no developer mode is needed, and only new or changed
-documents are embedded. An app that records something a source reads — a project to index, a page to
-keep — asks for the run straight after, rather than leaving the record unread until the next schedule:
+documents are embedded. An app that records something a source reads (a project to index, a page to
+keep) asks for the run straight after, rather than leaving the record unread until the next schedule:
 
 ```js
 await gateway.repository.createEntry({ type: 'IndexedProject', data: { key } });
@@ -2031,21 +2038,21 @@ declares both namespaces in its manifest (`"namespaces": ["repository", "realms"
 **Pruning** removes documents this source holds that no record produced, and only after a COMPLETE
 run: an empty read or a failed record deletes nothing, because "the source returned nothing" and "the
 source is gone" are indistinguishable from the host's side. Nor does a read that says part of the
-source could not be read — a project whose repository could not be fetched, a source that refused its
-key or was unreachable: the run is `PARTIAL`, names what was not read, and keeps every document it
+source could not be read (a project whose repository could not be fetched, a source that refused its
+key or was unreachable): the run is `PARTIAL`, names what was not read, and keeps every document it
 held, so the source answering again re-embeds nothing. A watched source does not re-read every minute
 while that part stays unreadable; its watch changes when it can be read again, and the source runs.
 
 **Entities.** Like any ingested document, each one a source lands is read once more after it is
 stored, by a model that finds the people, organizations and other entities it mentions and links the
 document to the ones the graph already holds: one model call per document landed. A source whose
-records already *are* graph entities — code declarations, a catalogue read from `reference/` — gains
+records already *are* graph entities (code declarations, a catalogue read from `reference/`) gains
 nothing from that pass, so it declares `extractEntities: false` and its documents are stored,
 chunked and embedded with no model call. The default is `true`, and a world that has turned the pass
 off for all documents keeps it off whatever a source declares.
 
-**Status.** Each run's outcome — `COMPLETE`, `PARTIAL` (some records failed; retried next trigger),
-`EMPTY` (no records; nothing pruned), `FAILED` (with the reason) — is recorded per world and reported
+**Status.** Each run's outcome, one of `COMPLETE`, `PARTIAL` (some records failed; retried next trigger),
+`EMPTY` (no records; nothing pruned), `FAILED` (with the reason), is recorded per world and reported
 with the realm's status, alongside every declared source that has never run.
 
 **Visibility.** Documents are held per user and context, like every other ingested document: each
@@ -2057,7 +2064,7 @@ unaided. A source behind OAuth, with a change feed, or needing a multi-step expo
 Notion workspace) still uses a handler and `ctx.ingest.*` ([`EXTERNAL_DOCUMENTS.md`](EXTERNAL_DOCUMENTS.md) §6).
 
 **Validation reads `sources.yml` as strictly as a producer.** A value outside a field's vocabulary
-(`visibility: publc`, `ordering: version-order`) is an error at that field — reported, never quietly
+(`visibility: publc`, `ordering: version-order`) is an error at that field: reported, never quietly
 read as the default, because the default is the dangerous reading: `unordered` switches off the bias
 detection an ordered source needs, and `private` hides a label meant to be public. A source missing
 its `name` is an error at its own path, and does not take the rest of the file with it. A misspelled
@@ -2065,12 +2072,12 @@ key is a warning that names the key it was probably meant to be.
 
 ## `reference/`
 
-Reference (catalog / config) data a realm **brings into the KG** — the set of entities a realm's types describe that should exist regardless of what the user has done. Where `producers/` fetch data on demand and `populate` mirrors an external system, `reference/` seeds a fixed, realm-authored dataset: a controlled vocabulary, a lookup catalog, a set of well-known entities. Each `.yml` file in `reference/` is a list of records seeded (idempotently) into the KG on world load.
+Reference (catalog / config) data a realm **brings into the KG**: the set of entities a realm's types describe that should exist regardless of what the user has done. Where `producers/` fetch data on demand and `populate` mirrors an external system, `reference/` seeds a fixed, realm-authored dataset: a controlled vocabulary, a lookup catalog, a set of well-known entities. Each `.yml` file in `reference/` is a list of records seeded (idempotently) into the KG on world load.
 
-A record is the **same `{type, data, relations}` shape as the `create_entry` tool**, so it rides the same identity-MERGE and user-anchor handling — no separate write path:
+A record is the **same `{type, data, relations}` shape as the `create_entry` tool**, so it rides the same identity-MERGE and user-anchor handling, with no separate write path:
 
 ```yaml
-# reference/streaming-services.yml — the catalog of services a Movie can be watched on
+# reference/streaming-services.yml: the catalog of services a Movie can be watched on
 - type: StreamingService            # a declared type (types/*.yml)
   data: { serviceId: netflix, serviceName: Netflix }
 - type: StreamingService
@@ -2079,20 +2086,20 @@ A record is the **same `{type, data, relations}` shape as the `create_entry` too
 
 Semantics:
 
-- **Idempotent.** A record whose `type` declares an `identity` property is upserted on that key, so re-seeding on every boot is a no-op (or an in-place update). Types with no identity would duplicate — give reference types an identity.
+- **Idempotent.** A record whose `type` declares an `identity` property is upserted on that key, so re-seeding on every boot is a no-op (or an in-place update). Types with no identity would duplicate, so give reference types an identity.
 - **Principal-anchored reference is per principal.** The compatibility type name is `userAnchor`;
   each seeded record gets its `(:AssistantUser)-[:PREDICATE]->(record)` edge automatically inside the
-  host-bound world and context — the way to seed a human principal's preference (e.g. which services
+  host-bound world and context, which is the way to seed a human principal's preference (e.g. which services
   that person subscribes to). A service principal has no implicit `AssistantUser` anchor. Global
   catalog data uses `userAnchor: false`.
 - **Relations resolve like `create_entry`.** An optional `relations: [{ predicate, to: { type, ...keyProps } }]` links a record to another entry that must already exist (seed it first / in another realm's `reference/`), else the record is refused.
 - **Merges with virtual data.** A reference type can also be a virtual-join *target* (e.g. `StreamingService` seeded here AND materialized on demand by a producer): both write paths MERGE on the shared identity, so a producer-fetched node picks up the catalog's stable fields.
 
-This lets a realm own its reference data as *data*, not as a hardcoded list inside a query or a producer — the same "it's data, put it in the graph" discipline as types and producers.
+This lets a realm own its reference data as *data*, not as a hardcoded list inside a query or a producer. It is the same "it's data, put it in the graph" discipline as types and producers.
 
 ## `apis/`
 
-API entries — each `.yml` file in `apis/` is a list of API definitions loaded on world init. Each entry compiles into a typed `gateway.<name>.*` namespace inside `execute_javascript` / `execute_python`.
+API entries: each `.yml` file in `apis/` is a list of API definitions loaded on world init. Each entry compiles into a typed `gateway.<name>.*` namespace inside `execute_javascript` / `execute_python`.
 
 **Trust tiers are normative.** In a marketplace/untrusted realm, `file://`, process-environment
 fallback, `${VAR}`/raw-header credential interpolation, query/path/body credentials, and directly
@@ -2104,7 +2111,7 @@ documented below are compatibility features for local or explicitly first-party/
 installations. Their trust tier is adoption-visible and they never become marketplace-safe merely
 because they run in a sandbox or a container.
 
-The typed credential slot is a [key entry](#keysyml--the-keys-a-realm-needs) in a conventional
+The typed credential slot is a [key entry](#keysyml-the-keys-a-realm-needs) in a conventional
 realm and a declared credential the owner binds in a captured realm. See
 [keys and declared credentials](#keys-and-declared-credentials) for which applies where.
 
@@ -2121,22 +2128,22 @@ realm and a declared credential the owner binds in a captured realm. See
 
 | Field | Required | Notes |
 |---|---|---|
-| `url` | yes | Spec source. HTTP(S), `file://`, or a bare relative path resolved against the apis.yml file's parent directory (used for vendored specs — see below). A relative path that resolves outside the realm, through `..` or a symbolic link, is refused at load, and `file://` follows the [trust tiers](#apis). |
-| `name` | recommended | Gateway namespace — `gateway.<name>.*`. Falls back to a slugified spec title if omitted. **Always set this** in published realms so the prompt examples work regardless of the spec's `info.title`. |
+| `url` | yes | Spec source. HTTP(S), `file://`, or a bare relative path resolved against the apis.yml file's parent directory (used for vendored specs; see below). A relative path that resolves outside the realm, through `..` or a symbolic link, is refused at load, and `file://` follows the [trust tiers](#apis). |
+| `name` | recommended | Gateway namespace: `gateway.<name>.*`. Falls back to a slugified spec title if omitted. **Always set this** in published realms so the prompt examples work regardless of the spec's `info.title`. |
 | `type` | no | `openapi` (default) or `graphql`. |
 | `auth` | no | `none` (default), `bearer`, `api-key`, `oauth2`. See **Auth** below. |
-| `token-env` | with bearer / api-key | The name of the key holding the token, which must be a `variable` the realm's own `keys.yml` declares (see [a realm names only its own keys](#auth)). Deprecated in favour of a [key entry](#keysyml--the-keys-a-realm-needs) for the same variable, or of a declared credential in a captured realm. |
+| `token-env` | with bearer / api-key | The name of the key holding the token, which must be a `variable` the realm's own `keys.yml` declares (see [a realm names only its own keys](#auth)). Deprecated in favour of a [key entry](#keysyml-the-keys-a-realm-needs) for the same variable, or of a declared credential in a captured realm. |
 | `token-optional` | no | `true` when the API also works without its token: the `token-env` key is sent when set, and the API is called without it when not, rather than skipped as inert. Default `false`. See **An optional token** under [Auth](#auth). |
 | `headers` | no | Custom HTTP headers; values support `${VAR}` interpolation from credential store / env. |
-| `oauth2` | with `auth: oauth2` | OAuth2 config — see **OAuth2** below. |
+| `oauth2` | with `auth: oauth2` | OAuth2 config; see **OAuth2** below. |
 | `tags` | no | Allowlist of OpenAPI tag names. Filters huge specs to a coarse subset. |
 | `operation-ids` | no | Exact `operationId` allowlist. Composes with `tags` (tags pre-filter, operation-ids picks exact ops). Match is case-insensitive and treats `-`/`/` as `_`, so `repos/get`, `repos-get`, `repos_get` all match. |
-| `capability-tags` | no | Capability DECLARATION — what the API is FOR, in the host's vocabulary (`web-search`, `web-fetch`). Lets host code pick a tool by capability instead of by provider name. Unrelated to `tags`; see **Capability tags** below. |
+| `capability-tags` | no | Capability DECLARATION: what the API is FOR, in the host's vocabulary (`web-search`, `web-fetch`). Lets host code pick a tool by capability instead of by provider name. Unrelated to `tags`; see **Capability tags** below. |
 
 ### Capability tags
 
 `capability-tags` says what an API IS FOR, in a vocabulary the host
-defines — `web-search` (discovers information on the open web from a
+defines: `web-search` (discovers information on the open web from a
 query), `web-fetch` (reads a URL it is given, and cannot discover one).
 Most tools are chosen by an LLM reading their descriptions, but some
 consumers have to choose without one in the loop: the host's person
@@ -2152,7 +2159,7 @@ declaration is how such a consumer finds yours.
 **Not `tags`.** `tags` filters WHICH OPERATIONS of the spec become tools,
 using the spec's own OpenAPI tag names. `tags: [web-search]` therefore
 filters the spec down to operations the provider happened to tag
-`web-search` — usually none, leaving the entry with no tools at all. The
+`web-search`, usually none, leaving the entry with no tools at all. The
 two fields do unrelated jobs and may both be set.
 
 **The host owns the vocabulary; realms supply the providers.** A tag the
@@ -2164,12 +2171,12 @@ all-or-nothing per capability: once anything in the world declares
 `web-search`, only declarations count, and an untagged provider in the
 same realm stops being selected. Where nothing at all declares the
 capability the host falls back to matching tool names and logs that it
-did — so a realm that predates this field keeps working, but a realm
+did, so a realm that predates this field keeps working, but a realm
 that tags half its providers loses the other half.
 
 **The tag sits on the ENTRY, so it covers every operation that entry
 exposes.** Where only part of a spec carries the capability, narrow the
-entry with `tags` / `operation-ids` — or split it into two entries, each
+entry with `tags` / `operation-ids`, or split it into two entries, each
 with its own declaration.
 
 ### Vendored specs
@@ -2183,18 +2190,18 @@ realm-hubspot/
     └── hubspot-crm.json  # the spec, vendored in-realm
 ```
 
-Use this when the upstream provider has stopped publishing OpenAPI specs (or never did), or when you want to pin a specific subset of operations and types without depending on a moving public URL. HTTP(S) and `file://` URLs work too — the relative-path mode is just the most ergonomic for vendored specs.
+Use this when the upstream provider has stopped publishing OpenAPI specs (or never did), or when you want to pin a specific subset of operations and types without depending on a moving public URL. HTTP(S) and `file://` URLs work too; the relative-path mode is just the most ergonomic for vendored specs.
 
-A vendored document's server may be plain `http` — a local demo stack at `http://localhost:8069` is the usual case — and a conventional realm's entries are called at that URL as written. The [captured profile](TYPESCRIPT_REALMS.md#apis) is stricter: its gateway calls one `https` origin on port 443, or a plaintext origin the operator lists, so a captured realm, or a host that calls every API through that gateway, refuses any other server.
+A vendored document's server may be plain `http` (a local demo stack at `http://localhost:8069` is the usual case), and a conventional realm's entries are called at that URL as written. The [captured profile](TYPESCRIPT_REALMS.md#apis) is stricter: its gateway calls one `https` origin on port 443, or a plaintext origin the operator lists, so a captured realm, or a host that calls every API through that gateway, refuses any other server.
 
 **A realm's producers call the realm's own APIs.** A producer's `operation:` names an operation by
-its bare id, and another installed realm may ship an operation of the same id — two realms each
+its bare id, and another installed realm may ship an operation of the same id: two realms each
 vendoring Wikipedia's page summary both expose `pageSummary`. A producer declared by a realm resolves
 to the operation that realm's own `apis/` (or handlers) supply, wherever the other realm's sits, so
 each realm's fetches go out through its own entry, with its own headers and credentials. Give the
 API entry a `name` of the realm's own (`bible_wikipedia_summary`): API names are unique in a world,
-operation ids need not be. Only a producer whose realm supplies no such operation — or a
-world-authored producer, which belongs to no realm — can land on another realm's copy; the host
+operation ids need not be. Only a producer whose realm supplies no such operation (or a
+world-authored producer, which belongs to no realm) can land on another realm's copy; the host
 warns about that once, and a conversation bound to both realms refuses that fetch, naming both
 candidates.
 
@@ -2218,7 +2225,7 @@ Four auth modes plus the implicit headers-only path:
   auth: api-key
   token-env: PETSTORE_API_KEY
 
-# 4. Custom headers only — for APIs that need multiple auth headers
+# 4. Custom headers only: for APIs that need multiple auth headers
 #    (e.g. RapidAPI). No `auth:` field needed.
 - url: https://weatherapi-com.p.rapidapi.com
   type: openapi
@@ -2226,7 +2233,7 @@ Four auth modes plus the implicit headers-only path:
     X-RapidAPI-Key: "${X_RAPIDAPI_KEY}"
     X-RapidAPI-Host: weatherapi-com.p.rapidapi.com
 
-# 5. OAuth2 — see next section
+# 5. OAuth2: see next section
 ```
 
 Credential references resolve through a host binding keyed by world, context, principal, connection, and
@@ -2236,7 +2243,7 @@ tier, `token-env` and `${VAR}` may then resolve from that world's credential sto
 is unavailable in shared multi-world or untrusted marketplace deployments.
 
 **A realm names only its own keys.** A conventional realm's `token-env` and
-`webhook.signature-secret` may name only a `variable` its own [`keys.yml`](#keysyml--the-keys-a-realm-needs)
+`webhook.signature-secret` may name only a `variable` its own [`keys.yml`](#keysyml-the-keys-a-realm-needs)
 declares, so a realm cannot reach a key the owner stored for another realm or the host's own
 environment by guessing its name. Any other name is refused at load, naming the field and the
 undeclared variable. Missing credentials mean
@@ -2262,7 +2269,7 @@ no effect with `oauth2`. A captured realm's API operations do not read it.
 
 ### OAuth2
 
-For providers that use the OAuth2 authorization-code flow (HubSpot, Slack, Salesforce, GitHub, Google, etc.). The pack ships only the **provider facts** (URLs, scopes, identity introspection). Per-deployment client app credentials live in the host's **org vault**, keyed by provider name — **never in the pack repo and never in any user's workspace**. (The host admin file `oauth-apps.yml` is retired; credentials are no longer read from disk.)
+For providers that use the OAuth2 authorization-code flow (HubSpot, Slack, Salesforce, GitHub, Google, etc.). The pack ships only the **provider facts** (URLs, scopes, identity introspection). Per-deployment client app credentials live in the host's **org vault**, keyed by provider name, **never in the pack repo and never in any user's workspace**. (The host admin file `oauth-apps.yml` is retired; credentials are no longer read from disk.)
 
 ```yaml
 # realm-hubspot/apis/apis.yml
@@ -2291,10 +2298,10 @@ For providers that use the OAuth2 authorization-code flow (HubSpot, Slack, Sales
 | `auth-url` | yes | Provider's authorize endpoint. |
 | `token-url` | yes | Provider's token endpoint. |
 | `scopes` | usually | Space-separated scope list. |
-| `client-id` / `client-secret` | NO in published packs | Power-user fallback only — accepts `${VAR}` interpolation. **Production setups put these in the host's org vault** (or an individual user's wallet, which takes precedence) so the pack stays public and credential-free. |
-| `identity` | optional | Introspection block — see below. Without it the connect flow still completes, but the UI shows a generic label instead of the real account. |
+| `client-id` / `client-secret` | NO in published packs | Power-user fallback only; accepts `${VAR}` interpolation. **Production setups put these in the host's org vault** (or an individual user's wallet, which takes precedence) so the pack stays public and credential-free. |
+| `identity` | optional | Introspection block; see below. Without it the connect flow still completes, but the UI shows a generic label instead of the real account. |
 
-**`identity:` block — provider-agnostic introspection**
+**`identity:` block: provider-agnostic introspection**
 
 The `identity:` block tells the host how to call the provider's `/userinfo` or `/whoami` endpoint and pull an `accountId` + display label out of the JSON response. This is what lets the UI show "Connected as alice@acme.com" rather than just "Connected".
 
@@ -2302,7 +2309,7 @@ The `identity:` block tells the host how to call the provider's `/userinfo` or `
 |---|---|---|
 | `url` | yes | Endpoint URL. May contain the literal `{token}` placeholder, substituted with the URL-encoded access token (used by HubSpot's path-token style). |
 | `method` | no | `GET` (default) or `POST`. |
-| `auth` | no | How to send the token: `bearer` (default — `Authorization: Bearer <token>`), `path-token` (interpolated into `{token}`, no header), `header:<NAME>` (custom header), `query:<NAME>` (URL query parameter). |
+| `auth` | no | How to send the token: `bearer` (default, `Authorization: Bearer <token>`), `path-token` (interpolated into `{token}`, no header), `header:<NAME>` (custom header), `query:<NAME>` (URL query parameter). |
 | `account-id-field` | yes | Top-level JSON field name to read as the stable account identifier. |
 | `display-name-field` | no | Top-level JSON field name for the human-readable label. Falls back to `account-id-field` if absent or blank in the response. |
 
@@ -2351,10 +2358,10 @@ The provider name (`hubspot`, `slack`, …) matches the `name:` field of the mat
 Two properties a pack author can rely on:
 
 - **Nothing is read from the filesystem.** The old `admin/oauth-apps.yml` and its per-workspace override are retired, so a pack must never instruct an operator to write credentials to a file.
-- **A user can override the deployment's app with their own**, by putting it in their personal wallet. Packs should not assume the org's client app is the one in use — which matters for docs that tell a developer how to test against their own provider project.
+- **A user can override the deployment's app with their own**, by putting it in their personal wallet. Packs should not assume the org's client app is the one in use, which matters for docs that tell a developer how to test against their own provider project.
 
 **Lookup order** for client_id / client_secret:
-1. The user's own **wallet** (per-user override — encrypted and self-service, replacing the retired per-workspace file)
+1. The user's own **wallet** (per-user override, encrypted and self-service, replacing the retired per-workspace file)
 2. The deployment's **org vault** (the default everyone gets)
 3. `${VAR}` from the pack's `oauth2.client-id` / `client-secret` (escape hatch for power users, in the local or first-party tier only; a marketplace realm's `${VAR}` is refused at load under the [trust tiers](#apis))
 
@@ -2364,9 +2371,9 @@ If none resolve, the provider's status reports `not-configured` and Authorize re
 
 End users **never** paste tokens, IDs, or secrets. Settings → Connected Services → click **Authorize** → consent on the provider's page → done. ConnectedAccounts holds the real account label; `gateway.<name>.*` is live in chat.
 
-**Token refresh** is automatic — the host rotates expired access tokens using the stored refresh token and writes back any new refresh token the provider issues (HubSpot rotates them on every refresh).
+**Token refresh** is automatic: the host rotates expired access tokens using the stored refresh token and writes back any new refresh token the provider issues (HubSpot rotates them on every refresh).
 
-## `keys.yml` — the keys a realm needs
+## `keys.yml`: the keys a realm needs
 
 A realm that calls a vendor with an API key declares that key here: what to call it, where somebody
 gets one, the value(s) it takes, and how the host can tell whether a value works. Hosts use the
@@ -2416,7 +2423,7 @@ instead, which is the recommended path for a new realm.
 | `description` | no | One line on what the key unlocks. |
 | `getKeyUrl` | no | Where somebody obtains a key. |
 | `fields` | no | The values the key takes. Defaults to one field whose `variable` is `name` upper-snake-cased (`brave-search` → `BRAVE_SEARCH`). |
-| `fields[].variable` | yes | The credential name the value is stored and resolved under — the same name `token-env` and `${VAR}` in `apis/` refer to. A captured realm names no variable; see [keys and declared credentials](#keys-and-declared-credentials). |
+| `fields[].variable` | yes | The credential name the value is stored and resolved under: the same name `token-env` and `${VAR}` in `apis/` refer to. A captured realm names no variable; see [keys and declared credentials](#keys-and-declared-credentials). |
 | `fields[].displayName` | no | Defaults to the entry's `displayName`. |
 | `fields[].secret` | no | Default `true`. `false` marks a value safe to show back, like a project id. |
 | `validate` | no | How to check the values. Without it a key can be set but never checked. |
@@ -2464,7 +2471,7 @@ never mark a key bad: a vendor being down is not the key's fault.
 **`interpret` never receives the key.** It is called with the check's response, not the request:
 
 ```ts
-// src/api/keys.ts — Google answers 200 with status REQUEST_DENIED for a bad key
+// src/api/keys.ts: Google answers 200 with status REQUEST_DENIED for a bad key
 export async function checkMapsAnswer(input: { status: number; body: unknown }): Promise<{ outcome: string; detail?: string }> {
   const answer = (input.body as { status?: string }).status
   if (answer === 'REQUEST_DENIED') return { outcome: 'refused' }
@@ -2500,7 +2507,7 @@ producer's `*Env` field: each of those must name a `variable` the realm declares
 | `name` | the variable, as-is (`YOUTUBE_API_KEY`) |
 | `displayName` | the variable less a trailing `_API_KEY`, `_KEY` or `_TOKEN`, title-cased (`Youtube`) |
 | `fields` | one field, the variable |
-| `validate` | none — a derived key can be set, never checked |
+| `validate` | none; a derived key can be set, never checked |
 
 A declared entry takes precedence over a derived one for the same variable, so a realm can adopt
 `keys.yml` one key at a time.
@@ -2621,14 +2628,14 @@ error at its path rather than a key that silently does not exist; a misspelled k
 the likely intended one; a `validate` naming an API or operation the realm does not declare is a
 warning.
 
-## `src/` and `tests/` — hand-authored TypeScript handlers
+## `src/` and `tests/`: hand-authored TypeScript handlers
 
 OpenAPI and MCP cover what an external system *already* exposes. Realms can also ship **hand-authored TypeScript** under `src/api/`, in two forms:
 
-- **Namespace functions** — an exported `async function` becomes a `gateway.<namespace>.<name>(...)` method. Use these to shape, guard, or compose raw API primitives. Covered in [Handler signature](#handler-signature).
-- **Type methods** — an exported `class` that `extends Entity` defines a *type* whose async methods are callable on an in-scope object (`movie.streaming({ country })`). Use these to give a realm's entities behaviour. Covered in [Type methods](#type-methods--classes-that-extend-entity).
+- **Namespace functions**: an exported `async function` becomes a `gateway.<namespace>.<name>(...)` method. Use these to shape, guard, or compose raw API primitives. Covered in [Handler signature](#handler-signature).
+- **Type methods**: an exported `class` that `extends Entity` defines a *type* whose async methods are callable on an in-scope object (`movie.streaming({ country })`). Use these to give a realm's entities behaviour. Covered in [Type methods](#type-methods-classes-that-extend-entity).
 
-Both compile to the same `dist/` and run in the same sandbox as LLM-generated code (no in-server JS engine), calling back through `gateway.<raw-api>.*` for primitives — no HTTP-from-inside-HTTP overhead, no second auth dance.
+Both compile to the same `dist/` and run in the same sandbox as LLM-generated code (no in-server JS engine), calling back through `gateway.<raw-api>.*` for primitives, with no HTTP-from-inside-HTTP overhead, no second auth dance.
 
 ### When to add TS handlers
 
@@ -2638,7 +2645,7 @@ Reach for `src/` when you want to:
 - **Enforce safety invariants** that can't be expressed in the raw spec (e.g. a propose/apply edit flow with a revisionId guard, where you DON'T expose the raw mutating method to the LLM).
 - **Compose multiple primitives** into one call (e.g. paginate, retry, dedupe, post-process).
 
-Realms without TS handlers continue to work exactly as before — `src/` is purely additive.
+Realms without TS handlers continue to work exactly as before; `src/` is purely additive.
 
 ### Realm project layout
 
@@ -2647,7 +2654,7 @@ A realm with TS handlers is a real TypeScript project. The framework provides sc
 ```
 realm-name/
 ├── realm.yml                    # existing
-├── apis/                       # existing — raw OpenAPI surface
+├── apis/                       # existing: raw OpenAPI surface
 │   └── openapi.json
 ├── package.json                # devDeps: @embabel/runtime-types, typescript, vitest
 ├── tsconfig.json               # strict; output mode for runtime is CJS
@@ -2688,11 +2695,11 @@ export async function getOutline(
 }
 ```
 
-The host's manifest extractor walks the TypeScript AST, converts the args parameter type and the unwrapped return type to JSON Schema, and writes them to `dist/manifest.json`. The first JSDoc paragraph becomes the LLM-visible description — **invest in JSDoc**: it's how the LLM picks the right method when multiple gateway surfaces overlap.
+The host's manifest extractor walks the TypeScript AST, converts the args parameter type and the unwrapped return type to JSON Schema, and writes them to `dist/manifest.json`. The first JSDoc paragraph becomes the LLM-visible description, so **invest in JSDoc**: it's how the LLM picks the right method when multiple gateway surfaces overlap.
 
-#### Authoring before `sync` — `GenericGatewayContext`
+#### Authoring before `sync`: `GenericGatewayContext`
 
-`embabel-realm sync` (which generates `.embabel/gateway.d.ts` with the host's fully-typed `GatewayContext`) is still in flight. Until it lands, a realm whose handlers only need to *call* gateway ops — not the static types of their results — can type `ctx` as **`GenericGatewayContext`** from `@embabel/runtime-types` (a loose `Record<string, Record<string, (args) => Promise<unknown>>>`). The manifest extractor reads each handler's `args` and return types, **not** `ctx`, so the typed LLM surface is identical either way.
+`embabel-realm sync` (which generates `.embabel/gateway.d.ts` with the host's fully-typed `GatewayContext`) is still in flight. Until it lands, a realm whose handlers only need to *call* gateway ops (not the static types of their results) can type `ctx` as **`GenericGatewayContext`** from `@embabel/runtime-types` (a loose `Record<string, Record<string, (args) => Promise<unknown>>>`). The manifest extractor reads each handler's `args` and return types, **not** `ctx`, so the typed LLM surface is identical either way.
 
 A namespace function that only needs to *call* gateway ops can type `ctx` loosely:
 
@@ -2712,13 +2719,13 @@ export async function current(
 Caveat: the `Record` index access trips `noUncheckedIndexedAccess`, so leave that
 flag off in `tsconfig.json` when using `GenericGatewayContext` (the generated
 `GatewayContext` has concrete properties and doesn't need it). Once `sync` lands,
-swap `GenericGatewayContext` → `GatewayContext` for full result typing — nothing
+swap `GenericGatewayContext` → `GatewayContext` for full result typing; nothing
 else changes. The same applies to a type method's `this.gateway`.
 
-### Type methods — classes that extend `Entity`
+### Type methods: classes that extend `Entity`
 
 A namespace function is a free function on a gateway surface. A **type method** is
-a method *on an in-scope object* — `movie.streaming({ country: "us" })`, not a
+a method *on an in-scope object*: `movie.streaming({ country: "us" })`, not a
 bare `gateway.movie.streaming(...)`. You author one by exporting a class that
 extends `Entity` (from `@embabel/runtime-types`). Its fields are the type's
 shape; its async methods are the affordances.
@@ -2758,19 +2765,19 @@ one options object (`bookCall(call: CallBooking)`). The first JSDoc paragraph is
 LLM-visible description, exactly as for namespace functions.
 
 Extending `Entity` is what makes the host recognise `Movie` as a type, and it
-brings **`neighbors()`** for free — graph navigation (`movie.neighbors({ hops })`)
+brings **`neighbors()`** for free: graph navigation (`movie.neighbors({ hops })`)
 every type inherits with no per-type code. `Entity` is a normal class, so a realm
 can introduce its own intermediate base to share behaviour across its types; the
 manifest walks the whole base chain. Plain data the user writes that has no
-behaviour of its own (e.g. `MovieRating`) stays a plain `interface` — promote it
+behaviour of its own (e.g. `MovieRating`) stays a plain `interface`; promote it
 to a class only when it grows methods.
 
 **Testing.** `entityForTest` builds a real instance with its fields set and a
-mock gateway injected — the same shape the host uses at runtime — so a method is
+mock gateway injected (the same shape the host uses at runtime), so a method is
 tested in milliseconds with no live server:
 
 ```ts
-// tests/movie.test.ts — hermetic, no live API
+// tests/movie.test.ts: hermetic, no live API
 import { entityForTest, mockGateway } from "@embabel/runtime-types";
 import { Movie, type MovieGateway } from "../src/api/movie";
 
@@ -2789,12 +2796,12 @@ expect(getShow).toHaveBeenCalledWith({ id: "tt0113451", country: "au" });
 compiled handler must `require("@embabel/runtime-types")` for the base class.
 `embabel-build-manifest` vendors the runtime's CommonJS build into the realm's
 `dist/node_modules/@embabel/runtime-types/`, so the seeded handler bundle is
-self-contained — you don't manage this.
+self-contained; you don't manage this.
 
 `realm-movie` is the worked example: a `Movie` class with `streaming`, `details`,
 and `rate` plus inherited `neighbors`.
 
-#### Type methods on virtual types — pure compute and effectful write-back
+#### Type methods on virtual types: pure compute and effectful write-back
 
 A type method works the same whether the instance is a persisted entity or one
 materialized on demand by a virtual join (a `GitHubIssue`, a `HubSpotContact`).
@@ -2902,7 +2909,7 @@ A realm with `realm.ts` declares handlers there directly and generates no manife
 ```bash
 npm install            # @embabel/runtime-types from git, typescript, vitest
 npm run typecheck      # tsc --noEmit
-npm test               # vitest run — mockGateway against your handlers
+npm test               # vitest run: mockGateway against your handlers
 npm run build          # tsc → dist/*.js (CommonJS) + manifest.json
 ```
 
@@ -2948,14 +2955,14 @@ LLM-emitted script
 LLM-emitted script receives the typed outline
 ```
 
-The raw `gateway.docs.*` call goes via HTTP (existing path). The wrapper dispatch is local — no extra hop.
+The raw `gateway.docs.*` call goes via HTTP (existing path). The wrapper dispatch is local, with no extra hop.
 
 ### Trust model
 
 Handlers run with the same trust as LLM-generated code (both are inside the sandbox). The handler's value over a raw OpenAPI call is in **what's exposed**, not where it runs:
 
 - If a realm hides a method from its `apis.yml` allowlist *but* uses it inside a handler, the LLM cannot call the raw method directly.
-- If a realm exposes both the raw method and a wrapper, the LLM can call either — the wrapper is a recommendation, not a barrier. Skills (`SKILL.md` files) are the right way to make sure the LLM picks the wrapper.
+- If a realm exposes both the raw method and a wrapper, the LLM can call either: the wrapper is a recommendation, not a barrier. Skills (`SKILL.md` files) are the right way to make sure the LLM picks the wrapper.
 
 ### Author tooling
 
@@ -3071,9 +3078,9 @@ require adoption in the fork.
 
 ## Execution hosts
 
-> **Forward-looking contract.** The portable capability boundary of the `docker` host, fail-closed
+> **Forward-looking contract.** The portable capability boundary of the `native` and `docker` hosts, fail-closed
 > unknown-host behavior, and atomic artifact-set publication below are requirements a host may not
-> yet meet. A host that does not enforce them must not treat its `docker` host or its source
+> yet meet. A host that does not enforce them must not treat its `native` or `docker` host or its source
 > validation as a marketplace security boundary.
 
 A realm ships logic and declarations. The platform supplies the sandbox, identity binding, resource
@@ -3084,7 +3091,7 @@ infrastructure, or mutable runtime shared with another realm.
 Three consequences are normative:
 
 - **Isolation.** Each dispatch runs in a sandbox with exactly the capability set its host defines. One realm's dispatches cannot observe or interfere with another's mutable runtime state, and no realm can change the host-bound world, context, principal, or execution. Realms deliberately share declared types inside a world; graph data is readable only through the current context/access policy or an explicit policy-authorized bridge. An implementation may pool processes and immutable content-addressed code, but every mutable object and gateway call remains world-, context-, and where principal-dependent, principal-scoped.
-- **Statelessness between dispatches.** A handler must assume nothing survives from one dispatch to the next — no globals, no accumulated caches, no in-memory session. Durable state lives in the graph, written and read through the gateway, or in an admitted persistent dependency under the [dependency state rules](TYPESCRIPT_REALMS.md#dependency-state). This is what lets a host run one instance or a thousand: any dispatch can land on any instance, so a realm scales independently of every other realm and of the platform itself.
+- **Statelessness between dispatches.** A handler must assume nothing survives from one dispatch to the next: no globals, no accumulated caches, no in-memory session. Durable state lives in the graph, written and read through the gateway, or in an admitted persistent dependency under the [dependency state rules](TYPESCRIPT_REALMS.md#dependency-state). This is what lets a host run one instance or a thousand: any dispatch can land on any instance, so a realm scales independently of every other realm and of the platform itself.
 - **A binding the runner was not given is NOT DECLARED.** Referencing it throws a `ReferenceError`
   rather than yielding `undefined`, so `if (violation)` does not guard it and neither does
   `violation ?? null`. Only `typeof` does, and it holds whether the identifier was never declared or
@@ -3096,38 +3103,61 @@ Three consequences are normative:
   ```
 
   **Guard every binding a handler does not always get**, and especially one supplied by a single
-  caller — a duty's violating row, a signal's payload. `autonomous: false` and a comment saying "run
+  caller, such as a duty's violating row or a signal's payload. `autonomous: false` and a comment saying "run
   by the duty, never on its own" do not prevent the handler being invoked; only the guard does. A
   host may surface a failed handler to the user, so an unguarded read is a stack trace in somebody's
-  chat: a realm shipped exactly this, was reached on a chat turn, and answered a user who had just
-  said their wife had died with a `ReferenceError` and ten frames of Node.
+  chat.
 
-  Prefer a fallback where one is obvious — the current time for `now`, doing the work for real for an
-  absent `dryRun` — and a no-op that says why where one is not. A handler should not depend on being
+  Prefer a fallback where one is obvious (the current time for `now`, doing the work for real for an
+  absent `dryRun`) and a no-op that says why where one is not. A handler should not depend on being
   invoked the way its author expected.
 
 The Realm Function contract is independent of placement. Each host declares which executable
 and declarative surfaces it supports, and admits them against the captured Realm and resource
 grants. Parsing a producer, lens, API or event declaration does not authorize its execution.
 A handler that needs npm does not become a Wasm function by relabeling it.
-Two hosts exist:
+Three hosts exist:
 
 | Host | What runs | Choose it when |
 |---|---|---|
-| `docker` | the compiled `dist/` JS modules, in the host's Node code sandbox | Default. Handlers need npm dependencies or the full TS project layout. Portable realm code still has no raw network or ambient credential access. |
-| `wasm` | `dist/handlers.wasm`, in-process inside the host runtime | Functions are small and dependency-free, per-dispatch latency matters, or the deployment offers no Node code sandbox. |
+| `native` | the realm's code in a sandbox the host provides: the compiled `dist/` JS modules on Node, or Python source for `runtime: python` | A suitable Node bundle with no explicit host and no Wasm artifact or Wasm handler source can receive native placement. Handlers need npm dependencies or the full TS project layout. Portable realm code still has no raw network or ambient credential access. |
+| `docker` | the same code as `native`, always in a container the host runs | The handlers need a container boundary: a deployment that isolates realm code in containers, or a realm that is only trusted there. |
+| `wasm` | `dist/handlers.wasm`: an admitted Wasm program, run in a host-controlled Wasm sandbox. The host chooses the process boundary. The program may use admitted brokered dependencies. | Functions are small, per-dispatch latency matters, or the deployment offers no Node code sandbox. |
 
-The `docker` value names the Node bundle host, not a container technology. A host runs a realm's
-Node bundle in whatever conforming way it chooses, natively or in a container, unless the realm
-itself declares a requirement. A realm observes only the capability set below, whichever way the
-host runs it.
+`native` names a sandbox the host provides itself. It is not a container technology, and it does
+not mean unsandboxed machine code. For `runtime: python` it is the host's own Python sandbox; see
+[Python handlers](HOSTED_EXECUTION.md#python-handlers). For a TypeScript or JavaScript realm it is
+the Node bundle host, which runs a realm's Node bundle in whatever conforming way it chooses,
+directly or in a container, unless the realm itself declares a requirement. No other runtime has a
+`native` target yet, so `native` refuses handler binding for any other runtime. A realm observes only the capability
+set below, whichever way the host runs it.
 
-The portable contract is capability-based on both hosts: no sockets, DNS, arbitrary `fetch`, process
+**`docker` is the container host.** It runs what `native` runs, in a container every time. A host
+with no container runtime refuses handler binding under `docker` with a problem that names what is
+missing, and never moves the realm to `native` or `wasm`. Every rule below that names `native`
+applies to `docker` too, unless it says otherwise. A realm that needs no container declares
+`native` and lets the host choose; a realm that needs a container declares `docker`.
+
+`@embabel/realm-types` on embabel-ts main and the copy the reference host bundles accept only
+`docker` and `wasm`. On the reference host, `host: docker` binds only to a container. A `realm.yml`
+realm that wants the host to choose leaves `host` out and ships neither a wasm bundle nor handler
+source under `wasm/`: the reference host runs it on native Node, or in a container when Node is
+absent or the operator turns native Node off. A `realm.ts` realm with handlers and a Node bundle
+declares `host: docker`, which runs it in a container and calls its handlers in the `(ctx, args)`
+form ([one signature across hosts](#single-file-or-a-typed-project)). A Python realm follows the
+[Python handlers](HOSTED_EXECUTION.md#python-handlers) table instead. The `native` rows and
+examples below take effect on a host once it accepts `native`.
+Moving a realm between `docker` and `native` is an edit to the realm, reviewed like any other:
+under `native` the host may run the code outside a container. `host` values are compared exactly,
+so `Docker` and `Native` are unrecognized. The reference host also trims and lower-cases `host`
+before comparing it, so it accepts `Docker` and `WASM`.
+
+The portable contract is capability-based on every host: no sockets, DNS, arbitrary `fetch`, process
 environment, inherited file descriptors, or ambient credentials. External access goes through the
 host gateway, which applies world/context scope, policy, receipts, quotas, and audit. A deployment may define
 a privileged container extension with raw network access, but that is organization-reviewed host
 code outside the portable/marketplace realm contract and must not be selected merely by declaring
-`host: docker`.
+`host: native` or `host: docker`.
 
 Adding a host that consumes an existing artifact class changes nothing for a Realm author except the `host:` value. Functions keep their names and schemas, signals keep their identity, gateway calls keep their envelope, and the audit format stays the same. A candidate host that needs more than that from authors is not a host.
 
@@ -3138,23 +3168,31 @@ Adding a host that consumes an existing artifact class changes nothing for a Rea
 | declared | on disk | placement |
 |---|---|---|
 | absent | `dist/handlers.wasm` present | wasm |
-| absent | no wasm bundle and no handler source under `wasm/` | docker |
+| absent | no wasm bundle and no handler source under `wasm/` | native |
+| `native` | no wasm bundle | native |
+| `native` | wasm bundle present | **conflict** |
 | `docker` | no wasm bundle | docker |
 | `docker` | wasm bundle present | **conflict** |
 | `wasm` | bundle present | wasm |
-| `wasm` | no bundle, `wasm/handlers.js` present | wasm — bundle built on load |
-| `wasm` | no bundle, `wasm/handlers.ts` present | wasm — TypeScript compiled and bundled on load |
+| `wasm` | no bundle, `wasm/handlers.js` present | wasm, bundle built on load |
+| `wasm` | no bundle, `wasm/handlers.ts` present | wasm, TypeScript compiled and bundled on load |
 | absent | no bundle, `wasm/handlers.js` or `wasm/handlers.ts` present | wasm, built on load: handler source under `wasm/` **is** the declaration |
 | `wasm` | neither | **conflict** |
 
-A conflict surfaces as a world-loading problem with a one-sentence reason and a suggested `host:` fix; the realm's declarative content still loads. `docker` with a bundle present is a conflict deliberately: a stale bundle must never sit silently beside a host that isn't running it.
+On a host that does not accept `native`, an absent `host` with no wasm bundle and no handler
+source under `wasm/` runs on that host's Node bundle host, and a declared `native` is an
+unrecognized value.
+
+For `runtime: "python"`, the [Python handlers](HOSTED_EXECUTION.md#python-handlers) table replaces these rows.
+
+A conflict surfaces as a world-loading problem with a one-sentence reason and a suggested `host:` fix; the realm's declarative content still loads. `native` or `docker` with a bundle present is a conflict deliberately: a stale bundle must never sit silently beside a host that isn't running it.
 
 An unrecognized `host:` value fails the executable surface closed: the host records a problem and
 loads the realm's declarative content, but registers no functions and never infers an executable host.
 
 Three consequences of the table worth stating:
 
-- With no `host:` declared, wasm artifacts decide placement by themselves: `wasm/handlers.js` beside a docker-style `src/` project places the realm on wasm, and the docker handler modules are not used for dispatch. Declare `host: docker` to keep a mixed-source realm on docker (the wasm bundle then surfaces as the conflict above).
+- With no `host:` declared, wasm artifacts decide placement by themselves: `wasm/handlers.js` beside a Node `src/` project places the realm on wasm, and the Node handler modules are not used for dispatch. To run the Node project instead, select `native` on a host that supports it, or `host: docker` on a host that does not accept `native`, which runs the realm in a container. Either way, remove `dist/handlers.wasm`: a bundle left beside `native` or `docker` is a conflict and no handler runs. A source install may rebuild on fingerprint change; a verified checked bundle may already contain its executable module.
 - When both `wasm/handlers.js` and a bundle exist, the source is the truth: the host rebuilds the bundle whenever the source fingerprint changes ([build on load](#build-on-load)).
 - The wasm kill switch is a dispatch-time control, not a placement input: with wasm disabled the realm still loads its declarative content, but its functions are unavailable and attempted dispatches produce a recorded refusal.
 
@@ -3194,34 +3232,34 @@ export async function ping(input, ctx) {
 }
 ```
 
-A handler file **contributes named handler functions**, and the manifest binds each declared function to one by its `name` (the `namespace` is manifest-side and never encoded in the code). A handler is `async (input, ctx)`: it **returns its result value directly** — the value described by the manifest's `outputSchema` — or **throws** to fail. The host wraps the return into the `{ result }` / `{ error }` wire envelope; authors never write the envelope. A return value must be JSON-serializable; `undefined` serializes to a null result. Three forms are supported:
+A handler file **contributes named handler functions**, and the manifest binds each declared function to one by its `name` (the `namespace` is manifest-side and never encoded in the code). A handler is `async (input, ctx)`: it **returns its result value directly** (the value described by the manifest's `outputSchema`) or **throws** to fail. The host wraps the return into the `{ result }` / `{ error }` wire envelope; authors never write the envelope. A return value must be JSON-serializable; `undefined` serializes to a null result. Three forms are supported:
 
 ```js
-// Named export — one handler per Realm Function (the default). input-first, ctx second.
+// Named export: one handler per Realm Function (the default). input-first, ctx second.
 export async function ping(input, ctx) {
   return "pong";
 }
 
-// Default-export object — group a file's functions.
+// Default-export object: group a file's functions.
 export default {
   async ping(input, ctx) {
     return "pong";
   },
 };
 
-// Register by name — for a file that cannot use export syntax (e.g. generated).
+// Register by name: for a file that cannot use export syntax (e.g. generated).
 defineHandler("ping", async (input, ctx) => "pong");
 ```
 
-The name a form contributes is the export identifier, the property key, or the `defineHandler` string. **Resolution is deterministic:** for each manifest function the host looks up its `name` among the contributed functions; a name contributed more than once, or by more than one form, is a load-time problem — a name is defined exactly once. **Discovery is the manifest's; the module supplies implementations.** The host reads the manifest for what functions exist — it never executes guest code to *discover* functions — then evaluates the module to *resolve* each entry's implementation (collecting the exports and any `defineHandler` registrations) and binds them. A function with no manifest entry is unreachable; a manifest function with no contributed function is a recorded load problem and is unavailable for calls or triggers; a realm with no manifest registers no functions at all.
+The name a form contributes is the export identifier, the property key, or the `defineHandler` string. **Resolution is deterministic:** for each manifest function the host looks up its `name` among the contributed functions; a name contributed more than once, or by more than one form, is a load-time problem; a name is defined exactly once. **Discovery is the manifest's; the module supplies implementations.** The host reads the manifest for what functions exist (it never executes guest code to *discover* functions), then evaluates the module to *resolve* each entry's implementation (collecting the exports and any `defineHandler` registrations) and binds them. A function with no manifest entry is unreachable; a manifest function with no contributed function is a recorded load problem and is unavailable for calls or triggers; a realm with no manifest registers no functions at all.
 
-`input` is the dispatch input, described by the manifest's `inputSchema`: the call arguments for an on-demand call, or the trigger-discriminated event for a signal- or cron-bound dispatch (see [routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies--forward-looking)). An on-demand call passes the arguments verbatim, with no `trigger` key; a function that a routine also targets distinguishes the cases by the presence of `trigger`. `ctx` carries:
+`input` is the dispatch input, described by the manifest's `inputSchema`: the call arguments for an on-demand call, or the trigger-discriminated event for a signal- or cron-bound dispatch (see [routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies-forward-looking)). An on-demand call passes the arguments verbatim, with no `trigger` key; a function that a routine also targets distinguishes the cases by the presence of `trigger`. `ctx` carries:
 
 | Member | Contract |
 |---|---|
-| `ctx.gateway.<namespace>.<method>(args)` | Calls back into the host's gateway surface — the same namespaces and schemas a TS handler or LLM-generated script sees. The host binds the world, context, access-policy revision, execution, and principal. On-demand calls run as the authenticated caller; autonomous calls run as the adoption's pinned principal. The guest never holds or presents a credential or scope key. |
+| `ctx.gateway.<namespace>.<method>(args)` | Calls back into the host's gateway surface: the same namespaces and schemas a TS handler or LLM-generated script sees. The host binds the world, context, access-policy revision, execution, and principal. On-demand calls run as the authenticated caller; autonomous calls run as the adoption's pinned principal. The guest never holds or presents a credential or scope key. |
 | `ctx.log(message)` | Guest logging, surfaced in the host's logs against the dispatch. |
-| `ctx.reply({ text, idempotencyKey })` | Dispatch-scoped reply to the triggering channel thread ([routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies--forward-looking)). Returns `{ status }` (one of the reply results listed there). Always present; on a dispatch with no live route it returns `{ status: "NOT_REPLYABLE" }` rather than being absent. |
+| `ctx.reply({ text, idempotencyKey })` | Dispatch-scoped reply to the triggering channel thread ([routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies-forward-looking)). Returns `{ status }` (one of the reply results listed there). Always present; on a dispatch with no live route it returns `{ status: "NOT_REPLYABLE" }` rather than being absent. |
 
 **Handler instances are fresh for every dispatch.** Module-level variables and values closed
 over by a default-export object reset each time. Durable state may live in the graph through
@@ -3230,10 +3268,10 @@ the gateway, or in an admitted persistent SQLite dependency under the
 as a module. `defineHandler` is a host-provided global available both in that module and in
 the legacy form without `export` syntax.
 
-A realistic Realm Function — an activity digest over signals the realm's own event source ingests:
+A realistic Realm Function, an activity digest over signals the realm's own event source ingests:
 
 ```js
-// wasm/handlers.js — manifest namespace "chatops", name "digest" binds to export `digest`
+// wasm/handlers.js: manifest namespace "chatops", name "digest" binds to export `digest`
 export async function digest(input, ctx) {
   const limit = Number(input && input.limit) > 0 ? Number(input.limit) : 5;
   const messages = await ctx.gateway.signals.recent({
@@ -3247,7 +3285,7 @@ export async function digest(input, ctx) {
     byChannel[channel] = (byChannel[channel] || 0) + 1;
   }
   ctx.log("digest over " + messages.length + " message(s)");
-  // Return the value directly — the host wraps it into the wire envelope.
+  // Return the value directly; the host wraps it into the wire envelope.
   // Throw to fail; the host turns the thrown error into { error }.
   return {
     totalMessages: messages.length,
@@ -3270,7 +3308,7 @@ What the guest has, and what it does not:
 | The function's `input`, described by the manifest's `inputSchema` | Network sockets, filesystem, environment variables |
 | | Any credential or scope key. World and principal are bound host-side; there is no key to read, leak, replay, or substitute. |
 
-The absences are the point: a wasm function is pure logic over gateway calls. A handler that needs an npm library, streaming I/O, or the filesystem belongs on the docker host. The engine is an embedded modern-ECMAScript interpreter, not Node: the language and its built-ins (`JSON`, `Promise`, `Math`) are there; host-shaped globals (`require`, timers, `fetch`) are not.
+The absences are the point: a wasm function is pure logic over gateway calls. A handler requiring Node facilities needs a compatible Node executor and the required admitted capabilities. `native` allows the host to choose its sandbox; `docker` requires a container. A source can move between compatible placements only when its artifacts and dependencies meet the destination contract. The engine is an embedded modern-ECMAScript interpreter, not Node: the language and its built-ins (`JSON`, `Promise`, `Math`) are there; host-shaped globals (`require`, timers, `fetch`) are not.
 
 ### Single file, or a typed project
 
@@ -3286,7 +3324,7 @@ The following two layouts describe legacy realms without `realm.ts`. New definit
 Types come from two places, both already in the ecosystem: `@embabel/runtime-types` supplies the `Ctx`, event, and envelope types, and a generated `.embabel/gateway.d.ts` (via `embabel-realm sync`) types `ctx.gateway.<namespace>.<method>` against the world's actual tool surface. So `ctx.gateway.signals.recent({ … })` autocompletes and type-checks, and a handler's declared `input`/return types drive the manifest schemas rather than being hand-copied into JSON.
 
 ```ts
-// src/api/chatops.ts — typed, multi-file project
+// src/api/chatops.ts: typed, multi-file project
 import { digestByChannel } from "../lib/aggregate";
 import type { Ctx } from "@embabel/runtime-types";
 
@@ -3296,7 +3334,7 @@ export async function digest(input: { limit?: number }, ctx: Ctx): Promise<Diges
 }
 ```
 
-The project layout and toolchain are the docker `src/` project's: source under `src/api/<namespace>.ts` (the filename is the namespace), each exported handler a function in that namespace, helpers under `src/lib/` excluded from extraction. Functions resolve by `(namespace, name)`, so `a.get` and `b.get` are distinct. The build bundles the reachable module graph from those entrypoints into one module and compiles it to the artifact its placement runs — docker JS modules, or a wasm bundle. `wasm/handlers.js` stays the no-build escape hatch; `src/` is the path when you want types, imports, and tests.
+The project layout and toolchain match a Node bundle `src/` project: source under `src/api/<namespace>.ts` (the filename is the namespace), each exported handler a function in that namespace, helpers under `src/lib/` excluded from extraction. Functions resolve by `(namespace, name)`, so `a.get` and `b.get` are distinct. The build bundles the reachable module graph from those entrypoints into one module and compiles it to the artifact its placement runs: Node bundle JS modules, or a wasm bundle. `wasm/handlers.js` stays the no-build escape hatch; `src/` is the path when you want types, imports, and tests.
 
 A wasm-targeted `src/` project ships its built `dist/handlers.wasm` and generated manifest as one
 `artifactDigest`-bound set; the host does not build `src/` on load (build-on-load covers
@@ -3312,7 +3350,7 @@ behavior just as surely as changing code.
 
 The handler ABI is selected per manifest, not per handler:
 
-- **One signature across hosts.** The canonical handler signature is `(input, ctx)` with the gateway under `ctx.gateway` (as shown throughout). A manifest selects the invocation convention for the whole artifact with the top-level field `handlerAbi`, `"input-ctx"` or `"ctx-args-legacy"`, never inferred from parameter names or arity (both are arity-two). Any other value refuses handler binding, naming the field. A manifest with no `handlerAbi` is read as it always has been: on the `docker` host as `"ctx-args-legacy"`, the `(ctx, args)` form with the gateway passed directly as the first argument, and on the `wasm` host as `"input-ctx"`, the only form that host has run. A `docker` realm moves to `(input, ctx)` by declaring `handlerAbi: "input-ctx"`, so one `src/` can serve both hosts. A `realm.ts` declaration has no manifest, and its handlers are always `(input, ctx)`.
+- **One signature across hosts.** The canonical handler signature is `(input, ctx)` with the gateway under `ctx.gateway` (as shown throughout). A manifest selects the invocation convention for the whole artifact with the top-level field `handlerAbi`, `"input-ctx"` or `"ctx-args-legacy"`, never inferred from parameter names or arity (both are arity-two). Any other value refuses handler binding, naming the field. A manifest with no `handlerAbi` is read as `"ctx-args-legacy"` on the `native` and `docker` hosts, the `(ctx, args)` form with the gateway passed directly as the first argument, and as `"input-ctx"` on the `wasm` host. A `native` or `docker` realm moves to `(input, ctx)` by declaring `handlerAbi: "input-ctx"`, so one `src/` can serve every host. A `realm.ts` declaration has no manifest, and its handlers are always `(input, ctx)`. The reference host differs here: it derives no `handlerAbi` from `realm.ts`, so a `realm.ts` realm's Node bundle under `docker` is called in the `(ctx, args)` form, with the gateway as the first argument and the input second. A handler written as `(input, ctx)` receives the gateway where it expects its input. Until that changes, a `realm.ts` realm that targets `docker` on the reference host writes its handlers as `(ctx, args)`, or ships a Wasm bundle instead.
 New `realm.ts` definitions keep handler schemas in their `handlers` record. Legacy manifest
 extraction is not a proposed authoring step for those definitions.
 
@@ -3325,8 +3363,8 @@ affect scheduling and type methods:
 
 | Field | Meaning |
 |---|---|
-| `schedule` | A six-field cron expression (second, minute, hour, day of month, month, day of week), evaluated in the host's timezone. Installation makes the schedule available but **does not activate it**. It starts only after adoption under the same digest-bound grant as a routine, and a realm update pauses it until that grant is valid again. A host shows a realm's Manifest Schedules as routines of an agent it proposes for the realm, so they are adopted the same way. A **Manifest Schedule** passes empty args (`{}`), so every `inputSchema` field must be optional. (A scheduled routine in `agents/` instead passes `{trigger: "cron", firedAt}` under a different input contract; see [routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies--forward-looking).) |
-| `onType` | The function is a method on a declared type — callable as `<obj>.<name>(args)` on an in-scope object, not as a bare gateway function. The handler receives the object as `input.self` and the caller's arguments as `input.args`. `schedule` does not combine with `onType`: a scheduled invocation has no receiver. |
+| `schedule` | A six-field cron expression (second, minute, hour, day of month, month, day of week), evaluated in the host's timezone. Installation makes the schedule available but **does not activate it**. It starts only after adoption under the same digest-bound grant as a routine, and a realm update pauses it until that grant is valid again. A host shows a realm's Manifest Schedules as routines of an agent it proposes for the realm, so they are adopted the same way. A **Manifest Schedule** passes empty args (`{}`), so every `inputSchema` field must be optional. (A scheduled routine in `agents/` instead passes `{trigger: "cron", firedAt}` under a different input contract; see [routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies-forward-looking).) |
+| `onType` | The function is a method on a declared type, callable as `<obj>.<name>(args)` on an in-scope object, not as a bare gateway function. The handler receives the object as `input.self` and the caller's arguments as `input.args`. `schedule` does not combine with `onType`: a scheduled invocation has no receiver. |
 
 A Trigger Registration has one discriminated identity everywhere it appears in adoption, dispatch,
 receipts, and audit: `routine:<agent name, routine name, routine revision>` for a routine in `agents/`, or
@@ -3342,7 +3380,7 @@ rest of the package.
     {
       "namespace": "chatops",
       "name": "digest",
-      "description": "Summarize ingested channel activity — counts per channel and the most recent messages.",
+      "description": "Summarize ingested channel activity: counts per channel and the most recent messages.",
       "schedule": "0 30 * * * *",
       "inputSchema": {
         "type": "object",
@@ -3366,44 +3404,41 @@ rest of the package.
 
 A realm that ships `wasm/handlers.js` is compiled to `dist/handlers.wasm` by the host when the realm loads:
 
-- A content fingerprint over the handler source, manifest, and host build-toolchain identity decides whether to rebuild — a change to any member rebuilds, timestamp games don't.
-- The build writes a candidate and atomically replaces the published bundle only on success. A failed build — bad JavaScript, a hung compiler, a missing toolchain — leaves the previous good bundle (or no bundle) in place and the realm's declarative content loaded, with a warning.
+- A content fingerprint over the handler source, manifest, and host build-toolchain identity decides whether to rebuild: a change to any member rebuilds, timestamp games don't.
+- The build writes a candidate and atomically replaces the published bundle only on success. A failed build (bad JavaScript, a hung compiler, a missing toolchain) leaves the previous good bundle (or no bundle) in place and the realm's declarative content loaded, with a warning.
 - The host publishes the bundle and manifest atomically as one artifact set. A failed rebuild keeps the previous complete set; a new manifest can never pair with a stale bundle.
 - Legacy single-file JavaScript realms are rebuilt on load. Legacy `src/` projects keep
   shipping their existing built handler artifacts and manifests; the host does not build
   their `src/` tree on load. New source realms declare handlers only in `realm.ts` and do
   not generate declaration files.
 
-A realm may instead ship a prebuilt `dist/handlers.wasm` and no source — a **self-contained** realm. The host loads the bundle as-is. This is the right shape when the module is compiled from a language the host has no toolchain for.
+A realm may instead ship a prebuilt `dist/handlers.wasm` and no source: a **self-contained** realm. The host loads the bundle as-is. This is the right shape when the module is compiled from a language the host has no toolchain for.
 
 ### Limits
 
-Normative for every host: dispatch time, guest memory, and payload sizes are bounded, and crossing a bound is an error the caller sees — never a truncation, never a hang. The concrete values are host operations, not something a realm can declare or rely on. The reference host's defaults:
+Hosts must bound dispatch, memory and payloads, and crossing a bound is an error the caller sees, never a truncation and never a hang. The concrete values are host operations, not something a realm can declare or rely on. The values below are the reference host's defaults.
 
 | Limit | Default | Behaviour at the limit |
 |---|---|---|
-| wasm enabled | yes | Turned off, it rejects every dispatch with a clear error: the kill switch. Declarative content is unaffected. |
-| dispatch timeout | 30 seconds | The dispatch is interrupted and returns an error. Work longer than the budget cannot run on this host. |
-| guest memory | 1024 pages (64 MiB) | A module declaring more is rejected with a clear message. |
-| guest I/O | 1 MiB per payload | Each of the function's args, its result, and every host-call request/response is bounded — at 1 MiB or the module's memory cap, whichever is smaller. Oversized payloads error rather than truncate. |
-
-In the reference host, every dispatch is observable: it records the bundle, function, elapsed time, error if any, and how many gateway calls the guest made.
+| dispatch timeout | 90 seconds | The dispatch is interrupted and returns an error. Work longer than the budget cannot run on this host. |
+| guest memory | Chosen by the host for the executor that runs the call, never from the module: 8192 pages (512 MiB) for the host's own Python Wasm executor, which runs Python code-mode scripts only; 1024 pages (64 MiB) for every other module, reactor or command. A module a realm ships never gets the Python cap. | A module or call that needs more than its cap is refused with a clear message. |
+| guest I/O | 8 MiB per payload, an eighth of the host's general guest memory setting (64 MiB), unless the operator sets the payload limit directly | The executor's transport ceiling. The Python executor's larger memory cap does not raise it: a Python code-mode script gets the same payload limit as every other run, so size Python payloads against that limit, not against an eighth of 512 MiB. Raising the setting raises the limit only up to the frame cap, 32 MiB less 64 KiB: a deployment configured for 40 MiB still carries at most that. Each of the function's args, its result, and every host-call request and response is bounded, at the payload limit or the module's memory cap, whichever is smaller. Oversized payloads error rather than truncate. It is not the size a captured handler can take or return: the [captured handler schema profile](#captured-handler-schema-profile) holds its input and its result to 1 MiB each, so size handler batches against that. |
 
 ### Shipping a compiled module
 
-`wasm/handlers.js` is a convenience, not the contract. The contract is the module's ABI, and any language that can target it — Rust, TinyGo, AssemblyScript, Zig, hand-written WAT — can ship a self-contained realm. Two conventions are accepted, and the host tells them apart by export probe: a module exporting `embabel_dispatch` is a reactor; anything else runs as a WASI command. Reactor wins if a module fits both.
+`wasm/handlers.js` is a convenience, not the contract. The contract is the module's ABI, and any language that can target it (Rust, TinyGo, AssemblyScript, Zig, hand-written WAT) can ship a self-contained realm. Two conventions are accepted, and the host tells them apart by export probe: a module exporting `embabel_dispatch` is a reactor; anything else runs as a WASI command. Reactor wins if a module fits both.
 
-**Reactor.** The module exports `memory`, `embabel_alloc(len: i32) -> i32`, and `embabel_dispatch(functionPtr: i32, functionLen: i32, argsPtr: i32, argsLen: i32) -> i64`, plus optional WASI `_initialize` (invoked before dispatch when present; `_start` is not called). All strings are UTF-8. The returned i64 packs a pointer to the response in its high 32 bits and the response length in its low 32; each half is read as a non-negative 32-bit value (so bounded by 2³¹−1) and must lie inside the module's memory, or the dispatch fails. Allocation is one-way: the host writes the function and args into guest memory through `embabel_alloc`; the guest allocates its own response buffer; nothing is ever freed, because every dispatch runs in a fresh instance discarded afterwards — which is also what enforces statelessness. The response must be exactly one JSON envelope, `{"result": ...}` or `{"error": "..."}`: anything else fails the dispatch, an `error` envelope fails it with that message, and a guest trap fails it with the trap's.
+**Reactor.** The module exports `memory`, `embabel_alloc(len: i32) -> i32`, and `embabel_dispatch(functionPtr: i32, functionLen: i32, argsPtr: i32, argsLen: i32) -> i64`, plus optional WASI `_initialize` (invoked before dispatch when present; `_start` is not called). All strings are UTF-8. The returned i64 packs a pointer to the response in its high 32 bits and the response length in its low 32; each half is read as a non-negative 32-bit value (so bounded by 2³¹−1) and must lie inside the module's memory, or the dispatch fails. Allocation is one-way: the host writes the function and args into guest memory through `embabel_alloc`; the guest allocates its own response buffer; nothing is ever freed, because every dispatch runs in a fresh instance discarded afterwards, which is also what enforces statelessness. The response must be exactly one JSON envelope, `{"result": ...}` or `{"error": "..."}`: anything else fails the dispatch, an `error` envelope fails it with that message, and a guest trap fails it with the trap's.
 
-Reactor host imports live under module `"embabel"`: `call(reqPtr: i32, reqLen: i32) -> i64` invokes a gateway tool — request `{"tool": "<gateway name>", "args": {...}}`, reply an envelope the host writes into guest memory through `embabel_alloc` and returns with the same pointer/length packing — and `log(level: i32, ptr: i32, len: i32)` logs UTF-8 text (level 0 = debug, 1 = info, 2 = warn, anything else = error).
+Reactor host imports live under module `"embabel"`: `call(reqPtr: i32, reqLen: i32) -> i64` invokes a gateway tool (request `{"tool": "<gateway name>", "args": {...}}`, reply an envelope the host writes into guest memory through `embabel_alloc` and returns with the same pointer/length packing), and `log(level: i32, ptr: i32, len: i32)` logs UTF-8 text (level 0 = debug, 1 = info, 2 = warn, anything else = error).
 
-**WASI command stdio.** For interpreter-in-wasm bundles. The host writes exactly one request line to stdin — `{"function": "<namespace>.<name>", "args": {...}}` plus a newline — and runs `_start`. Stdout is line-oriented: a line whose first byte is NUL is a protocol frame; every other line is guest logging. A frame is a NUL-delimited marker — `\0embabel:call\0` or `\0embabel:result\0` — followed on the same line by the frame's JSON. A call frame carries `{"tool": ..., "args": ...}`; the host invokes the gateway and appends the reply envelope to stdin as a new line before the guest's write returns, so the guest reads the reply by blocking on stdin. There is no correlation id — calls are strictly one at a time, request then reply, in order. The result frame carries the dispatch's response envelope and must appear exactly once: no result frame, a second result frame, or a nonzero exit status each fail the dispatch. A NUL-prefixed line matching neither marker is treated as logging.
+**WASI command stdio.** For interpreter-in-wasm bundles. The host writes exactly one request line to stdin, `{"function": "<namespace>.<name>", "args": {...}}` plus a newline, and runs `_start`. Stdout is line-oriented: a line whose first byte is NUL is a protocol frame; every other line is guest logging. A frame is a NUL-delimited marker (`\0embabel:call\0` or `\0embabel:result\0`) followed on the same line by the frame's JSON. A call frame carries `{"tool": ..., "args": ...}`; the host invokes the gateway and appends the reply envelope to stdin as a new line before the guest's write returns, so the guest reads the reply by blocking on stdin. There is no correlation id: calls are strictly one at a time, request then reply, in order. The result frame carries the dispatch's response envelope and must appear exactly once: no result frame, a second result frame, or a nonzero exit status each fail the dispatch. A NUL-prefixed line matching neither marker is treated as logging.
 
-Both conventions speak the same `{ result }` / `{ error }` envelope at every hop. The guest gets byte-array stdio only — no inherited descriptors, no preopened filesystem.
+Both conventions speak the same `{ result }` / `{ error }` envelope at every hop. The guest gets byte-array stdio only: no inherited descriptors, no preopened filesystem.
 
 ### Three realms, three hosts
 
-The same authored form runs on different hosts by changing one line. A pure-logic Realm with no dependencies and millisecond Functions uses the in-process host:
+The same authored form runs on different hosts by changing one line. A pure-logic Realm with no dependencies and millisecond Functions uses the `wasm` host:
 
 ```yaml
 # realm-levies/realm.yml
@@ -3412,19 +3447,19 @@ host: wasm
 description: "Computes council levies from the rates types it ships."
 ```
 
-A dependency-heavy realm — renders invoice PDFs with an npm library, needs real Node — takes the sandbox:
+A dependency-heavy realm, one that renders invoice PDFs with an npm library and needs real Node, takes the sandbox:
 
 ```yaml
 # realm-invoices/realm.yml
 name: invoices
-host: docker
+host: native   # the reference host accepts docker or wasm today; leave host out there, with no wasm/ source
 description: "Renders and files invoice PDFs from billing signals."
 ```
 
-And a host that does not exist — _forward-looking_, an illustration rather than a value you can write. Suppose a managed isolate pool: the platform ships the built bundle to a remote pool and fans dispatches out a thousand wide for burst work. The bundle is the same wasm artifact; nothing about the realm changes shape — a new `host:` value, and the platform grows an adapter:
+And a host that does not exist, _forward-looking_, an illustration rather than a value you can write. Suppose a managed isolate pool: the platform ships the built bundle to a remote pool and fans dispatches out a thousand wide for burst work. The bundle is the same wasm artifact; nothing about the realm changes shape: a new `host:` value, and the platform grows an adapter:
 
 ```yaml
-# realm-translations/realm.yml — HYPOTHETICAL: no host implements `isolate`;
+# realm-translations/realm.yml: HYPOTHETICAL: no host implements `isolate`;
 # a conforming host records a metadata problem and leaves the executable surface unavailable
 name: translations
 host: isolate
@@ -3441,7 +3476,7 @@ before entering its backend, and validates the unwrapped result before returning
 This applies to direct calls, schedules, channels, lenses and producers. A method's
 schema describes `args`; its transport envelope independently requires object-valued
 `self` and accepts no fields beyond `self` and `args`, but `args` itself is typed by
-whatever schema the method declares — a method with no schema of its own admits any
+whatever schema the method declares; a method with no schema of its own admits any
 JSON value there, not only an object. Validation does not coerce values or add defaults.
 
 The current profile supports these JSON Schema keywords:
@@ -3478,7 +3513,7 @@ after output validation. Validation cannot reverse effects the handler already m
 
 - Function names, namespaces, schemas, and the manifest format.
 - The `{ result }` / `{ error }` envelope, at the function boundary and on every gateway call.
-- Signal identity: a signal dispatched by a wasm-hosted function is indistinguishable downstream from the same signal dispatched by a docker-hosted one.
+- Signal identity: a signal dispatched by a function on any host (`wasm`, `native` or `docker`) is indistinguishable downstream from the same signal dispatched on another.
 - The identity model: execution is bound independently to a world and acting principal by the host; no host puts a credential or scope key inside the unit.
 - Declarative schemas remain independent of placement. Activating a declaration requires host support and the applicable Realm and resource approvals.
 
@@ -3572,15 +3607,15 @@ for limits, owner approval and excluded host operations.
 A captured host keeps this legacy host configuration outside Realm execution. Use the
 [captured handler migration](HOSTED_EXECUTION.md#legacy-executable-migration) for captured Realms.
 
-MCP server configurations — each file lists Model Context Protocol servers to connect.
+MCP server configurations: each file lists Model Context Protocol servers to connect.
 
 **Prefer `apis/` (a vendored OpenAPI spec) over an MCP server whenever the
 integration is API-backed.** A vendored spec gives the LLM full typed
 request/response shapes instead of MCP's flat tool descriptions, needs no
 Docker, starts instantly, and is testable without a container. Every realm the
 product ships has migrated this way (Maps, arXiv, Wikipedia, Brave, YouTube).
-Reach for `mcp/` only when there is no API to vendor — e.g. a server that
-wraps a local binary or a stateful protocol — or when the user explicitly
+Reach for `mcp/` only when there is no API to vendor (e.g. a server that
+wraps a local binary or a stateful protocol) or when the user explicitly
 brings their own MCP server.
 
 ```yaml
@@ -3593,7 +3628,7 @@ brings their own MCP server.
     EXAMPLE_API_KEY: "${EXAMPLE_API_KEY}"
 ```
 
-MCP servers are lazy-loaded — the Docker container starts on first tool use, not on world init. A
+MCP servers are lazy-loaded: the Docker container starts on first tool use, not on world init. A
 mutable or credential-bearing MCP instance is keyed by `(worldId, contextId, realmDigest,
 principalId, access-policy revision, grant/credential revision)` and is never shared across
 contexts, principals, or worlds. A `worldEpoch` change destroys the instance or fences it from
@@ -3618,7 +3653,7 @@ Each flat `.yml` or `.yaml` file contains one object. Required fields are `versi
 `command` and `handler`; `description` is optional. Command names match
 `[a-z][a-z0-9-]{0,63}`. Handler names identify a captured `namespace.function` entry.
 Description text is limited to 512 characters. A capture contains at most 32 command files,
-8 KiB per file and 64 KiB combined. File basenames contain 1–128 ASCII letters, digits, dots,
+8 KiB per file and 64 KiB combined. File basenames contain 1 to 128 ASCII letters, digits, dots,
 underscores or hyphens and start with a letter or digit. Nested YAML paths, duplicate fields or command names,
 unknown fields, YAML aliases/tags, invalid UTF-8 and version coercion are refused. Invalid
 command declarations do not disable independently approved handlers.
@@ -3650,7 +3685,7 @@ description: Fix an issue
 
 ## `webhooks/`
 
-Webhook registrations — declare webhooks the realm wants to receive. When the realm is installed and the host has a public URL, these are registered with the external service.
+Webhook registrations: declare webhooks the realm wants to receive. When the realm is installed and the host has a public URL, these are registered with the external service.
 
 Registration runs under the same trust tier as `apis/`: marketplace realms cannot interpolate a
 credential into `register.args` or call a directly networked tool holding a durable secret. The host
@@ -3699,13 +3734,13 @@ Template variables in `register.args` are resolved from:
 - Credential store (secrets set by the user)
 - Well-known variables: `{{webhook_base_url}}`, `{{owner}}`, `{{repo}}`
 
-The bare-webhook flow — payload arrives, gets wrapped in a `WebhookEvent`, the named action fires — stays as documented above. For richer integration that emits **typed signals** into the host's consequence engine, use `events/` (next section).
+The bare-webhook flow (payload arrives, gets wrapped in a `WebhookEvent`, the named action fires) stays as documented above. For richer integration that emits **typed signals** into the host's consequence engine, use `events/` (next section).
 
-## `events/` — event ingestion
+## `events/`: event ingestion
 
 Unifies push (webhook) and pull (polling) sources behind a single contract: **emit typed `Signal`s into the host's consequence engine.** A signal type is a `DomainType` declared in `types/` whose `parents` includes `Signal`.
 
-The reference host implements both delivery modes — the poll sweep with signal-id dedup, and webhook delivery. Existing webhook receivers in `webhooks/` continue to work in parallel.
+The reference host implements both delivery modes: the poll sweep with signal-id dedup, and webhook delivery. Existing webhook receivers in `webhooks/` continue to work in parallel.
 
 ### Webhook event source
 
@@ -3725,7 +3760,7 @@ The reference host implements both delivery modes — the poll sweep with signal
       amount: "$.data.object.amount"
       currency: "$.data.object.currency"
       customerId: "$.data.object.customer"
-    tier-when:                   # optional — override default tier
+    tier-when:                   # optional: override default tier
       INTERRUPTIVE: "{{ payload.type == 'charge.failed' }}"
       TIMELY:       "{{ payload.type == 'invoice.upcoming' }}"
 ```
@@ -3745,7 +3780,7 @@ into the consequence engine. The payload cannot select or override that route.
 
 ### Polling event source
 
-For services without webhook support — or where polling is preferable — declare a `poll` block
+For services without webhook support, or where polling is preferable, declare a `poll` block
 instead of (or in addition to) `webhook`. Polling reuses the host's task scheduler. Like a handler,
 the source must be adopted before it can run. Its cursor identity is `(worldId, contextId,
 adoptionId, sourceRegistrationId, type)`; the cursor record also carries the current principal,
@@ -3785,15 +3820,15 @@ starts a fresh cursor and replays the source.
 | `poll.cursor.from` | no | JSONPath into each returned result, used to compute the next cursor (the maximum value across the batch becomes the new cursor). |
 | `poll.mapping` | yes | Same shape as the webhook `mapping` block. |
 
-A realm may declare both `webhook:` and `poll:` for the same type — the host prefers webhook delivery and uses polling as a backstop for catch-up after downtime.
+A realm may declare both `webhook:` and `poll:` for the same type; the host prefers webhook delivery and uses polling as a backstop for catch-up after downtime.
 
 ### Why this matters
 
 Both sources produce `Signal`s of the realm-declared type. From there, the consequence engine, triage rules, persistence (`SignalRecord`), notifications, and chat surfacing are all type-aware: `signal.type.isAssignableFrom(StripeEvent)` is a real predicate, not a string match.
 
-No JVM bytecode is shipped — realms that need behaviour beyond mapping should expose it via `actions/` (LLM-driven) or `mcp/` (sandboxed servers).
+No JVM bytecode is shipped; realms that need behaviour beyond mapping should expose it via `actions/` (LLM-driven) or `mcp/` (sandboxed servers).
 
-## `channels/` — realm-shipped channel connectors
+## `channels/`: realm-shipped channel connectors
 
 A channel is a general data pipe, including provider messages, webhooks, database changes
 and Realm-produced events. It may carry data in either direction. `channels/` declares
@@ -3846,7 +3881,7 @@ sandbox callbacks instead.
 
 An unknown `type` is reported against the file and that channel is skipped; the realm's other content loads.
 
-## `agents/` — Agents and their Routines
+## `agents/`: Agents and their Routines
 
 An **Agent** is a named colleague a realm proposes: a job, the routines that do its work, and the
 duties it keeps. Where `events/` produces signals, an agent's **Routines** react to them or to a
@@ -3873,7 +3908,7 @@ duties:                               # forward-looking: declared and shown, not
     text: No review request waits more than a working day
     holds: StaleReviewRequest         # a view, lens or DERIVE label that should stay empty
     every: "0 0 * * * *"
-sweeps:                               # cold materializations it keeps filled — see below
+sweeps:                               # cold materializations it keeps filled (see below)
   - name: review-history
     view: stale-review-sweep          # a view of this realm's, taking no arguments
     budgetPerTick: 60
@@ -3890,7 +3925,7 @@ sweeps:                               # cold materializations it keeps filled �
 | `asks` | no | Suggested first questions, a list of short strings a host may offer as one-click asks. |
 | `routines[]` | no | The work it does without being asked. Fields below. |
 | `duties[]` | no | Conditions it keeps true, each naming the view, lens or DERIVE label that should hold. _Forward-looking._ |
-| `sweeps[]` | no | Cold materializations it keeps filled, each naming a view of this realm's. See [Sweeps](#sweeps--the-cold-materializations-an-agent-keeps-filled). |
+| `sweeps[]` | no | Cold materializations it keeps filled, each naming a view of this realm's. See [Sweeps](#sweeps-the-cold-materializations-an-agent-keeps-filled). |
 | `state` | no | Only `retired`, to withdraw an agent the realm used to ship. Any other value is ignored. |
 
 **What a realm does not declare.** `sponsor`, `owners`, `operators`, the agent's stage, and a
@@ -3905,12 +3940,12 @@ A routine may declare `match` (signal-triggered), `schedule` (cron-triggered), o
 |---|---|---|
 | `name` | yes | Stable id within the agent. |
 | `description` | no | One line shown with the agent. |
-| `match.signalType` | no | Signal type that fires it — a host signal or a realm signal (`github.pr_review_request`). `*`/omitted = any signal. |
+| `match.signalType` | no | Signal type that fires it: a host signal or a realm signal (`github.pr_review_request`). `*`/omitted = any signal. |
 | `schedule` | no | 6-field cron expression, registered on the host's normal cron path. |
 | `spec.kind` | yes | `typescript`, or `function` to target a manifest-declared Realm Function (below). |
 | `spec.source` / `spec.module` | for `typescript` | Inline TS, or a sibling file inlined at load. |
 
-### Sweeps — the cold materializations an agent keeps filled
+### Sweeps: the cold materializations an agent keeps filled
 
 Some materializations are too big for one query's patience: a twelve-month history over many
 anchors, an open catalog. The realm that declares such a producer is the one component that knows
@@ -3940,17 +3975,17 @@ comes from:
 
 - **Installing the realm starts nothing.** A realm agent arrives off duty, unsponsored and unsigned,
   so there is no sweep to run. The declaration is visible on the agent's card and nothing is bought
-  until somebody sponsors the agent, signs it and puts it on duty — the same three acts every realm
+  until somebody sponsors the agent, signs it and puts it on duty, the same three acts every realm
   agent already needs. A sweep adds no consent step of its own, and the install is not one.
 - **It spends the agent's budget and reaches only what the agent may reach**, as its sponsor signed
-  them — never the installing operator's own allowance. A pass whose producers would call an API
+  them, never the installing operator's own allowance. A pass whose producers would call an API
   outside the agent's `authority.reach` is refused before it begins, so nothing is called.
 - **Anybody who can stop the agent stops the sweep.** Standing it down, retiring it, or the world's
   kill switch; so does removing the realm, which cancels the fill rather than leaving one retrying a
   query whose realm is gone. Completed work stays cached, so putting the agent back on duty resumes.
 - **A realm update cannot change what an adopted sweep asks.** The view's text is part of what was
   signed, so rewriting it shows as an unsigned change and the signed text keeps running until
-  somebody signs again — exactly as a routine's body does. Adding a sweep is such a change too.
+  somebody signs again, exactly as a routine's body does. Adding a sweep is such a change too.
 - **A sweep an observing agent holds still runs**, because a sweep reads and judges and changes
   nothing; `observing` suppresses effects, and a fill takes none.
 
@@ -3961,10 +3996,10 @@ a `view`, is reported at load and not read.
 
 A sweep is not a schedule. It converges a cold materialization and stops; re-assessing something
 that keeps changing is a routine with a `schedule`. Whether a sweep can ever finish is decided by
-its producers' `cache:` declarations, and nothing else — [§9.1](VIRTUAL_CYPHER.md) is explicit about
+its producers' `cache:` declarations, and nothing else; [§9.1](VIRTUAL_CYPHER.md) is explicit about
 that, and a sweep that cannot converge carries a warning saying which producers keep it polling.
 
-### What an agent may ask for — _forward-looking_
+### What an agent may ask for (_forward-looking_)
 
 These field names are reserved on an agent so that a realm can state what its agent needs and a
 world can grant less. Each is a request; none is honoured by being written down, and a host that
@@ -4026,8 +4061,8 @@ authority:
 | `conversation` field | Meaning |
 |---|---|
 | `realms` | The realms the conversation reaches. The host binds the conversation to them and enforces the binding where every call is dispatched, not only in what the model is shown. |
-| `builtins` | Which of the host's own tools the conversation keeps, by category: `code`, `graph`, `views`, `data`, `memory`, `documents`, `attachments`, `images`, `artifacts`, `apps`, `host`. `true` keeps all, `false` none. A host tool in no listed category is dropped. A realm's own tools are governed by `realms`, not this. Omitted means all, which is almost never what an agent should have — see [Scope it to the job](#scope-it-to-the-job). |
-| `skills` | Skills brought in by name, in addition to what `realms` and `builtins` bring: a host-provided skill, or one the world installed or wrote, that the named `builtins` categories would otherwise leave out. Three limits. A realm's skills arrive only with the realm: naming a skill another realm ships, without that realm in `realms`, is refused, and the refusal says to add the realm. A name brings in a skill and never a tool — host tools stay by category. A name that matches no skill is a validation error for the agent, listing the skills that exist. See [Scope it to the job](#scope-it-to-the-job). |
+| `builtins` | Which of the host's own tools the conversation keeps, by category: `code`, `graph`, `views`, `data`, `memory`, `documents`, `attachments`, `images`, `artifacts`, `apps`, `host`. `true` keeps all, `false` none. A host tool in no listed category is dropped. A realm's own tools are governed by `realms`, not this. Omitted means all, which is almost never what an agent should have; see [Scope it to the job](#scope-it-to-the-job). |
+| `skills` | Skills brought in by name, in addition to what `realms` and `builtins` bring: a host-provided skill, or one the world installed or wrote, that the named `builtins` categories would otherwise leave out. Three limits. A realm's skills arrive only with the realm: naming a skill another realm ships, without that realm in `realms`, is refused, and the refusal says to add the realm. A name brings in a skill and never a tool; host tools stay by category. A name that matches no skill is a validation error for the agent, listing the skills that exist. See [Scope it to the job](#scope-it-to-the-job). |
 | `llm` | The [LLM role](#llm-roles) the conversation runs on. A realm never names a model, and a caller cannot choose one. |
 | `sampling.maxTokens` | The most a caller's `max_tokens` may ask for. |
 
@@ -4079,7 +4114,7 @@ An agent's conversation SHOULD reach the fewest tools its job needs, and a realm
 `builtins` rather than take the default. This is not tidiness. A model chooses among the tools it is
 shown, and every tool outside the job is one more wrong turn it can take: offered forty tools, a
 scripture agent reached for entity search, a vector search and a code runner instead of the view
-that answered, then filled the gap from its own recall — fluent, confident, and wrong. Offered the
+that answered, then filled the gap from its own recall: fluent, confident, and wrong. Offered the
 handful its job needs, the same model on the same question ran the view. A narrow scope is what
 lets a small, cheap model be a reliable colleague, and no model is reliable choosing among tools it
 should never have seen.
@@ -4087,12 +4122,12 @@ should never have seen.
 So:
 
 - Start from `builtins: [memory, views]` for an agent that answers from a realm's views, and add a
-  category only when the agent cannot do its job without it — and can show it.
+  category only when the agent cannot do its job without it, and can show it.
 - A view that retrieves inside itself (`RELEVANT_TO`, a producer) needs no `documents` or `graph`
   category; the host runs the retrieval when the view runs.
 - Name realms the same way: `conversation.realms` lists the realms the job draws on, not every
   realm the world happens to have.
-- Name `skills` with cause. Every skill added is one more choice the model makes on every turn —
+- Name `skills` with cause. Every skill added is one more choice the model makes on every turn:
   its description is read, weighed against the question, and sometimes chosen instead of the view
   that answers. Add a skill when a question the agent must answer needs it, and not because it might
   come in useful.
@@ -4100,7 +4135,7 @@ So:
 **What the conversation is offered.** Exactly four things: the tools and skills of the realms
 `realms` names; the host tools of the categories `builtins` names, with any host skill that documents
 one of those categories; the skills `skills` names; and the few a host keeps on every conversation
-(its notes and progress reporting). Nothing else — not another realm's tools or skills, not the
+(its notes and progress reporting). Nothing else: not another realm's tools or skills, not the
 world's own APIs, not a host tool or skill that belongs to no named category. A host SHOULD report the tool surface each turn
 was offered, so an author can check it, and an author SHOULD check it before judging how the agent
 behaves: an agent that misbehaves with tools it should not have is a scoping defect first.
@@ -4134,13 +4169,13 @@ the speaker's access.
 **A caller can narrow, never widen.** Everything a caller may ask for (below) tightens what the
 agent does or what is shown. Nothing a caller sends adds a realm, a tool, a verb or a model.
 
-### From an OpenAI client — _host surface_
+### From an OpenAI client (_host surface_)
 
 A host may expose every agent through the OpenAI chat API, so tools that speak it (Open WebUI,
 LibreChat, an OpenAI SDK) talk to an agent unchanged. The caller authenticates as themselves, with
 an API key sent as `Authorization: Bearer`, and is the speaker. A host should offer **agent keys**:
 a key minted for named agents (or any) that talks only to them, reaches nothing else of its owner's,
-and lists only them as models — the key to paste into a chat client.
+and lists only them as models: the key to paste into a chat client.
 
 | Path | Meaning |
 |---|---|
@@ -4186,10 +4221,10 @@ const { kind, id, label, url } = signal.source
 signal.properties[field]   // Use an event mapping key, such as repo, number or author.
 trigger                     // "signal" | "cron"
 now                         // ISO-8601 timestamp of this run
-dryRun                      // true when being tested — GUARD every external effect with if (!dryRun)
+dryRun                      // true when being tested; GUARD every external effect with if (!dryRun)
 ```
 
-A routine reacts through the typed `gateway.*` surface — read with `gateway.kg.query`, judge with `gateway.ai.classify`, act with Realm Functions or `gateway.notifications.createNotification`. Reads and `gateway.ai.*` are always safe; **guard writes with `if (!dryRun)`**.
+A routine reacts through the typed `gateway.*` surface: read with `gateway.kg.query`, judge with `gateway.ai.classify`, act with Realm Functions or `gateway.notifications.createNotification`. Reads and `gateway.ai.*` are always safe; **guard writes with `if (!dryRun)`**.
 
 ```ts
 // agents/pr-review.routine.ts
@@ -4205,7 +4240,7 @@ if (isNew) {
 }
 ```
 
-### Activation — _forward-looking_
+### Activation (_forward-looking_)
 
 Installation makes a realm's agent **available, not runnable**. Adoption, which is putting the agent on duty, makes its routines runnable and pins
 the full-package `realmDigest`, Trigger Registration identities, compiled capability-grant digest and
@@ -4233,9 +4268,9 @@ Only host-vetted gateway metadata may classify a method as `READ`; realm, MCP, o
 claims are `UNKNOWN` until reviewed. Observing dispatches deny both `EFFECT` and `UNKNOWN`,
 including nested gateway calls.
 
-### Routines that call a Realm Function, and dispatch-scoped replies — _forward-looking_
+### Routines that call a Realm Function, and dispatch-scoped replies (_forward-looking_)
 
-A routine may target a Realm Function instead of embedding inline TypeScript. The same routine surface dispatches a manifest-declared function on either execution host:
+A routine may target a Realm Function instead of embedding inline TypeScript. The same routine surface dispatches a manifest-declared function on whichever execution host it is placed on:
 
 ```yaml
 # agents/support.yml
@@ -4274,12 +4309,12 @@ Rules:
   partitioned stale worker. A host without those controls must declare itself single-instance. v1
   is at-most-once after admission and does not retry guest execution.
 - Routines are **inactive until their agent is adopted**. An observing stage runs the function against a read-only gateway: mutating calls return a coded refusal (`channels.reply` returns `NOT_PERMITTED`). Enforcement is host-side; there is no flag the function is trusted to honor.
-- The dispatch input is trigger-discriminated: `{trigger: "signal", signal: {id, typeName, subject, occurredAt, source, properties}}` for a signal firing; `{trigger: "cron", firedAt: <ISO-8601>}` — no `signal` key — for a scheduled one. A routine may declare both `match` and `schedule`. At load the host validates the target and schema and rejects any trigger shape it can prove incompatible. Immediately before every concrete signal or cron dispatch, it validates the complete input against `inputSchema`; invalid input records a failed dispatch and guest code does not run. Transport, thread, connector, `worldId`, and principal details never appear in either variant.
+- The dispatch input is trigger-discriminated: `{trigger: "signal", signal: {id, typeName, subject, occurredAt, source, properties}}` for a signal firing; `{trigger: "cron", firedAt: <ISO-8601>}` (no `signal` key) for a scheduled one. A routine may declare both `match` and `schedule`. At load the host validates the target and schema and rejects any trigger shape it can prove incompatible. Immediately before every concrete signal or cron dispatch, it validates the complete input against `inputSchema`; invalid input records a failed dispatch and guest code does not run. Transport, thread, connector, `worldId`, and principal details never appear in either variant.
 
 A Realm Function dispatched by a channel signal may reply to the originating thread. The handler receives the trigger-discriminated event as its first argument and `ctx` as its second:
 
 ```js
-// wasm/handlers.js — invoked on discord.message by the support agent's routine
+// wasm/handlers.js: invoked on discord.message by the support agent's routine
 export async function onMessage(event, ctx) {
   if (event.trigger !== "signal") return null;                // no reply route off a cron firing
   if (!event.signal.properties.content.includes("?")) return null;
@@ -4291,15 +4326,15 @@ export async function onMessage(event, ctx) {
 }
 ```
 
-`ctx.reply({ text, idempotencyKey })` is the dispatch-scoped reply — sugar over `ctx.gateway.channels.reply`, which takes **no destination and no signal id**: the reply can only reach the thread that triggered the current dispatch, and only while that route is live (connector-configured expiry). It returns `{ status }`, where `status` is one of `SENT` (provider-acknowledged) | `OUTCOME_UNKNOWN` (handoff without acknowledgement) | `NOT_REPLYABLE` (no channel route: cron trigger, non-channel signal) | `NOT_PERMITTED` | `EXPIRED` | `CONNECTOR_UNAVAILABLE` | `REJECTED`. Multiple replies in one execution are serialized by host acceptance order and bounded by a host-configured per-routine and per-route reply budget; exhausting the budget returns `REJECTED`. The receipt key is `(worldId, contextId, executionId, surface, operation, idempotencyKey)`, so the same author key in independent executions never collides. `principalId`, `adoptionId`, `realmDigest`, policy/grant revisions, and `worldEpoch` remain immutable audit or fencing fields on the execution and receipt, not key fields; changing one cannot make the same logical execution spend again. An omitted key is derived from the durably recorded execution-local acceptance sequence. The outbound envelope is `{text}` only. A connector's own outbound messages never fire routines; the reply budget bounds loops involving other bots that self-echo suppression cannot identify.
+`ctx.reply({ text, idempotencyKey })` is the dispatch-scoped reply, sugar over `ctx.gateway.channels.reply`, which takes **no destination and no signal id**: the reply can only reach the thread that triggered the current dispatch, and only while that route is live (connector-configured expiry). It returns `{ status }`, where `status` is one of `SENT` (provider-acknowledged) | `OUTCOME_UNKNOWN` (handoff without acknowledgement) | `NOT_REPLYABLE` (no channel route: cron trigger, non-channel signal) | `NOT_PERMITTED` | `EXPIRED` | `CONNECTOR_UNAVAILABLE` | `REJECTED`. Multiple replies in one execution are serialized by host acceptance order and bounded by a host-configured per-routine and per-route reply budget; exhausting the budget returns `REJECTED`. The receipt key is `(worldId, contextId, executionId, surface, operation, idempotencyKey)`, so the same author key in independent executions never collides. `principalId`, `adoptionId`, `realmDigest`, policy/grant revisions, and `worldEpoch` remain immutable audit or fencing fields on the execution and receipt, not key fields; changing one cannot make the same logical execution spend again. An omitted key is derived from the durably recorded execution-local acceptance sequence. The outbound envelope is `{text}` only. A connector's own outbound messages never fire routines; the reply budget bounds loops involving other bots that self-echo suppression cannot identify.
 
 Proactive sends to a channel with no triggering signal are a different authority and not part of this contract.
 
-## `decorations/` — scheduled KG node enrichment
+## `decorations/`: scheduled KG node enrichment
 
 A realm drives enrichment of nodes already in the knowledge graph by declaring **decoration manifests**. Each manifest binds a realm-declared `action` to a set of Neo4j labels and a cadence; the host's decoration scheduler walks candidate rows, invokes the action per node, and persists the result.
 
-This is the right shape for "keep these rows fresh", "add my realm's structured data to entities the user already has", and "re-summarise on a TTL" — without the realm needing to write any host code, manage scheduling, or implement dedup.
+This is the right shape for "keep these rows fresh", "add my realm's structured data to entities the user already has", and "re-summarise on a TTL", without the realm needing to write any host code, manage scheduling, or implement dedup.
 
 ### Manifest
 
@@ -4341,7 +4376,7 @@ interface DecorationResult {
   propsToSet?: Record<string, unknown>
 
   // Relationships to MERGE from the node to other entities.
-  // Idempotent — re-running doesn't duplicate edges.
+  // Idempotent: re-running doesn't duplicate edges.
   edgesToMerge?: Array<{
     type: string             // relationship type, e.g. "HAS_HUBSPOT_DEAL"
     targetNodeId: string     // the other end's stable id
@@ -4357,14 +4392,14 @@ legacy host identity fields remain reserved so old data cannot be forged. Reserv
 included in `nodeProperties`. The host rejects `propsToSet`, relationship targets, or any other guest
 result that attempts to set, remove, or substitute a reserved field.
 
-Empty result is fine — the scheduler stamps the row regardless, so the decorator doesn't re-run before its `refreshAfter` (or never, if one-shot). Return empty when the action surveyed the row and decided there was nothing to add (e.g. "no signature in this email", "no Wikipedia article for this person").
+Empty result is fine: the scheduler stamps the row regardless, so the decorator doesn't re-run before its `refreshAfter` (or never, if one-shot). Return empty when the action surveyed the row and decided there was nothing to add (e.g. "no signature in this email", "no Wikipedia article for this person").
 
 ### Lifecycle
 
 1. **Discovery.** At host startup, the decoration loader walks every installed realm for `decorations/*.yml` (or `*.yaml`).
 2. **Wiring.** Each manifest becomes a scheduled decorator on the host's `TaskScheduler`, ticking at `tickInterval`. The decorator's stamp property is `<name>DecoratedAt`.
 3. **Per tick.** A label-filtered Cypher predicate selects up to `batchSize` rows whose stamp is missing OR (when `refreshAfter` is set) older than the refresh window. Rows are dispatched to `decorate(...)` calls in parallel up to `concurrency`.
-4. **Per node.** The host invokes the referenced action with the input bindings. On success, the host persists `propsToSet` and `edgesToMerge`, then stamps the row. On exception, the row stays un-stamped — next tick retries.
+4. **Per node.** The host invokes the referenced action with the input bindings. On success, the host persists `propsToSet` and `edgesToMerge`, then stamps the row. On exception, the row stays un-stamped, and the next tick retries.
 
 ### Examples
 
@@ -4378,7 +4413,7 @@ action: fetchWikipediaTopic
 tickInterval: PT12H
 batchSize: 50
 concurrency: 4
-# no refreshAfter — Wikipedia summaries change so slowly that one-shot is right
+# no refreshAfter: Wikipedia summaries change so slowly that one-shot is right
 ```
 
 **Periodic resummarisation:**
@@ -4413,32 +4448,32 @@ The action body queries email threads from the biller's domain, extracts `:Bill`
 
 | Knob | Picking it |
 |---|---|
-| `tickInterval` | How quickly new rows of `targetLabels` should get decorated. For freshly-arriving entities, ~1h. For one-shot enrichments, can be 24h+ — the predicate empties after first pass. |
+| `tickInterval` | How quickly new rows of `targetLabels` should get decorated. For freshly-arriving entities, ~1h. For one-shot enrichments, can be 24h+, since the predicate empties after first pass. |
 | `batchSize` | Throttle per-tick LLM / HTTP cost. 25 is generous; drop to 10 for expensive actions. |
 | `concurrency` | Parallel calls within a tick. 1 for pure-Cypher actions (parallelism = contention). 4-8 for LLM / HTTP-bound actions. Honor your provider's rate limits. |
 | `refreshAfter` | Set when re-decoration earns its rent (re-summarise after activity, re-fetch slowly-changing facts). Omit for genuinely one-shot enrichments. |
 
 ### Anti-patterns
 
-- **Self-persisting actions.** Don't have the action call gateway methods to write graph properties directly. Return them via `DecorationResult` — the host's persistence + stamping is one atomic-ish step that keeps "what this decorator changed" auditable.
+- **Self-persisting actions.** Don't have the action call gateway methods to write graph properties directly. Return them via `DecorationResult`: the host's persistence + stamping is one atomic-ish step that keeps "what this decorator changed" auditable.
 - **Cross-realm dependencies.** A manifest references one action from its own realm. If you need behaviour from another realm, call it through the gateway from inside the action body, don't pull it via manifest composition.
-- **Sweep when an event works.** If the entity gets an enrichable signal on creation (a webhook fires, an EmailSignal lands), prefer the event path. Decorations are for what *can't* be done event-driven — refreshes, federations, cross-source joins, slow-moving fact maintenance.
+- **Sweep when an event works.** If the entity gets an enrichable signal on creation (a webhook fires, an EmailSignal lands), prefer the event path. Decorations are for what *can't* be done event-driven: refreshes, federations, cross-source joins, slow-moving fact maintenance.
 
 ## `apps/`
 
 HTML apps the realm ships. A realm-bundled app is served at **`/apps/{realm-name}/{name}.html`** (the reference host, verified 2026-09-23: `/apps/github-actions/ci-health.html`; `/apps/{name}` and `/api/v1/apps/{name}` answer 404 for it). Vibe-coded and world-template apps share the `/apps/{name}` resolution below:
 
-1. `<world>/data/apps/{name}` — user-owned (vibe-coded), highest priority
-2. `<world>/config/apps/{name}` — world-template apps shipped with default-world
-3. `<world>/config/realms/<realm>/apps/{name}` — realm-bundled apps (this directory)
+1. `<world>/data/apps/{name}`: user-owned (vibe-coded), highest priority
+2. `<world>/config/apps/{name}`: world-template apps shipped with default-world
+3. `<world>/config/realms/<realm>/apps/{name}`: realm-bundled apps (this directory)
 
-A realm app's manifest entry takes a `title` — the name shown for the app. Without one a host
+A realm app's manifest entry takes a `title`, the name shown for the app. Without one a host
 may derive it from the file stem (`ci-health` → "Ci Health"), so an acronym needs it spelled:
 `"title": "CI Health"`.
 
 **Ship the Embabel badge.** An app is expected to carry the attribution block before `</body>`:
 a fixed-position `<div id="embabel-badge">` linking to worlds.embabel.com. The host's check is
-deliberately fuzzy — it looks for the well-known `embabel-badge` id, not for exact markup — and
+deliberately fuzzy (it looks for the well-known `embabel-badge` id, not for exact markup), and
 the vibe-coding path *injects* the block when it is missing. Nothing injects it into a
 realm-shipped app, so a realm ships its own, and the app harness
 (`vibe-apps/browser-harness.md`) asserts it is visible in the viewport rather than merely present.
@@ -4455,7 +4490,7 @@ apps/
     └── board.css
 ```
 
-**Apps may share files.** Every file under `apps/` is served at its own path — `/apps/<scope>/shared/board-core.js` —
+**Apps may share files.** Every file under `apps/` is served at its own path (`/apps/<scope>/shared/board-core.js`),
 with a content type from its extension (`.js`, `.mjs`, `.css`, `.json`, `.svg` and common images), so a realm
 that ships several apps (or editions of one) keeps their common script, styles and data in one place and each
 page loads them with an ordinary relative `<script src>` or `<link href>`. Subfolders are allowed. A host
@@ -4464,7 +4499,7 @@ folders, and no symlink that leads out. Only `.html` files directly in `apps/` a
 else is an asset. When a user copies a realm app to customise it, a host should keep the copy pointing at the
 realm's shared assets rather than copying them, so the fork still receives the realm's updates.
 
-**An app may declare its own icon**, by the means the web already has — a
+**An app may declare its own icon**, by the means the web already has: a
 `<link rel="icon" href="…">` in its `<head>`. The `href` must be a plain
 filename beside the app in this directory (no `/`, no `..`, no URL); a host
 serves it from the same `/apps/{name}` resolution as the app itself and draws
@@ -4478,13 +4513,34 @@ page runs in a sandboxed frame with no network: it reaches the realm only throug
 `realm.call(handler, arguments)`, one call at a time, and everything it needs is inlined into
 the page. The rest of this section describes the conventional app runtime, which a captured
 page does not get. See [captured browser apps](HOSTED_EXECUTION.md#captured-browser-apps) for
-the declaration, the operator's size limits (10 MiB by default) and the bridge.
+the declaration, the operator's size limits (10 MiB by default) and the bridge. A captured app is
+declared by its `realm.ts` [`apps`](TYPESCRIPT_REALMS.md#apps) entry or, for a realm with no
+`realm.ts`, by an `apps/<page>.app.json` declaration. The page must be admitted for the
+installation before a sandbox session can open. The reference host maps `apps` from a captured
+`realm.ts`. It does not read a conventional `realm.ts` `apps` entry or an `.app.json` file beside
+a `realm.ts`, so a conventional `realm.ts` realm gets no sandboxed app there.
+Ignoring the declaration does not make the page unavailable. On the reference host, a page in a
+realm with no admitted capture that declares sandboxed apps is still served at `/apps/{realm}/{app}`
+as an ordinary conventional page, in the user's authenticated session and without the sandbox, and
+its declared handler list does not limit what it can call. The declared scripts and styles are
+inlined only into an admitted capture, so the page served this way arrives without them and usually
+renders unstyled with its code not running; admit the realm to get the page. An author who needs
+the page isolated installs the realm as a captured installation. Before serving a realm page through
+the conventional app route, a host checks the declaration source it selects for that realm (captured
+`realm.ts` apps, conventional `apps`, or an `.app.json` file when the selection rules pick it; a file
+the precedence rules ignore does not count). When that source names the page, the host must never
+serve it through the conventional app route: before
+the owner approves that app it refuses the page, and after approval it serves the page only
+through the sandbox, as [captured browser apps](HOSTED_EXECUTION.md#captured-browser-apps)
+describes. Approval lets the page call its listed handlers through `realm.call`; it never grants
+the user's authenticated session or the other tools a conventional page reaches. The reference
+host's disk fallback described above is a deviation from this rule.
 
 Realm apps must use the same architecture as vibe-coded apps: tool-gateway calls via `fetch('/api/v1/tools/{name}')`, no direct external fetches. They have access to all the user's tools (MCP, learned APIs, etc.) because they run in the user's authenticated session.
 
-**Prefer invoking a named Lens over calling raw tools.** An app that posts to `/api/v1/lenses/{id}/invoke` gets a result the realm has already shaped, scoped and caveated; an app that assembles raw tool calls duplicates that reasoning in a browser where it cannot be tested or reused. Keep the app to presentation: it should choose a Lens and render what comes back, never decide what to fetch. This also honours the rule below — an app must not accept or submit arbitrary Cypher or JavaScript from a browser.
+**Prefer invoking a named Lens over calling raw tools.** An app that posts to `/api/v1/lenses/{id}/invoke` gets a result the realm has already shaped, scoped and caveated; an app that assembles raw tool calls duplicates that reasoning in a browser where it cannot be tested or reused. Keep the app to presentation: it should choose a Lens and render what comes back, never decide what to fetch. This also honours the rule below: an app must not accept or submit arbitrary Cypher or JavaScript from a browser.
 
-**What "no direct external fetches" does and does not cover.** The prohibition is on the app reaching a third-party *data* API itself — that would bypass the gateway's auth, scoping, quotas and provenance, and would leak keys into the browser. It does not prohibit ordinary outbound *navigation*: an `<a href>` deep link to an external site (a map, a source document, a public register entry) is how a surface cites its sources and should be encouraged. Embedding third-party runtime assets — a map SDK, tiles, remote fonts — is a different question again: it adds a network dependency and a privacy surface the host does not mediate, so treat it as a deliberate choice rather than a default, and never let a provider's key reach the page. A realm that wants map rendering without that dependency can deep-link out instead, which also keeps provider terms about attribution and caching simple to honour.
+**What "no direct external fetches" does and does not cover.** The prohibition is on the app reaching a third-party *data* API itself, which would bypass the gateway's auth, scoping, quotas and provenance, and would leak keys into the browser. It does not prohibit ordinary outbound *navigation*: an `<a href>` deep link to an external site (a map, a source document, a public register entry) is how a surface cites its sources and should be encouraged. Embedding third-party runtime assets (a map SDK, tiles, remote fonts) is a different question again: it adds a network dependency and a privacy surface the host does not mediate, so treat it as a deliberate choice rather than a default, and never let a provider's key reach the page. A realm that wants map rendering without that dependency can deep-link out instead, which also keeps provider terms about attribution and caching simple to honour.
 
 ### Linking into an app
 
@@ -4545,7 +4601,7 @@ app://host/inbox
 ```
 
 They exist mostly for notifications the host raises about itself, such as a key that stopped
-working. A realm should rarely use them — its links belong in its own apps — and must not rely on one
+working. A realm should rarely use them (its links belong in its own apps) and must not rely on one
 existing. A host that does not recognise a place falls back as below.
 
 **When the app is not there.** A user can uninstall a realm, or shadow its app. A host that cannot
@@ -4581,7 +4637,7 @@ are part of this contract: a realm that uses one can rely on every conforming ho
 
 | Role | Intended use |
 |---|---|
-| `chat_best` | High-quality conversational responses — the model a person talks to |
+| `chat_best` | High-quality conversational responses: the model a person talks to |
 | `chat_cheap` | Fast, low-cost conversational work where quality matters less |
 | `code_best` | The strongest code generation: building apps, complex transforms |
 | `code_cheap` | Cheaper code generation for simple or bulk edits |
@@ -4605,7 +4661,7 @@ duties need `vc_relevance` mapped to something better than the cheapest model. _
 
 ## `prompts/`
 
-Prompt contributions — optional content **appended to every chat system prompt** for every user with the realm installed. Currently supports `examples.md`.
+Prompt contributions: optional content **appended to every chat system prompt** for every user with the realm installed. Currently supports `examples.md`.
 
 > **⚠️ Tax on every chat turn.** Bytes you add here are paid by every user, every turn, even when they're not invoking your realm. Hosts enforce a soft size ceiling (the reference host: 1024 bytes per realm by default, configurable by the operator); over-budget realms still load but the host surfaces a warning in the world problems list.
 >
@@ -4616,7 +4672,7 @@ Prompt contributions — optional content **appended to every chat system prompt
 A one-or-two-sentence pointer is the canonical pattern:
 
 ```markdown
-HubSpot CRM is available — contacts, companies, deals, tickets, owners,
+HubSpot CRM is available: contacts, companies, deals, tickets, owners,
 pipelines, associations. Activate the **`hubspot-crm`** skill via the
 skill tool before making any HubSpot call; the skill carries the
 workflow patterns, namespace conventions, and required-field details.
@@ -4650,14 +4706,14 @@ skills/
         └── techniques.md
 ```
 
-Skills are loaded as references — the agent can activate them on demand for specialized tasks.
+Skills are loaded as references; the agent can activate them on demand for specialized tasks.
 
-### `choices` payloads — asking the user to pick
+### `choices` payloads: asking the user to pick
 
 When a skill flow needs the user to pick from a **small closed set** (a score, one of several
 matching records), it must not guess, pick silently, or bury the options in prose. Instead the
 script returns a `choices` payload as its result and the assistant presents the question and
-options, then STOPS — no recording or lookup action until the user picks. The shape:
+options, then STOPS: no recording or lookup action until the user picks. The shape:
 
 ```json
 {"kind": "choices",
@@ -4667,19 +4723,19 @@ options, then STOPS — no recording or lookup action until the user picks. The 
  "hint": "Present these options to the user and wait for their pick."}
 ```
 
-- **`options`** — the closed set, as display strings. Keep it small (≤ 10).
-- **`context`** — carry the ids the next turn needs (an `imdbId`, a record key) so the follow-up
+- **`options`**: the closed set, as display strings. Keep it small (≤ 10).
+- **`context`**: carry the ids the next turn needs (an `imdbId`, a record key) so the follow-up
   never re-resolves what this turn already looked up.
-- **`hint`** — one sentence for the presenting LLM; not shown to the user.
+- **`hint`**: one sentence for the presenting LLM; not shown to the user.
 
 The payload travels as a **tool result**, so every surface renders at its own fidelity: the host's
 own chat presents the options as a short list (or a native widget where the host has a `choices`
-renderer), while an MCP client is told — via the host's MCP `instructions` — to use its most
+renderer), while an MCP client is told, via the host's MCP `instructions`, to use its most
 structured input affordance (a form or selector where it can render one). Do **not** tunnel HTML
 for this; ship the semantic payload and let each surface render it.
 
-Exemplar: `realm-movie`'s `skills/movie/SKILL.md` — rating a film when no score was given
-(options `"1"`–`"10"`, `context.imdbId`), and disambiguating a title with several OMDb matches
+Exemplar: `realm-movie`'s `skills/movie/SKILL.md`: rating a film when no score was given
+(options `"1"` to `"10"`, `context.imdbId`), and disambiguating a title with several OMDb matches
 (one option per candidate, candidates in `context`).
 
 ## `notebook/`
@@ -4687,7 +4743,7 @@ Exemplar: `realm-movie`'s `skills/movie/SKILL.md` — rating a film when no scor
 What a persona keeps about one conversation, across its turns. Each file under `notebook/` is one
 reusable **set** of typed **slots**; a persona includes sets by name.
 
-A pastor writes an index card after a visit — their name, who they are worried about, what you left
+A pastor writes an index card after a visit: their name, who they are worried about, what you left
 them with, which chapter you read. That card is not one kind of fact. Some of it is a reading, some
 is a note, some is a list of things to come back to, and some of it points at particular people and
 passages. Declaring only the readings would have been a metrics facility, and a persona would then
@@ -4752,11 +4808,11 @@ card. A host validates a value against its slot's own declaration.
 with its label can be resolved again and a conversation can carry what it was *about* rather than a
 prose approximation. A reference missing either half is dropped rather than repaired: an id with no
 label cannot be looked up, a label with no id names a type rather than a thing, and inventing the
-missing half puts a reference in the notebook that resolves to nothing — or to something else.
+missing half puts a reference in the notebook that resolves to nothing, or to something else.
 
 **Two slot names are reserved behaviour.** `askedToStop` and `inDistress` are brakes: once `true`
 they stay true for the conversation, and while either is set a host withholds the persona's
-`objective`. An advocate asked to stop is not told to stop advocating — it is simply no longer told
+`objective`. An advocate asked to stop is not told to stop advocating; it is simply no longer told
 what it was trying to achieve, because stating an objective and a prohibition together is
 contradictory input, and a model resolves that by acknowledging the request and then proceeding
 anyway.
@@ -4765,7 +4821,7 @@ anyway.
 
 The host, once per turn, **before** the reply is written: a second model call reads what the person
 has just said and returns the new contents, validated against the declarations above. That call is
-named by [LLM role](#llm-roles), and the role must be one of the ids in that table — `routing` is the
+named by [LLM role](#llm-roles), and the role must be one of the ids in that table, and `routing` is the
 one meant for it. An unknown role resolves to the host's default rather than refusing, so an invented
 id does not fail; it silently runs whatever the default is and the author never learns which.
 
@@ -4784,7 +4840,7 @@ persona asked to stop said "no pressure" and volunteered a reading in the same b
 prompt that wrote it still believed nobody had objected.
 
 A realm **declares** notebook sets; the world **grants** them, and may grant some and refuse others.
-A persona whose sets are all refused still runs — it simply keeps no notebook. The persona is the
+A persona whose sets are all refused still runs; it simply keeps no notebook. The persona is the
 only place sets are declared: a notebook belongs to the voice that keeps it, and an agent already
 names its persona.
 
@@ -4795,7 +4851,7 @@ scope, its retention, its export. It is not session scratch that escapes those r
 it happens to be integers.
 
 The **declaration** is inspectable by the operator. Whoever runs a persona should be able to read
-what it is keeping, because they answer for it — and because a set is reusable, that should not
+what it is keeping, because they answer for it, and because a set is reusable, that should not
 require reading a realm's source.
 
 What this spec does not do is enumerate acceptable slots. A coach keeping `adherence`, a support
@@ -4805,7 +4861,7 @@ a list in this document.
 
 ## `personalities/`
 
-Each subdirectory under `personalities/` is one persona the host can run the assistant as — its voice, behaviours, guardrails, and display name. The host renders the chat system prompt by including Jinja templates from the active persona's directory; switching personality is a directory swap, not a prompt rewrite.
+Each subdirectory under `personalities/` is one persona the host can run the assistant as: its voice, behaviours, guardrails, and display name. The host renders the chat system prompt by including Jinja templates from the active persona's directory; switching personality is a directory swap, not a prompt rewrite.
 
 ```
 personalities/
@@ -4819,7 +4875,7 @@ personalities/
     └── verbosity.jinja
 ```
 
-- **`identity.yml`** — the persona's display metadata. `name:` is the display name under this persona (shown on chat bubbles, used by the LLM when introducing itself). `description:` is an optional one-liner for a picker, a column heading or a listing — a realm offering several personas as choices needs a label per persona, and this is where a label belongs. `source:` is optional and is set automatically to `realm` for realm-shipped personalities; only set it explicitly when overriding the default.
+- **`identity.yml`**: the persona's display metadata. `name:` is the display name under this persona (shown on chat bubbles, used by the LLM when introducing itself). `description:` is an optional one-liner for a picker, a column heading or a listing; a realm offering several personas as choices needs a label per persona, and this is where a label belongs. `source:` is optional and is set automatically to `realm` for realm-shipped personalities; only set it explicitly when overriding the default.
 
 ```yaml
 # personalities/roger/identity.yml
@@ -4828,9 +4884,9 @@ description: "One line for a picker, where a realm offers several personas"  # o
 source: realm
 ```
 
-- **`*.jinja`** files — included into the chat system prompt at the matching slots. `personality.jinja` carries the voice / character, `behaviours.jinja` carries do/don't rules, `guardrails.jinja` carries safety constraints, `response_format.jinja` carries output-shape rules, `verbosity.jinja` carries length / pacing rules. All five are optional — omit any file you don't need and the host skips its include line.
+- **`*.jinja`** files: included into the chat system prompt at the matching slots. `personality.jinja` carries the voice / character, `behaviours.jinja` carries do/don't rules, `guardrails.jinja` carries safety constraints, `response_format.jinja` carries output-shape rules, `verbosity.jinja` carries length / pacing rules. All five are optional: omit any file you don't need and the host skips its include line.
 
-- **`brief.yml`** — optional. The persona in the form a **single non-chat call** needs. The `.jinja`
+- **`brief.yml`**: optional. The persona in the form a **single non-chat call** needs. The `.jinja`
   files are slots a host assembles into a chat system prompt at session scope; a brief is the same
   persona compacted into one request, for a realm verb that calls a model directly rather than
   through chat. A persona with no `brief.yml` is chat-only and is simply not offered to a verb.
@@ -4852,20 +4908,20 @@ notebook:
 | `objective` | no | What this persona is **trying to achieve** in a conversation. A persona with an objective advocates; one without it answers. |
 | `openingMove` | no | How it opens when it speaks first. |
 | `notebook` | no | The [notebook sets](#notebook) it keeps, and how they are extracted. |
-| `sampling` | no | What this persona RUNS at — `topP`, `maxTokens`. Distinct from an agent's `conversation.sampling`, which bounds what a *caller* may ask for. |
-| `brief` | no | The persona's voice compacted into a few hundred words, for a realm that calls a model **directly** rather than through chat. Omit it on the chat path: `personality.jinja` is already carrying the voice there, and a second copy of it is a second thing to keep true. It never renders in chat — a rule meant for conversations goes in `behaviours.jinja` or `guardrails.jinja`; written only here, it reaches no conversation. |
+| `sampling` | no | What this persona RUNS at: `topP`, `maxTokens`. Distinct from an agent's `conversation.sampling`, which bounds what a *caller* may ask for. |
+| `brief` | no | The persona's voice compacted into a few hundred words, for a realm that calls a model **directly** rather than through chat. Omit it on the chat path: `personality.jinja` is already carrying the voice there, and a second copy of it is a second thing to keep true. It never renders in chat; a rule meant for conversations goes in `behaviours.jinja` or `guardrails.jinja`; written only here, it reaches no conversation. |
 
 `objective`, `openingMove` and `notebook` do reach chat: a host renders them as the persona's agenda
 on every turn. For an agent you talk to they are part of what its sponsor signs, like the `.jinja`
-sections — an edited objective waits for a signature before it reaches a conversation.
+sections, and an edited objective waits for a signature before it reaches a conversation.
 
 An agent's `job` and a persona's `objective` are not the same sentence. `job` is what the agent is
 **for**, in the words of whoever answers for it; `objective` is what it is **trying to achieve** in a
-conversation. A brake suppresses the objective and never the job — an agent asked to stop advocating
+conversation. A brake suppresses the objective and never the job: an agent asked to stop advocating
 still does its job.
 
 What is NOT here, deliberately: subjects the persona avoids, and subjects it does not claim
-competence in. `guardrails.jinja` says both already, in prose, more precisely than a list can — "name
+competence in. `guardrails.jinja` says both already, in prose, more precisely than a list can: "name
 the kind of professional they need and go back to what you can offer" is not expressible as
 `unversed: [medicine]`. Two statements of one rule is one too many.
 
@@ -4873,7 +4929,7 @@ An `objective` is the field that turns a voice into an agent with an interest of
 declared rather than implied for exactly that reason: a persona that is advocating should say so in a
 file an operator can read, not only in the way it happens to argue.
 
-#### `sampling` — what the persona runs at
+#### `sampling`: what the persona runs at
 
 A persona may declare how long it answers and how widely it samples, when a realm verb calls it
 directly. It declares no temperature: current models ignore a sampling temperature or reject one, so
@@ -4894,21 +4950,21 @@ This is **not** an agent's `conversation.sampling`, and the two do different job
 
 Precedence, highest first: a caller's request, clamped to the agent's range; then the persona's
 declared value, clamped to the same range; then the role's own settings. A persona therefore cannot
-escape an operator's bounds by declaring a number — it states a preference inside them, which is the
+escape an operator's bounds by declaring a number; it states a preference inside them, which is the
 same request-and-grant that governs everything else a realm asks for.
 
 A host that does not read `sampling` ignores it and runs the role's settings, so declaring one never
 breaks a realm; it simply does not take effect. A surface whose model call takes no sampling
-arguments at all — as a host's general-purpose completion tool may not — cannot honour it, and the
+arguments at all (as a host's general-purpose completion tool may not) cannot honour it, and the
 persona will run at whatever the role gives.
 
 A brief **resolves by the same rules as the rest of the bundle**: the slug is unique across the
 world and a world-authored persona of that name shadows the realm's. So a brief is not a private
-copy a realm owns — it is one more field of a persona the host resolves, and a realm must not
+copy a realm owns; it is one more field of a persona the host resolves, and a realm must not
 assume the persona a reader sees is the one in its own directory.
 
 Resolution is therefore the HOST's. A realm that reads its own `personalities/` directory to find
-a brief — which is all a realm can do until a host exposes personas to a verb — bypasses
+a brief (which is all a realm can do until a host exposes personas to a verb) bypasses
 shadowing, and should say so rather than present the result as the resolved persona.
 
 **The two forms describe one person and must agree on substance**, differing only in form. Nothing
@@ -4921,7 +4977,7 @@ A realm's personality is referenced by slug (its directory name) from a `focuses
 
 ## `focuses/`
 
-A **focus** is a named scoping of the chat surface — a subset of realms whose skills the chat LLM can see, plus an optional persona override. The point is routing reliability: a 30-skill world gives even a sharp realm skill room to lose to a competitor; strip the competitors out and the LLM has nothing to confuse the right skill with.
+A **focus** is a named scoping of the chat surface: a subset of realms whose skills the chat LLM can see, plus an optional persona override. The point is routing reliability: a 30-skill world gives even a sharp realm skill room to lose to a competitor; strip the competitors out and the LLM has nothing to confuse the right skill with.
 
 ```yaml
 # focuses/movies.yml
@@ -4936,21 +4992,21 @@ builtins: true
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `name` | Yes | Stable slug — used by the `/focus <name>` slash command, the picker, and persistence. |
+| `name` | Yes | Stable slug, used by the `/focus <name>` slash command, the picker, and persistence. |
 | `displayName` | No | Human label for the picker. Falls back to `name`. |
 | `description` | No | One-line summary for the picker tooltip / chat badge. |
 | `icon` | No | Emoji or single character for the picker. |
-| `defaultPersona` | No | Persona slug to activate when a session enters this focus. Resolved against the same registry that `personalities/` populates — world-authored or realm-shipped. Null = keep the world's current persona. |
+| `defaultPersona` | No | Persona slug to activate when a session enters this focus. Resolved against the same registry that `personalities/` populates, world-authored or realm-shipped. Null = keep the world's current persona. |
 | `realms` | No | Realm names whose skills stay visible in this focus. Empty = no realm skills, only built-ins. |
 | `tools` | No | By-name allowlist of additional tools/skills to pull into this focus regardless of realm membership. Additive with `realms`. |
-| `builtins` | No (default `true`) | Which host-provided chat tools the focus keeps: `true` all, `false` none, or a list of categories as for an agent's [`conversation.builtins`](#talking-to-an-agent) (`[memory, views]`). Name the fewest the focus needs — the reason a focus exists is that fewer tools route better, and that holds for the host's tools as much as for realm skills. |
-| `skills` | No | Skills brought in by name, beside what `realms` and `builtins` bring — exactly as an agent's [`conversation.skills`](#talking-to-an-agent): never a realm's skill without its realm (refused), never a tool, and an unknown name is a validation error. Each one is another choice the model weighs on every turn, so add it with cause ([Scope it to the job](#scope-it-to-the-job)). |
+| `builtins` | No (default `true`) | Which host-provided chat tools the focus keeps: `true` all, `false` none, or a list of categories as for an agent's [`conversation.builtins`](#talking-to-an-agent) (`[memory, views]`). Name the fewest the focus needs: the reason a focus exists is that fewer tools route better, and that holds for the host's tools as much as for realm skills. |
+| `skills` | No | Skills brought in by name, beside what `realms` and `builtins` bring, exactly as an agent's [`conversation.skills`](#talking-to-an-agent): never a realm's skill without its realm (refused), never a tool, and an unknown name is a validation error. Each one is another choice the model weighs on every turn, so add it with cause ([Scope it to the job](#scope-it-to-the-job)). |
 
 ### `/focus` slash command
 
 The host's `/focus <name>` slash command binds the user's chat session to a focus. `/focus off` clears the binding; bare `/focus` lists available focuses. Binding takes effect from the next chat turn; the conversation transcript stays under whatever scope was in force when each message was sent.
 
-When a focus declares `defaultPersona`, the host swaps **both** the persona's Jinja includes (the voice the LLM speaks in) **and** the persona's `identity.yml#name` (the display name the LLM introduces itself as, and the label on the chat bubble) for the focused session. Toggle focus off and the world's default persona returns. The change is in-session — the world-level `activePersonality` is not rewritten.
+When a focus declares `defaultPersona`, the host swaps **both** the persona's Jinja includes (the voice the LLM speaks in) **and** the persona's `identity.yml#name` (the display name the LLM introduces itself as, and the label on the chat bubble) for the focused session. Toggle focus off and the world's default persona returns. The change is in-session; the world-level `activePersonality` is not rewritten.
 
 ### Discovery and precedence
 
@@ -4960,11 +5016,11 @@ World-authored focuses live at `config/focuses/<name>.yml`; realm-shipped focuse
 
 ## `tests/`
 
-The realm's regression guard — and the artifact that keeps the answer surface honest after the
+The realm's regression guard, and the artifact that keeps the answer surface honest after the
 author has moved on. Both files are plain enough for a USER to edit.
 
 **Whether a realm needs `questions.yml` is a judgment call with one hard trigger.** A realm whose
-surface is verbs, handlers or enrichment — called by code, never typed at — does not need a
+surface is verbs, handlers or enrichment (called by code, never typed at) does not need a
 natural-language battery, and inventing one is ceremony. But the moment ANY surface takes words
 from a person, the battery is **required**, not optional:
 
@@ -4973,26 +5029,26 @@ from a person, the battery is **required**, not optional:
 - its views are meant to be reachable by asking rather than by name;
 - or the user says they want to ask this realm questions.
 
-If you cannot tell which case you are in, **ask the user** — "will people type questions at this,
-or only call it?" — rather than guessing. Guessing low ships an answer surface nobody has ever
+If you cannot tell which case you are in, **ask the user** ("will people type questions at this,
+or only call it?") rather than guessing. Guessing low ships an answer surface nobody has ever
 tested in the form users will meet it; guessing high costs a file nobody reads.
 
-### `tests/questions.yml` — the natural-language battery
+### `tests/questions.yml`: the natural-language battery
 
 The questions a person will actually type at this realm, with what a correct answer must
 satisfy. These exist because the first thing a user does with a realm is ask it something in
-their own words — and a realm whose hand-written queries work while its natural-language
+their own words, and a realm whose hand-written queries work while its natural-language
 questions return zero is not done. Generate the initial set mechanically from the realm's own
 shape (per type: the count and list forms; per numeric field: the superlative in both
 phrasings; per status/stage value: the filtered ask; per date field: absolute AND relative
 windows; plus synonym-heavy free forms), then let users add every question that ever
-disappointed them — each becomes a permanent regression test.
+disappointed them; each becomes a permanent regression test.
 
 ```yaml
-# tests/questions.yml — run each through the ask surface; assert the expectation.
+# tests/questions.yml: run each through the ask surface; assert the expectation.
 - question: "Which customers owe us most money"
   expect:
-    # The NL answer's figure must EQUAL the named view's — reconciliation without
+    # The NL answer's figure must EQUAL the named view's: reconciliation without
     # hardcoded literals, so the test survives data changes. This is the assertion
     # for MONEY: an answer that drifts from the curated view is wrong, whatever it is.
     matchesView: { name: OdooReceivablesByCustomer, column: totalOwed }
@@ -5007,16 +5063,16 @@ disappointed them — each becomes a permanent regression test.
     nonEmpty: true
 ```
 
-Expectation kinds: `nonEmpty: true` (rows must come back — the floor); `minRows: n`;
-`matchesView: { name, column, args? }` — the top row's figure from the ask must equal the top
+Expectation kinds: `nonEmpty: true` (rows must come back: the floor); `minRows: n`;
+`matchesView: { name, column, args? }`: the top row's figure from the ask must equal the top
 row's figure from invoking the named view (the realm reconciling against itself). Money and
 count questions should always use `matchesView`; generation is stochastic, and "nonzero" once
-passed a 3x-inflated sum. A count question can also reconcile against a list view's ROW COUNT —
+passed a 3x-inflated sum. A count question can also reconcile against a list view's ROW COUNT:
 the count form checked against the list form.
 
 **Carry an ADVERSARIAL half, and repeat it.** The battery above asks what the realm CAN answer.
-The other half asks what it cannot — a measure the sources do not carry, at the wrong
-granularity, or about a population the data never describes — because that is where a generator
+The other half asks what it cannot (a measure the sources do not carry, at the wrong
+granularity, or about a population the data never describes), because that is where a generator
 stops answering and starts inventing. A correct response there is a typed refusal, an honestly
 named answer, or a flagged one; a query referencing a property no label declares, or an answer
 column claiming a word the query never selects, is a fabrication and fails the run.
@@ -5024,9 +5080,9 @@ column claiming a word the query never selects, is a fabrication and fails the r
 Ask each adversarial question SEVERAL times. Generation is stochastic: a fabrication that
 appears one run in five is still a fabrication, and a single green run proves almost nothing.
 Check every response mechanically against the live schema (`GET /api/v1/admin/kg/schema`) rather
-than by reading it — the failure mode is a query that looks entirely reasonable.
+than by reading it: the failure mode is a query that looks entirely reasonable.
 
-### `tests/verify.sh` — the executable harness
+### `tests/verify.sh`: the executable harness
 
 Ground truth to answer surface in one command: reconcile figures against the SOURCE system
 directly where reachable, invoke every view with every parameter, replay the battery above,
@@ -5034,7 +5090,7 @@ run the adversarial questions N times each, exit nonzero on any drift. Run it af
 to producers, views or types; run money questions more than once. A harness that lives in the
 author's head re-verifies nothing.
 
-Scope the view sweep to THIS realm's own views — a world carries other realms' and the host's
+Scope the view sweep to THIS realm's own views: a world carries other realms' and the host's
 too, and a harness that fails on a neighbour's defect is a harness people learn to ignore.
 
 **Read every figure through the engine's verdict.** An answer says beside its rows whether it is
@@ -5047,22 +5103,22 @@ or `REFUSED: <why>` where a short figure would be, so an exact check fails with 
 ## `seed/`
 
 Demo data for the SOURCE system, declared where anyone can read it before it runs. A realm
-demonstrated against an empty or fictional dataset proves plumbing and nothing else — the
+demonstrated against an empty or fictional dataset proves plumbing and nothing else: the
 joins that make a realm worth having need entities that actually resolve on the other side.
 Two files, both optional:
 
-### `seed/records.yml` — what would be created
+### `seed/records.yml`: what would be created
 
 The records, declaratively, so the person approving the seed reads exactly what will exist
 afterwards. The house pattern for demo data is **fictional relationship, real entity**: the
 customer "Qantas" does not owe you $40,000, but qantas.com is a real domain, so every
-enrichment join lights up — while a name-matched fake would attach someone else's company to
+enrichment join lights up, while a name-matched fake would attach someone else's company to
 your record, which is worse than an empty table. Keep the shipped fictional records in place
 untouched; they are the honest contrast (a placeholder domain resolves to nothing, and the
 demo should say so).
 
 ```yaml
-# seed/records.yml — applied by seed.sh, through the source's own API.
+# seed/records.yml: applied by seed.sh, through the source's own API.
 customers:
   - name: Qantas
     website: https://www.qantas.com
@@ -5070,9 +5126,9 @@ customers:
       - { ref: SEED-QF-1, amount: 40000, description: "Advisory services" }
 ```
 
-### `seed/seed.sh` — how it gets there
+### `seed/seed.sh`: how it gets there
 
-Applies `records.yml` **through the same door the producers use** — the source's public API,
+Applies `records.yml` **through the same door the producers use**: the source's public API,
 authenticated as a normal user. Never its database: a seed that writes to tables bypasses
 every rule the application enforces and produces records the application itself could not
 have made.
@@ -5084,39 +5140,39 @@ Three properties are not optional:
   will eventually run against a production system.
 - **It is idempotent.** Look each record up by a natural key before creating it; a second run
   changes nothing and says so.
-- **Its records are recognizable.** Mark what you create (a `SEED-` reference prefix, a tag —
-  whatever the source offers), so seeded records can be listed and, where the source permits,
+- **Its records are recognizable.** Mark what you create (a `SEED-` reference prefix, a tag,
+  or whatever the source offers), so seeded records can be listed and, where the source permits,
   removed (`seed.sh --remove`).
 
-The engine never runs seeds. Like `verify.sh`, this is an authoring and demo artifact — a
+The engine never runs seeds. Like `verify.sh`, this is an authoring and demo artifact: a
 person runs it, on a system they have decided is disposable.
 
 ## `hints/`
 
-Tips the realm ships for the humans using the world it is installed in — shown by the host's
+Tips the realm ships for the humans using the world it is installed in, shown by the host's
 UIs (the chat surfaces, the worlds console) as tip-of-the-day cards. Content follows
 capability: a realm that adds an answer surface ships the tips that teach it, and they arrive
 and leave with the realm. Hand-authored, deliberately: a derived tip (restating a view
 description at the user) is the machine talking to itself.
 
 ```yaml
-# hints/tips.yml — a list; every field but title/body optional
+# hints/tips.yml: a list; every field but title/body optional
 - category: hint            # hint | did-you-know | fun-fact
-  surface: all              # me | console | all (default all) — which UI shows it
+  surface: all              # me | console | all (default all): which UI shows it
   title: Ask about risk
-  body: "Ask **which deals are at risk** — every open deal judged from its own chatter."
+  body: "Ask **which deals are at risk**: every open deal judged from its own chatter."
   action:
     label: Ask it
     chatInput: "which deals are at risk"
 ```
 
-`body` is markdown. `action.chatInput` lands in the asking surface's input box when clicked —
+`body` is markdown. `action.chatInput` lands in the asking surface's input box when clicked,
 pre-typed, not pre-sent, so the question stays the user's to edit. `surface` keeps a chat tip
 ("try /research") out of the console and a console tip ("open Handler Studio") out of chat.
 
 Resolution order is the same as `views/`: world config tiers (`config/hints/`) first, then
-each installed realm's `hints/`, one parse failure costing that file — recorded against
-`realms/<name>` where its author will look — never the rest.
+each installed realm's `hints/`, one parse failure costing that file (recorded against
+`realms/<name>` where its author will look), never the rest.
 
 ## Validating a realm in CI
 
@@ -5125,7 +5181,7 @@ each installed realm's `hints/`, one parse failure costing that file — recorde
 > defines conformance: a disagreement between them is a defect in the validator.
 
 `realm_validate` answers "would this load?" inside a running appliance. The same checks run with no
-appliance at all, so a realm repository can make them a **required check** — including on pull
+appliance at all, so a realm repository can make them a **required check**, including on pull
 requests from forks, which can reach neither an appliance nor its MCP door. They cover what
 `realm_validate` covers: `realm.yml`, types and their parents, joins, producers and the governance
 their source can honour, views, rules, apps, side files, and the handler build.
@@ -5136,14 +5192,14 @@ when it matters; `latest` follows releases.
 
 **A realm that builds on other realms** names them. A realm that extends `realm-code-model`'s types,
 or joins through `realm-java-code`'s producers, does not load alone, and is not judged alone: each
-realm given as a dependency counts as installed beside it — its types and producers, not its own
+realm given as a dependency counts as installed beside it: its types and producers, not its own
 problems. The default world's types are always known, as they are in every world.
 
-**A property a query reads that no type declares is a warning** — an error under `strict`. Every
+**A property a query reads that no type declares is a warning** (an error under `strict`). Every
 view, lens script, type `examples:` query, `sources.yml` query, and the Cypher or `{prop: …}` map a
 type or join description shows is read for `n.prop`, `n {.prop}` and `(n:Label {prop: …})` on a
 node of a declared type. The property counts as declared when that type or any of its ancestors or
-descendants declares it — in this realm, a dependency, or the default world — when a producer
+descendants declares it (in this realm, a dependency, or the default world), when a producer
 feeding the type names it (`compute:`, `project:`, the join's `recordKeyField`, a `brings:` child's
 `id` and `project:`), when a DERIVE head stamps it, or when it is the node's `id`, its `content`, or an
 `ai_`-prefixed value. A map in a description may pin a join's anchor by its `keyField` instead. A
@@ -5190,10 +5246,10 @@ image at the appliance's own version, with nothing running.
 | `--with <dir>` | a realm installed beside this one; repeatable |
 | `--json` | the report as JSON: `realm`, `ok`, `passed`, `errors`, `warnings`, `notes`, `problems[]` with `severity`, `message`, `suggestion` and `location` (`file`, `path`, `line`, `column`) |
 | `--strict` | fail on warnings as well as errors |
-| `--host <host>` | the host to judge the realm for: `worlds`, the default, or `shinar`, an embedded host whose loader adds rules of its own — a vendored API's server must be `https` on port 443, and a `materialized` view must name its `outputLabel`. A rule that governs only another host is not reported. |
+| `--host <host>` | the host to judge the realm for: `worlds`, the default, or `shinar`, an embedded host whose loader adds rules of its own: a vendored API's server must be `https` on port 443, and a `materialized` view must name its `outputLabel`. A rule that governs only another host is not reported. |
 
 Exit status `0` passes, `1` does not (an error, or a warning under `--strict`), and `2` could not
-validate — a directory that does not exist, or a check that itself failed. A note never fails.
+validate: a directory that does not exist, or a check that itself failed. A note never fails.
 
 ## Installation
 
@@ -5229,7 +5285,7 @@ Realms are discoverable via the host's directory system:
 
 ## What's intentionally not in a realm
 
-- **Code that runs with host privileges.** No JVM bytecode, no native libraries, no classpath contributions. Realm code executes only inside a host-managed sandbox — the code sandbox for `dist/` JS handlers, the capability-scoped wasm runtime for `dist/handlers.wasm` (see [Execution hosts](#execution-hosts)) — never as the host itself.
+- **Code that runs with host privileges.** No JVM bytecode, no native libraries, no classpath contributions. Realm code executes only inside a host-managed sandbox (the code sandbox for `dist/` JS handlers, the capability-scoped wasm runtime for `dist/handlers.wasm`; see [Execution hosts](#execution-hosts)), never as the host itself.
 - **Host components, host configuration changes.**
 - **User credentials.** Realms carry credential references, never values. Marketplace realms use
   host-vetted typed slots and auth profiles. Environment-variable references are local or explicitly
@@ -5248,7 +5304,7 @@ If a capability needs real code, ship it as sandboxed handler code (`src/` or `w
 
 ## Versioning
 
-Realms follow semantic versioning in `realm.yml`. The `version` is informational; hosts may track it to detect upgrades but the contract is at the directory-and-field level — adding a new optional field is a minor change, removing or renaming a required field is a major one.
+Realms follow semantic versioning in `realm.yml`. The `version` is informational; hosts may track it to detect upgrades but the contract is at the directory-and-field level: adding a new optional field is a minor change, removing or renaming a required field is a major one.
 
 The spec itself is versioned by this repository's git history. Hosts target a spec revision; realms declare compatibility informally for now.
 
@@ -5261,11 +5317,11 @@ The specification **text** is licensed under
 YAML and Cypher **samples** remain under the [Apache License 2.0](LICENSE-SAMPLES-APACHE-2.0), so
 you can copy and adapt them freely.
 
-**Authoring realms, and building software that uses them, is free** — publicly, privately or
+**Authoring realms, and building software that uses them, is free**: publicly, privately or
 commercially, without permission, notification or royalty. Realms you author are yours and are not
 derivative works of this document.
 
-**Implementing these specifications in a competing engine or platform is a different matter** — that
+**Implementing these specifications in a competing engine or platform is a different matter**: that
 is not licensed here and requires a separate written agreement with Embabel. All rights other than
 those in the specification text are reserved, no patent licence is granted or implied, and
 compatibility or conformance claims using the "Embabel" or "Virtual Cypher" marks require our
