@@ -18,7 +18,9 @@ the owner has admitted, with separately approved capabilities. A conventional re
 of the [main specification](README.md). `apps`, `capturedLenses` and `watches` have the same
 form and rules in both profiles, so a conventional realm may declare them as this document
 specifies. The bundled `@embabel/realm-types` does not type them on a conventional realm
-yet, so its type check refuses them there until a later release. `triggers`, `queries`, `credentials`, `dataPipes`, `graphql`, `views`, `skills`
+yet, so its type check refuses them there until a later release. The reference host reads
+`capturedLenses` and `watches` from a captured realm's `realm.ts`; for a conventional realm all
+three are proposed, and the reference host does not read a conventional `apps` entry yet. `triggers`, `queries`, `credentials`, `dataPipes`, `graphql`, `views`, `skills`
 and `capabilities` use the captured profile here. `goals`, `producers`, `apis` and `channels`
 have different forms in the two profiles. A host must refuse a declaration in the wrong profile,
 naming the field.

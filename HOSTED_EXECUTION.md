@@ -745,7 +745,7 @@ import { defineRealm } from "@embabel/realm-types";
 export default defineRealm({
   name: "greeter",
   version: "0.1.0",
-  host: "native",
+  host: "native", // no host runs Python handlers yet
   runtime: "python",
   execution: "captured",
   handlers: {
@@ -902,7 +902,7 @@ needs a new `runtimeId`.
     },
     {
       "target": "example-wasm",
-      "runtimeId": "example-pyodide-0.27",
+      "runtimeId": "example-wasm-cpython-3.12",
       "packages": [
         {"name": "markdown-it-py", "version": "3.0.0", "filename": "markdown_it_py-3.0.0-py3-none-any.whl", "tags": ["py3-none-any"], "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"},
         {"name": "mdurl", "version": "0.1.2", "filename": "mdurl-0.1.2-py3-none-any.whl", "tags": ["py3-none-any"], "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
