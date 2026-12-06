@@ -16,6 +16,10 @@ guest to bypass those checks.
 consumers, dependencies, producers, graph queries, goals, lenses, watches, apps, write proposals,
 and the owner approvals each one needs.
 
+**Writing a captured realm in Python?** [Python handlers](HOSTED_EXECUTION.md#writing-a-python-handler)
+shows the `realm.ts` declaration, the handler signature, a call and its reply, and where the
+handler runs.
+
 **Exposing an existing application to worlds?** The
 [Realm Publishing Protocol](https://github.com/embabel-worlds/publisher) (proposal, Apache 2.0) lets an
 application declare its own types, lookups, verbs and identity bridges, so a world installs it from
@@ -241,7 +245,7 @@ tags:
 | `category` | No | What the realm is for: one id from the published list of categories. See [Category](#category). |
 | `tags` | No | Free-text keywords, for finding the realm. They are not its category. |
 | `maturity` | No | The author's own readiness claim: `experimental`, `beta`, `stable` or `deprecated`. Absent means the realm makes no claim — which is **not** a claim of being finished. See [Maturity](#maturity). |
-| `host` | No | Execution host for the Realm's Functions: `docker` (the Node bundle host, which needs no container) or `wasm`. Absent means the platform infers it from what's on disk. See [Execution hosts](#execution-hosts). |
+| `host` | No | Execution host for the Realm's Functions: `native` (a sandbox the host provides: Node, or Python for `runtime: python`) or `wasm`. `docker` is a deprecated alias of `native`; change it to `native`. Absent means the platform infers it (see [Placement](#placement)). See [Execution hosts](#execution-hosts). |
 | `capabilities` | No | Captured realms only. What the realm asks the owner to grant at admission beyond its handlers and resources. The one value is `model`, which asks for [the model call](HOSTED_EXECUTION.md#the-model-call). The owner may grant none of them. |
 | `optionalLabels` | No | Labels this realm's views read but do not need: each owned by a companion realm that may be absent, and read only under `OPTIONAL MATCH`. See [Optional labels](#optional-labels--reading-a-companion-realm-that-may-be-absent). |
 | `vocabulary` | No | A file the realm ships, relative to the realm root, listing the things it holds one per line, so a host can route a question that names one of them to this realm. See [Vocabulary](#vocabulary). |
@@ -3071,9 +3075,9 @@ require adoption in the fork.
 
 ## Execution hosts
 
-> **Forward-looking contract.** The portable capability boundary of the `docker` host, fail-closed
+> **Forward-looking contract.** The portable capability boundary of the `native` host, fail-closed
 > unknown-host behavior, and atomic artifact-set publication below are requirements a host may not
-> yet meet. A host that does not enforce them must not treat its `docker` host or its source
+> yet meet. A host that does not enforce them must not treat its `native` host or its source
 > validation as a marketplace security boundary.
 
 A realm ships logic and declarations. The platform supplies the sandbox, identity binding, resource
@@ -3114,20 +3118,35 @@ Two hosts exist:
 
 | Host | What runs | Choose it when |
 |---|---|---|
-| `docker` | the compiled `dist/` JS modules, in the host's Node code sandbox | Default. Handlers need npm dependencies or the full TS project layout. Portable realm code still has no raw network or ambient credential access. |
+| `native` | the realm's code in a sandbox the host provides: the compiled `dist/` JS modules on Node, or Python source for `runtime: python` | Default for TypeScript. Handlers need npm dependencies or the full TS project layout. Portable realm code still has no raw network or ambient credential access. |
 | `wasm` | `dist/handlers.wasm`, in-process inside the host runtime | Functions are small and dependency-free, per-dispatch latency matters, or the deployment offers no Node code sandbox. |
 
-The `docker` value names the Node bundle host, not a container technology. A host runs a realm's
-Node bundle in whatever conforming way it chooses, natively or in a container, unless the realm
-itself declares a requirement. A realm observes only the capability set below, whichever way the
-host runs it.
+`native` names a sandbox the host provides itself. It is not a container technology, and it does
+not mean unsandboxed machine code. For `runtime: python` it is the host's own Python sandbox; see
+[Python handlers](HOSTED_EXECUTION.md#python-handlers). For a TypeScript or JavaScript realm it is
+the Node bundle host, which runs a realm's Node bundle in whatever conforming way it chooses,
+directly or in a container, unless the realm itself declares a requirement. No other runtime has a
+`native` target yet, so it refuses handler binding there. A realm observes only the capability
+set below, whichever way the host runs it.
+
+**`docker` is a deprecated alias of `native`.** Earlier revisions of this specification named the
+native host `docker`. Change it to `native` now. The alias is meant to last one spec version, and
+ends only when a later revision of this specification says it is removed. Until then a host treats
+`host: docker` exactly as `host: native`, in placement, in conflicts and in every rule that names
+`native`, and shows the realm's owner a warning that asks for `native`. A host that targets the
+revision removing the alias treats `docker` as an unrecognized value, in a retained capture too:
+that capture fails closed at its next load until the owner approves one that says `native`.
+`docker` stays reserved after that, so no host or deployment gives it another meaning. `host`
+values are compared exactly, so `Docker` and `Native` are unrecognized. Replacing `docker` with
+`native` changes no placement and widens no grant. It is still an edit to the realm, reviewed like
+any other.
 
 The portable contract is capability-based on both hosts: no sockets, DNS, arbitrary `fetch`, process
 environment, inherited file descriptors, or ambient credentials. External access goes through the
 host gateway, which applies world/context scope, policy, receipts, quotas, and audit. A deployment may define
 a privileged container extension with raw network access, but that is organization-reviewed host
 code outside the portable/marketplace realm contract and must not be selected merely by declaring
-`host: docker`.
+`host: native`.
 
 Adding a host that consumes an existing artifact class changes nothing for a Realm author except the `host:` value. Functions keep their names and schemas, signals keep their identity, gateway calls keep their envelope, and the audit format stays the same. A candidate host that needs more than that from authors is not a host.
 
@@ -3138,23 +3157,25 @@ Adding a host that consumes an existing artifact class changes nothing for a Rea
 | declared | on disk | placement |
 |---|---|---|
 | absent | `dist/handlers.wasm` present | wasm |
-| absent | no wasm bundle and no handler source under `wasm/` | docker |
-| `docker` | no wasm bundle | docker |
-| `docker` | wasm bundle present | **conflict** |
+| absent | no wasm bundle and no handler source under `wasm/` | native |
+| `native` | no wasm bundle | native |
+| `native` | wasm bundle present | **conflict** |
 | `wasm` | bundle present | wasm |
 | `wasm` | no bundle, `wasm/handlers.js` present | wasm — bundle built on load |
 | `wasm` | no bundle, `wasm/handlers.ts` present | wasm — TypeScript compiled and bundled on load |
 | absent | no bundle, `wasm/handlers.js` or `wasm/handlers.ts` present | wasm, built on load: handler source under `wasm/` **is** the declaration |
 | `wasm` | neither | **conflict** |
 
-A conflict surfaces as a world-loading problem with a one-sentence reason and a suggested `host:` fix; the realm's declarative content still loads. `docker` with a bundle present is a conflict deliberately: a stale bundle must never sit silently beside a host that isn't running it.
+For `runtime: "python"`, the [Python handlers](HOSTED_EXECUTION.md#python-handlers) table replaces these rows.
+
+A conflict surfaces as a world-loading problem with a one-sentence reason and a suggested `host:` fix; the realm's declarative content still loads. `native` with a bundle present is a conflict deliberately: a stale bundle must never sit silently beside a host that isn't running it.
 
 An unrecognized `host:` value fails the executable surface closed: the host records a problem and
 loads the realm's declarative content, but registers no functions and never infers an executable host.
 
 Three consequences of the table worth stating:
 
-- With no `host:` declared, wasm artifacts decide placement by themselves: `wasm/handlers.js` beside a docker-style `src/` project places the realm on wasm, and the docker handler modules are not used for dispatch. Declare `host: docker` to keep a mixed-source realm on docker (the wasm bundle then surfaces as the conflict above).
+- With no `host:` declared, wasm artifacts decide placement by themselves: `wasm/handlers.js` beside a Node `src/` project places the realm on wasm, and the Node handler modules are not used for dispatch. Declare `host: native` to keep a mixed-source realm on the native host (the wasm bundle then surfaces as the conflict above).
 - When both `wasm/handlers.js` and a bundle exist, the source is the truth: the host rebuilds the bundle whenever the source fingerprint changes ([build on load](#build-on-load)).
 - The wasm kill switch is a dispatch-time control, not a placement input: with wasm disabled the realm still loads its declarative content, but its functions are unavailable and attempted dispatches produce a recorded refusal.
 
@@ -3270,7 +3291,7 @@ What the guest has, and what it does not:
 | The function's `input`, described by the manifest's `inputSchema` | Network sockets, filesystem, environment variables |
 | | Any credential or scope key. World and principal are bound host-side; there is no key to read, leak, replay, or substitute. |
 
-The absences are the point: a wasm function is pure logic over gateway calls. A handler that needs an npm library, streaming I/O, or the filesystem belongs on the docker host. The engine is an embedded modern-ECMAScript interpreter, not Node: the language and its built-ins (`JSON`, `Promise`, `Math`) are there; host-shaped globals (`require`, timers, `fetch`) are not.
+The absences are the point: a wasm function is pure logic over gateway calls. A handler that needs an npm library, streaming I/O, or the filesystem belongs on the native host. The engine is an embedded modern-ECMAScript interpreter, not Node: the language and its built-ins (`JSON`, `Promise`, `Math`) are there; host-shaped globals (`require`, timers, `fetch`) are not.
 
 ### Single file, or a typed project
 
@@ -3296,7 +3317,7 @@ export async function digest(input: { limit?: number }, ctx: Ctx): Promise<Diges
 }
 ```
 
-The project layout and toolchain are the docker `src/` project's: source under `src/api/<namespace>.ts` (the filename is the namespace), each exported handler a function in that namespace, helpers under `src/lib/` excluded from extraction. Functions resolve by `(namespace, name)`, so `a.get` and `b.get` are distinct. The build bundles the reachable module graph from those entrypoints into one module and compiles it to the artifact its placement runs — docker JS modules, or a wasm bundle. `wasm/handlers.js` stays the no-build escape hatch; `src/` is the path when you want types, imports, and tests.
+The project layout and toolchain match a native-host `src/` project: source under `src/api/<namespace>.ts` (the filename is the namespace), each exported handler a function in that namespace, helpers under `src/lib/` excluded from extraction. Functions resolve by `(namespace, name)`, so `a.get` and `b.get` are distinct. The build bundles the reachable module graph from those entrypoints into one module and compiles it to the artifact its placement runs: native-host JS modules, or a wasm bundle. `wasm/handlers.js` stays the no-build escape hatch; `src/` is the path when you want types, imports, and tests.
 
 A wasm-targeted `src/` project ships its built `dist/handlers.wasm` and generated manifest as one
 `artifactDigest`-bound set; the host does not build `src/` on load (build-on-load covers
@@ -3312,7 +3333,7 @@ behavior just as surely as changing code.
 
 The handler ABI is selected per manifest, not per handler:
 
-- **One signature across hosts.** The canonical handler signature is `(input, ctx)` with the gateway under `ctx.gateway` (as shown throughout). A manifest selects the invocation convention for the whole artifact with the top-level field `handlerAbi`, `"input-ctx"` or `"ctx-args-legacy"`, never inferred from parameter names or arity (both are arity-two). Any other value refuses handler binding, naming the field. A manifest with no `handlerAbi` is read as it always has been: on the `docker` host as `"ctx-args-legacy"`, the `(ctx, args)` form with the gateway passed directly as the first argument, and on the `wasm` host as `"input-ctx"`, the only form that host has run. A `docker` realm moves to `(input, ctx)` by declaring `handlerAbi: "input-ctx"`, so one `src/` can serve both hosts. A `realm.ts` declaration has no manifest, and its handlers are always `(input, ctx)`.
+- **One signature across hosts.** The canonical handler signature is `(input, ctx)` with the gateway under `ctx.gateway` (as shown throughout). A manifest selects the invocation convention for the whole artifact with the top-level field `handlerAbi`, `"input-ctx"` or `"ctx-args-legacy"`, never inferred from parameter names or arity (both are arity-two). Any other value refuses handler binding, naming the field. A manifest with no `handlerAbi` is read as it always has been: on the `native` host as `"ctx-args-legacy"`, the `(ctx, args)` form with the gateway passed directly as the first argument, and on the `wasm` host as `"input-ctx"`, the only form that host has run. A `native` realm moves to `(input, ctx)` by declaring `handlerAbi: "input-ctx"`, so one `src/` can serve both hosts. A `realm.ts` declaration has no manifest, and its handlers are always `(input, ctx)`.
 New `realm.ts` definitions keep handler schemas in their `handlers` record. Legacy manifest
 extraction is not a proposed authoring step for those definitions.
 
@@ -3384,7 +3405,7 @@ Normative for every host: dispatch time, guest memory, and payload sizes are bou
 |---|---|---|
 | wasm enabled | yes | Turned off, it rejects every dispatch with a clear error: the kill switch. Declarative content is unaffected. |
 | dispatch timeout | 30 seconds | The dispatch is interrupted and returns an error. Work longer than the budget cannot run on this host. |
-| guest memory | 1024 pages (64 MiB) | A module declaring more is rejected with a clear message. |
+| guest memory | Chosen by the host from the realm's `runtime` and placement, never from the module: 8192 pages (512 MiB) for the host's own Python Wasm executor, on a host that runs Python on Wasm; 1024 pages (64 MiB) for every other module, reactor or command. A module a realm ships never gets the Python cap. | A module or call that needs more than its cap is refused with a clear message. |
 | guest I/O | 1 MiB per payload | Each of the function's args, its result, and every host-call request/response is bounded — at 1 MiB or the module's memory cap, whichever is smaller. Oversized payloads error rather than truncate. |
 
 In the reference host, every dispatch is observable: it records the bundle, function, elapsed time, error if any, and how many gateway calls the guest made.
@@ -3417,7 +3438,7 @@ A dependency-heavy realm — renders invoice PDFs with an npm library, needs rea
 ```yaml
 # realm-invoices/realm.yml
 name: invoices
-host: docker
+host: native
 description: "Renders and files invoice PDFs from billing signals."
 ```
 
@@ -3478,7 +3499,7 @@ after output validation. Validation cannot reverse effects the handler already m
 
 - Function names, namespaces, schemas, and the manifest format.
 - The `{ result }` / `{ error }` envelope, at the function boundary and on every gateway call.
-- Signal identity: a signal dispatched by a wasm-hosted function is indistinguishable downstream from the same signal dispatched by a docker-hosted one.
+- Signal identity: a signal dispatched by a wasm-hosted function is indistinguishable downstream from the same signal dispatched by a native-hosted one.
 - The identity model: execution is bound independently to a world and acting principal by the host; no host puts a credential or scope key inside the unit.
 - Declarative schemas remain independent of placement. Activating a declaration requires host support and the applicable Realm and resource approvals.
 
