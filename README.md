@@ -245,7 +245,7 @@ tags:
 | `category` | No | What the realm is for: one id from the published list of categories. See [Category](#category). |
 | `tags` | No | Free-text keywords, for finding the realm. They are not its category. |
 | `maturity` | No | The author's own readiness claim: `experimental`, `beta`, `stable` or `deprecated`. Absent means the realm makes no claim — which is **not** a claim of being finished. See [Maturity](#maturity). |
-| `host` | No | Execution host for the Realm's Functions: `native` (a sandbox the host provides: Node, or Python for `runtime: python`) or `wasm`. `docker` is a deprecated alias of `native`; [Execution hosts](#execution-hosts) says when to change it. Absent means the platform infers it (see [Placement](#placement)). See [Execution hosts](#execution-hosts). |
+| `host` | No | Execution host for the Realm's Functions: `native` (a sandbox the host provides: Node, or Python for `runtime: python`), `docker` (the same code, always in a container) or `wasm`. Absent means the platform infers it (see [Placement](#placement)). See [Execution hosts](#execution-hosts). |
 | `capabilities` | No | Captured realms only. What the realm asks the owner to grant at admission beyond its handlers and resources. The one value is `model`, which asks for [the model call](HOSTED_EXECUTION.md#the-model-call). The owner may grant none of them. |
 | `optionalLabels` | No | Labels this realm's views read but do not need: each owned by a companion realm that may be absent, and read only under `OPTIONAL MATCH`. See [Optional labels](#optional-labels--reading-a-companion-realm-that-may-be-absent). |
 | `vocabulary` | No | A file the realm ships, relative to the realm root, listing the things it holds one per line, so a host can route a question that names one of them to this realm. See [Vocabulary](#vocabulary). |
@@ -3114,11 +3114,12 @@ The Realm Function contract is independent of placement. Each host declares whic
 and declarative surfaces it supports, and admits them against the captured Realm and resource
 grants. Parsing a producer, lens, API or event declaration does not authorize its execution.
 A handler that needs npm does not become a Wasm function by relabeling it.
-Two hosts exist:
+Three hosts exist:
 
 | Host | What runs | Choose it when |
 |---|---|---|
 | `native` | the realm's code in a sandbox the host provides: the compiled `dist/` JS modules on Node, or Python source for `runtime: python` | Default for TypeScript. Handlers need npm dependencies or the full TS project layout. Portable realm code still has no raw network or ambient credential access. |
+| `docker` | the same code as `native`, always in a container the host runs | The handlers need a container boundary: a deployment that isolates realm code in containers, or a realm that is only trusted there. |
 | `wasm` | `dist/handlers.wasm`, in-process inside the host runtime | Functions are small and dependency-free, per-dispatch latency matters, or the deployment offers no Node code sandbox. |
 
 `native` names a sandbox the host provides itself. It is not a container technology, and it does
@@ -3129,26 +3130,22 @@ directly or in a container, unless the realm itself declares a requirement. No o
 `native` target yet, so it refuses handler binding there. A realm observes only the capability
 set below, whichever way the host runs it.
 
-**`docker` is a deprecated alias of `native`.** Earlier revisions of this specification named the
-native host `docker`. Change it to `native` once the host and authoring types accept it: the
-reference host and every published `@embabel/realm-types` accept only `docker` and `wasm` today, so a realm
-keeps `docker` there until they do. The alias is meant to last one spec version, and
-ends only when a later revision of this specification says it is removed. Until then a host treats
-`host: docker` exactly as `host: native`, in placement, in conflicts and in every rule that names
-`native`, and shows the realm's owner a warning that asks for `native`. A host that targets the
-revision removing the alias treats `docker` as an unrecognized value, in a retained capture too:
-that capture fails closed at its next load until the owner approves one that says `native`.
-`docker` stays reserved after that, so no host or deployment gives it another meaning. `host`
-values are compared exactly, so `Docker` and `Native` are unrecognized. Replacing `docker` with
-`native` changes no placement and widens no grant. It is still an edit to the realm, reviewed like
-any other.
+**`docker` is the container host.** It runs what `native` runs, in a container every time. A host
+with no container runtime refuses handler binding under `docker` with a problem that names what is
+missing, and never moves the realm to `native` or `wasm`. Every rule below that names `native`
+applies to `docker` too, unless it says otherwise. A realm that needs no container declares
+`native` and lets the host choose. The reference host and every published `@embabel/realm-types`
+accept only `docker` and `wasm` today, so a realm keeps `docker` there until they accept `native`.
+Changing `docker` to `native` lets the host run the code outside a container, so it is an edit to
+the realm, reviewed like any other. `host` values are compared exactly, so `Docker` and `Native`
+are unrecognized.
 
 The portable contract is capability-based on both hosts: no sockets, DNS, arbitrary `fetch`, process
 environment, inherited file descriptors, or ambient credentials. External access goes through the
 host gateway, which applies world/context scope, policy, receipts, quotas, and audit. A deployment may define
 a privileged container extension with raw network access, but that is organization-reviewed host
 code outside the portable/marketplace realm contract and must not be selected merely by declaring
-`host: native`.
+`host: native` or `host: docker`.
 
 Adding a host that consumes an existing artifact class changes nothing for a Realm author except the `host:` value. Functions keep their names and schemas, signals keep their identity, gateway calls keep their envelope, and the audit format stays the same. A candidate host that needs more than that from authors is not a host.
 
@@ -3162,6 +3159,8 @@ Adding a host that consumes an existing artifact class changes nothing for a Rea
 | absent | no wasm bundle and no handler source under `wasm/` | native |
 | `native` | no wasm bundle | native |
 | `native` | wasm bundle present | **conflict** |
+| `docker` | no wasm bundle | docker |
+| `docker` | wasm bundle present | **conflict** |
 | `wasm` | bundle present | wasm |
 | `wasm` | no bundle, `wasm/handlers.js` present | wasm — bundle built on load |
 | `wasm` | no bundle, `wasm/handlers.ts` present | wasm — TypeScript compiled and bundled on load |
@@ -3170,7 +3169,7 @@ Adding a host that consumes an existing artifact class changes nothing for a Rea
 
 For `runtime: "python"`, the [Python handlers](HOSTED_EXECUTION.md#python-handlers) table replaces these rows.
 
-A conflict surfaces as a world-loading problem with a one-sentence reason and a suggested `host:` fix; the realm's declarative content still loads. `native` with a bundle present is a conflict deliberately: a stale bundle must never sit silently beside a host that isn't running it.
+A conflict surfaces as a world-loading problem with a one-sentence reason and a suggested `host:` fix; the realm's declarative content still loads. `native` or `docker` with a bundle present is a conflict deliberately: a stale bundle must never sit silently beside a host that isn't running it.
 
 An unrecognized `host:` value fails the executable surface closed: the host records a problem and
 loads the realm's declarative content, but registers no functions and never infers an executable host.

@@ -734,7 +734,7 @@ host names the profiles it supports in its [host support statement](#host-suppor
 
 Three words keep one meaning here. The **runtime** is the realm's guest language (`runtime:
 "python"`). The **target** is where its handlers run, which `host` names: Wasm or the host's own
-Python sandbox (`"native"`). The **executor** is the host component that runs handlers on a target.
+Python sandbox (`"native"`, or `"docker"` in a container). The **executor** is the host component that runs handlers on a target.
 
 ### Writing a Python handler
 
@@ -784,7 +784,8 @@ changes `host`.
 
 | `host` | Target for `runtime: "python"` |
 | --- | --- |
-| `"native"`, or its deprecated alias `"docker"` | The host's own Python sandbox, run by an executor the host selects and provisions. Never Wasm or Node |
+| `"native"` | The host's own Python sandbox, run by an executor the host selects and provisions. Never Wasm or Node |
+| `"docker"` | The host's own Python sandbox in a container. A host with no container runtime refuses binding |
 | `"wasm"` | Wasm, through the host's Python Wasm executor |
 | absent | Wasm, when `entry` is omitted or is `wasm/handlers.py` |
 
@@ -965,7 +966,7 @@ other. For the matching record, the host also checks:
 - **Compatibility.** Each wheel has at least one tag the pair supports, and its `Requires-Python`,
   when present, admits the runtime's Python version. A wheel built for one operating system and
   CPU, whose platform tag is not `any` (for example `manylinux_2_17_x86_64`), is admitted only on
-  the native target: `host: "native"`, or its alias `"docker"`. A provided entry is admitted only
+  the native target: `host: "native"` or `"docker"`. A provided entry is admitted only
   on Wasm, and only when the runtime's inventory pins that exact name and version.
 - **Wasm numerics.** A Python Wasm runtime is a 32-bit target, so a result that depends on the
   platform word size can differ from 64-bit CPython. On Wasm, an entry for a distribution the
