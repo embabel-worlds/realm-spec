@@ -520,7 +520,12 @@ The host checks at installation:
 - Up to 16 fixed headers, each named `X-...` and holding at most 1,024 printable ASCII
   characters, with no `${` substitution. Two header names that differ only in case are refused.
   Authors cannot override `User-Agent`; the host owns it except when the admitted authentication
-  scheme uses that header for its key.
+  scheme uses that header for its key. Proposed: an entry may also set `User-Agent` as one of its
+  fixed headers, under the same value rules, for a provider that refuses a generic client name,
+  for example `"User-Agent": "notes-realm/1.0 (+https://example.com/notes)"`. It is fixed in the
+  capture, so a handler cannot change it, and each operation's approval covers it. An entry
+  whose authentication scheme puts its key in `User-Agent` cannot also set it. When neither the
+  authentication scheme nor a fixed header supplies `User-Agent`, the host sends its own.
 
 Each operation is approved by the owner on its own, reads and writes under separate grants; see
 [captured API operations](HOSTED_EXECUTION.md#captured-api-operations) for what the host does on
@@ -1505,7 +1510,7 @@ work around it. The future declaration still belongs in `realm.ts`.
 | Dependencies | [Dependencies](#dependencies), including sources, methods, state and explicit batch limits of evidence. Bundled npm requirements have [legacy-only declaration status](HOSTED_EXECUTION.md#backends-and-dependencies). |
 | Types and properties | [Declaring types](DECLARING_TYPES.md#typescript-object-declarations), including visibility and property validation. Complete population, method/retrieval defaults, examples/perspective selection, value enumeration and cardinality interactions remain unspecified. Existing lifecycle, spine and hub semantics are not removed because an SDK omits their fields. |
 | Producers and joins | [Captured producers](#producers), [conventional producers](README.md#producers) and [Virtual Cypher](VIRTUAL_CYPHER.md). `persistMinted` remains refused at validation/install. An SDK accepting it does not permit persistence of minted anchors. Exhaustive nested-field/default tables and SDK coverage of query inputs, per-rule producer selection and paging remain deferred. |
-| APIs and credentials | [APIs](#apis), [credentials](#credentials), [GraphQL](#graphql) and [hosted API operations](HOSTED_EXECUTION.md#captured-api-operations). Public reads use `auth: "none"`. The current captured profile uses JSON documents/responses and host-owned User-Agent. YAML API documents are proposed. Additional codecs/raw responses and media negotiation require a later profile. |
+| APIs and credentials | [APIs](#apis), [credentials](#credentials), [GraphQL](#graphql) and [hosted API operations](HOSTED_EXECUTION.md#captured-api-operations). Public reads use `auth: "none"`. The current captured profile uses JSON documents/responses and a host-owned User-Agent, which an entry may (proposed) set as a fixed header. YAML API documents are proposed. Additional codecs/raw responses and media negotiation require a later profile. |
 | Channels and events | [Channels](#channels), [sources/consumers/triggers](#sources-consumers-and-triggers) and [publication](#publishing-events). Conventional event and channel forms remain governed by the [main specification](README.md). |
 | Actions, goals and webhooks | [Captured goals](#goals) and the conventional [main specification](README.md) remain distinct. Spec-required goal inputs and webhook fields remain required even if an SDK makes them optional. Complete conventional OAuth, LLM-option and webhook field mappings are deferred. Retired filesystem secret sources must not be recommended; use the host's credential binding. |
 | Lenses, focuses and agents | [Captured lenses](#lenses-and-watches) use handlers; conventional query and procedural/module lenses retain their separate forms in the [main specification](README.md). `vc` is an SDK formatting helper, not permission to replace procedural source with a graph query. Conventional focus null/default, builtin categories and skills follow that specification, even where SDK types are narrower. Agent-scope questions explicitly marked open there remain open, not portable defaults. |
