@@ -3075,9 +3075,9 @@ require adoption in the fork.
 
 ## Execution hosts
 
-> **Forward-looking contract.** The portable capability boundary of the `native` host, fail-closed
+> **Forward-looking contract.** The portable capability boundary of the `native` and `docker` hosts, fail-closed
 > unknown-host behavior, and atomic artifact-set publication below are requirements a host may not
-> yet meet. A host that does not enforce them must not treat its `native` host or its source
+> yet meet. A host that does not enforce them must not treat its `native` or `docker` host or its source
 > validation as a marketplace security boundary.
 
 A realm ships logic and declarations. The platform supplies the sandbox, identity binding, resource
@@ -3134,13 +3134,14 @@ set below, whichever way the host runs it.
 with no container runtime refuses handler binding under `docker` with a problem that names what is
 missing, and never moves the realm to `native` or `wasm`. Every rule below that names `native`
 applies to `docker` too, unless it says otherwise. A realm that needs no container declares
-`native` and lets the host choose. The reference host and every published `@embabel/realm-types`
-accept only `docker` and `wasm` today, so a realm keeps `docker` there until they accept `native`.
+`native` and lets the host choose; a realm that needs a container keeps `docker`. The reference
+host and every published `@embabel/realm-types` accept only `docker` and `wasm` today, so a realm
+that wants `native` declares `docker` there until they accept it.
 Changing `docker` to `native` lets the host run the code outside a container, so it is an edit to
 the realm, reviewed like any other. `host` values are compared exactly, so `Docker` and `Native`
 are unrecognized.
 
-The portable contract is capability-based on both hosts: no sockets, DNS, arbitrary `fetch`, process
+The portable contract is capability-based on every host: no sockets, DNS, arbitrary `fetch`, process
 environment, inherited file descriptors, or ambient credentials. External access goes through the
 host gateway, which applies world/context scope, policy, receipts, quotas, and audit. A deployment may define
 a privileged container extension with raw network access, but that is organization-reviewed host
@@ -3334,7 +3335,7 @@ behavior just as surely as changing code.
 
 The handler ABI is selected per manifest, not per handler:
 
-- **One signature across hosts.** The canonical handler signature is `(input, ctx)` with the gateway under `ctx.gateway` (as shown throughout). A manifest selects the invocation convention for the whole artifact with the top-level field `handlerAbi`, `"input-ctx"` or `"ctx-args-legacy"`, never inferred from parameter names or arity (both are arity-two). Any other value refuses handler binding, naming the field. A manifest with no `handlerAbi` is read as it always has been: on the `native` host as `"ctx-args-legacy"`, the `(ctx, args)` form with the gateway passed directly as the first argument, and on the `wasm` host as `"input-ctx"`, the only form that host has run. A `native` realm moves to `(input, ctx)` by declaring `handlerAbi: "input-ctx"`, so one `src/` can serve both hosts. A `realm.ts` declaration has no manifest, and its handlers are always `(input, ctx)`.
+- **One signature across hosts.** The canonical handler signature is `(input, ctx)` with the gateway under `ctx.gateway` (as shown throughout). A manifest selects the invocation convention for the whole artifact with the top-level field `handlerAbi`, `"input-ctx"` or `"ctx-args-legacy"`, never inferred from parameter names or arity (both are arity-two). Any other value refuses handler binding, naming the field. A manifest with no `handlerAbi` is read as it always has been: on the `native` and `docker` hosts as `"ctx-args-legacy"`, the `(ctx, args)` form with the gateway passed directly as the first argument, and on the `wasm` host as `"input-ctx"`, the only form that host has run. A `native` or `docker` realm moves to `(input, ctx)` by declaring `handlerAbi: "input-ctx"`, so one `src/` can serve every host. A `realm.ts` declaration has no manifest, and its handlers are always `(input, ctx)`.
 New `realm.ts` definitions keep handler schemas in their `handlers` record. Legacy manifest
 extraction is not a proposed authoring step for those definitions.
 
@@ -4257,7 +4258,7 @@ including nested gateway calls.
 
 ### Routines that call a Realm Function, and dispatch-scoped replies — _forward-looking_
 
-A routine may target a Realm Function instead of embedding inline TypeScript. The same routine surface dispatches a manifest-declared function on either execution host:
+A routine may target a Realm Function instead of embedding inline TypeScript. The same routine surface dispatches a manifest-declared function on whichever execution host it is placed on:
 
 ```yaml
 # agents/support.yml

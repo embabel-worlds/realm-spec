@@ -394,7 +394,7 @@ A batch ID, event ID and stream ID are each nonblank, NUL-free and at most 256 U
 an occurrence timestamp is bounded to 128 bytes and an event payload to 256 KiB (4 KiB when
 the event instead carries a gap marker). A duplicate event ID within the same batch refuses
 it. Strict JSON parsing, journal payload limits and host/Realm storage caps also apply. These
-callbacks work on both the `wasm` and `native` hosts. They support Realm-authored pollers using
+callbacks work on the `wasm`, `native` and `docker` hosts. They support Realm-authored pollers using
 approved schedules and API operations; automatic provider polling and webhook adapters remain separate.
 
 ## Replay
@@ -677,7 +677,7 @@ or another isolated backend while preserving retained identity, bounded I/O, med
 and refusal behavior. A remote backend must preserve those checks and authenticate its
 transport; backend placement does not grant access to credentials.
 
-Captured execution on the `native` host, the Node bundle host however the host runs it, can
+Captured execution on the Node bundle host, `native` (however the host runs it) or `docker`, can
 load bundled CommonJS and JSON artifacts from `dist/node_modules/`. The reference host verifies
 at most 256 runtime entries totaling 8 MiB and resolves package main/index, subpaths, relative
 modules and cycles inside the captured bundle.
@@ -920,8 +920,8 @@ same wheels serve both records. `pyyaml` has a native extension: the record for 
 carries a `manylinux` wheel, and the Wasm record, which accepts only pure wheels, uses the copy its
 runtime provides. `direct` names the distributions the author pins, not import names. `mdurl` is
 transitive. Each record lists the whole closure built for it. A realm that needs a distribution its
-Wasm runtime names under **Wasm numerics**, such as a numeric library, sets `host: "native"` and
-locks a native record for it.
+Wasm runtime names under **Wasm numerics**, such as a numeric library, sets `host: "native"` or `"docker"`
+and locks a record for that executor.
 
 **Lock shape.** `lockVersion` is the integer `1`. The top level has exactly `lockVersion`,
 `direct` and `targets`. `direct` is an array of canonical lowercase distribution names, none
@@ -953,9 +953,9 @@ A provided entry has no file, so only its shape is checked here.
 **Matching record.** The realm's `host` picks the executor, as the
 [placement](#writing-a-python-handler) table says. A host runs at most one executor for each
 `host` value at a time, and that executor reports exactly one `(target, runtimeId)` pair, fixed for
-its identity. The matching record is the lock record with that pair. A host with both executors
-still matches only the pair reported by the executor the realm's `host` names, and never tries the
-other. For the matching record, the host also checks:
+its identity. The matching record is the lock record with that pair. A host with more than one
+executor still matches only the pair reported by the executor the realm's `host` names, and never
+tries another. For the matching record, the host also checks:
 
 - **Closure.** Every requirement in a wheel's metadata, or in the runtime's inventory for a
   provided entry, is evaluated with the marker environment the matched pair fixes, never the host's
@@ -1986,7 +1986,7 @@ host's support is narrower than some trusted-host examples in the main specifica
 
 | Capability | State |
 | --- | --- |
-| Captured Wasm and `native`-host handlers, type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
+| Captured Wasm, `native`-host and `docker`-host handlers, type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
 | [Captured command aliases](README.md#commands) | Strict versioned metadata, owner discovery and direct chat dispatch to approved same-installation handlers. |
 | Approved provider lifecycle and durable journal delivery | Implemented for Discord, Slack and Telegram. |
 | Captured source/consumer approval and publication | Implemented with World-load source discovery. |
@@ -1999,7 +1999,7 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Collection sources and mirrors | Captured complete-snapshot receiver with separate read/storage grants, atomic private records and coverage, authority-partitioned caches and finite capacity. Public declarations need matching host policy and never publish shared nodes. |
 | Captured Virtual Cypher | Implemented owned reads and same-installation captured producers/collections with retained resource grants and rollback materialization. |
 | Owner database target approval | Adoption, upgrade, revocation and read-only production SQL use through the owner connection facade are implemented. |
-| Captured CommonJS dependencies on the `native` host | Implemented for bounded, verified bundles; no runtime package installation. |
+| Captured CommonJS dependencies on the `native` and `docker` hosts | Implemented for bounded, verified bundles; no runtime package installation. |
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
-| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"`, or its alias `"docker"`, with `runtime: "python"`. |
+| [Python handlers](#python-handlers) | Not implemented. The reference host places `wasm/handlers.py` on Wasm but has no Python executor, so binding is refused with the operator-visible basis `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` or `"docker"` with `runtime: "python"`. |
