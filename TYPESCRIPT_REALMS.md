@@ -1456,12 +1456,11 @@ changes nothing. This is what the owner walks through, in order, and what each s
 routes are the reference host's, all under `/api/v1`. Another host may offer the same approvals
 another way; each still grants exactly what its step unlocks, and nothing more.
 
-The reference host differs in two places. First, an install the owner makes themselves records
-their consent at once: every declared handler, every browser app and, when the realm declares
-it, the model grant are approved during installation, so steps 3, 4 and 12 review capabilities
-that are already active. An install made on the owner's behalf, such as one an agent makes, or
-one made during a turn that carries somebody else's message, approves nothing and waits for
-these steps. Second, for API operations the contract asks the owner to approve each operation,
+The reference host differs in two places. First, an install may admit the realm at once, at
+install or at a later world load depending on how it was installed, and may bind credentials
+the owner already holds. An owner checks the install's admission result and the preview before
+relying on any step below being inactive; a mutation step for something already approved, such
+as adopt (4) or an app grant (12), answers 409. Second, for API operations the contract asks the owner to approve each operation,
 but the reference host treats adopting the installation as that approval: every declared operation can be called once adoption completes and its credential is
 bound, until the owner revokes it. Step 5 there revokes an operation or takes a revocation
 back. An owner who wants a write blocked on the reference host revokes it; leaving it
@@ -1474,7 +1473,7 @@ ungranted does not block it.
 | 3. Preview | `POST /handlers/realms/{realm}/admission/preview` with `{}` | Shows what the capture declares and its digest. |
 | 4. Adopt | `POST /handlers/realms/{realm}/admission/adopt` with `{previewDigest, expectedRevision, handlers}` | Approves the ticked handlers and creates the installation. |
 | 5. API operations | `/handlers/realms/{realm}/api-approvals/{operation}/grant`, `/revoke` | Each read or write operation. On the reference host, adoption already approves them and these routes revoke an operation or restore it. An operation key that holds a `/`, such as `gh.issues/get`, cannot go in the path: post to `/handlers/realms/{realm}/api-approvals/revoke` or `/grant` with `{operation, installationId, expectedRevision}` in the body instead. |
-| 6. Graph read and view aliases | `/realms/{realm}/resource-approvals/{resource}/grant` | `cypher_query`, and each view alias on its own. |
+| 6. Graph read and view aliases | `/realms/{realm}/resource-approvals/{resource}/grant` | `cypher_query`, `ai_complete` when the realm declares the model capability, and each view alias on its own. |
 | 7. Credentials | `/channels/credentials/{realm}/{credential}/bind` | Binds a secret to a declared credential. Nothing that needs it starts before. |
 | 8. Sources | `/channels/sources/{realm}/{source}/grant` | Publication to the source. |
 | 9. Consumers | `/channels/consumers/{realm}/{consumer}/grant` | Delivery of one exact source to the consumer. |

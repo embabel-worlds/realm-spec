@@ -4525,9 +4525,11 @@ as an ordinary conventional page, in the user's authenticated session and withou
 its declared handler list does not limit what it can call. The declared scripts and styles are
 inlined only into an admitted capture, so the page served this way arrives without them and usually
 renders unstyled with its code not running; admit the realm to get the page. An author who needs
-the page isolated installs the realm as a captured installation. A host that recognises a page as
-declared for the sandbox, through any declaration it reads (captured `realm.ts` apps, conventional
-`apps` or an `.app.json` file), must never serve that page through the conventional app route: before
+the page isolated installs the realm as a captured installation. Before serving a realm page through
+the conventional app route, a host checks the declaration source it selects for that realm (captured
+`realm.ts` apps, conventional `apps`, or an `.app.json` file when the selection rules pick it; a file
+the precedence rules ignore does not count). When that source names the page, the host must never
+serve it through the conventional app route: before
 the owner approves that app it refuses the page, and after approval it serves the page only
 through the sandbox, as [captured browser apps](HOSTED_EXECUTION.md#captured-browser-apps)
 describes. Approval lets the page call its listed handlers through `realm.call`; it never grants
