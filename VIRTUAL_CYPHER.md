@@ -4407,6 +4407,12 @@ system; a *view* is a view over the graph (real + virtual) itself. Two kinds, by
 
 ### 8.1 No new grammar — usage is a label, definition is metadata
 
+A client that speaks only Cypher cannot tell a view's name from a label by looking, and a list of
+labels does not include views. A host that serves such clients lists the caller's views to them
+without running any: the reference host answers `CALL db.views() YIELD name, kind, materialized,
+columns, description, params`, where `kind` is `node` for a view that composes as a label and `rows`
+for one read by name, and `params` names each declared parameter and whether it is required.
+
 There is **no `DEFINE VIEW` statement.** A query is standard Cypher; a non-standard statement would
 need interception before parsing, and a view is not schema the graph store executes. The concept splits cleanly:
 
@@ -4540,6 +4546,12 @@ memory, or in an external store. Whichever it chooses, these hold:
   node to point at, so it caches its returned columns and rows, which is what a client reading the
   view by name receives. A host must cache both shapes; one that cached only members would fail
   every tabular view.
+- **Cached rows keep what they hold.** A column that is a node, a relationship or a path — alone, or
+  inside a list or a map — is kept with its identity, and a client that reads graph elements
+  receives it as one, with the same identity a run of the body would have given it. So a view whose
+  body returns a graph (`RETURN p, r, q`, or a path) is kept as that graph. A client that reads
+  values receives for such a column what a run of the body gives it. A row of plain values is kept
+  and served unchanged: a view of values is a table, and stays one.
 - **Every entry is keyed per caller**, by the acting caller's scope as §2 defines it,
   unconditionally. A view body may use caller-specific credentials, policy, inputs or anchors, and
   nothing marks a view caller-invariant, so no entry is shared between callers. Two callers asking
@@ -4547,6 +4559,72 @@ memory, or in an external store. Whichever it chooses, these hold:
   callers needs an invariance proof, and must not take the absence of a parameter as one.
 - **Freshness is the view's refresh policy**, whichever store holds the entry: `ttl`, a cron
   `refresh:`, or `immutable`, which has no TTL and changes only on explicit invalidation.
+
+#### Reading cached rows in a query
+
+A view that caches its rows is read by name. In a query, the name is written as a label, in one of
+three forms, each alone in its statement. Each is answered from the cache, which is filled first when
+it is empty or has expired:
+
+```cypher
+MATCH (v:house_of_david) RETURN v                                   -- whole rows: one column, each row a map of the view's columns
+MATCH (v:house_of_david) RETURN v.p, v.line AS l                    -- by column
+MATCH (v:house_of_david) WITH v.p AS p, v.c AS c RETURN p, c        -- by column, as variables
+```
+
+The first gives one column named by the alias. The second names each column by its `AS`, or as
+written. The third is for a client that accepts only bare variables in a `RETURN`, as tools that copy
+a graph often do: every `WITH` item is `<alias>.<column> AS <name>`, and the `RETURN` lists those
+names, any of them, in any order. A column the view does not have is refused, naming the view's
+columns. Nothing else may be added — no `WHERE`, `ORDER BY`, `SKIP`, `LIMIT`, `DISTINCT` or
+expression — and any other reference to such a view is refused, naming these three forms. To filter
+or aggregate, read the view and work on its rows, or write the query against what the view reads.
+
+The cache holds one invocation: the view run with its declared defaults.
+
+#### What a cached result says of itself
+
+A cached result is older than the moment it is read, and a reader must be able to tell by how much
+and from where. Wherever cached rows are served, the answer carries, beside the rows:
+
+- when the result was taken, and the moment its data describes. The two differ when a source was
+  itself served from a cache: the data is then as old as that source's read, and a host must not
+  report the later time as the data's;
+- when it expires, and its size: rows, and nodes and relationships when it holds a graph;
+- each source read to make it, by the realm that declares it and the producer's name, whether it was
+  read live or from a cache, and when;
+- whether the view has been redefined since, so the rows are of an older definition;
+- the notes the run carried that did not stop it being kept, each as its code (§9) and a count.
+
+This record is held to a rule, because it is served to every client that may read the view: **it
+names, and never quotes.** It carries no address, host, query string, header, key or token of any
+source; no text a source wrote, including the text of its errors; and no argument. It is the
+caller's own, per §8.4's keying, and is served only with that caller's rows. The reason given when
+a run was *not* kept follows the same rule: it says what kind of thing went wrong, by the engine's
+codes, and repeats nothing a source said.
+
+#### How large a cached result may be
+
+A view may state the most it should hold:
+
+```yaml
+- name: house_of_david
+  materialized: true
+  maxRows: 5000          # the most rows
+  maxElements: 20000     # the most nodes plus relationships, each counted once
+  cypher: |
+    MATCH (p:Person {name: 'David'})-[c:CHILD]->(k:Person) RETURN p, c, k
+```
+
+Each is held to the host's own maximum (§9.2), which it can tighten and not loosen. A result past
+the tighter limit is **refused, never cut short**: nothing is cached, what was cached before stays
+as it was, and a read of the view is answered with the same refusal a statement returning that much
+would meet, naming the size and the limit. A cached result is therefore always the whole of what its
+body returned.
+
+A run that failed, that came back without everything it asked a source for, or in which a model's
+judgement failed, is likewise not cached: served for the view's whole lifetime, it would read as the
+answer. The read is then answered by running the body, with the reason the result was not kept.
 
 ### 8.5 A general result / entity cache — and negative results
 
@@ -5557,6 +5635,7 @@ already fixes. A field a realm may set takes the host's documented default when 
 | Feed connect and read timeouts | feed sources (§5.10) | Fixed per host; a realm cannot change them. |
 | Patience budget field, unit and maximum | §9 | An answer inside the budget returns normally; past it, a run reference. |
 | Work bound, in match steps | §9 | Always set. A statement past it returns nothing and is told why. |
+| Most rows, and most graph elements, a statement may return | §9, §8.4 | Always set. A statement past either returns nothing and is told its size and the limit; a result is never cut short. A caller may state tighter limits of its own for one request, and a view for its cached result; a looser one is held to the host's. Graph elements are distinct nodes plus relationships, counted where a client reads them as such. |
 | Time bound, in milliseconds | §9 | Off unless the host sets one. |
 | Deployment maximum for an annotation write limit | §12 | At least one. |
 | Dry-run plan lifetime | §12 | An expired plan applies nothing and needs a new dry-run. |
