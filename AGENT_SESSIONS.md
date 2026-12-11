@@ -60,7 +60,7 @@ export default defineRealm({
 | Field | Rule |
 | --- | --- |
 | `providers` | Required. The provider kinds the realm may start sessions on, each once: `local`, `host` or `remote`, where `host` and `remote` are reserved; see [provider kinds](#6-provider-kinds). An unknown kind refuses the declaration, naming it. |
-| `workspace` | `none` (the default) or `project`. With `none`, a session has no folder and any `workspace` on a start is refused. With `project`, a start may name one of the owner's projects; see [workspaces](#5-workspaces). |
+| `workspace` | `none` (the default) or `project`. With `none`, a session works in no project and any `workspace` on a start is refused. With `project`, a start may name one of the owner's projects; see [workspaces](#5-workspaces). |
 | `maxConcurrent` | Whole number from 1 to 3, default 1. How many sessions may be open at once for one ticket (one `ref`, see below). The host's cap is three per ticket, so a larger number refuses the declaration. |
 | `onEnded` | Optional. A handler this realm declares, written `namespace.verb`, that receives the [ended event](#4-the-ended-event). A name the realm does not declare refuses the declaration. Left out, the realm hears nothing and learns of ended sessions by listing them. |
 | `onTurn` | Optional. A handler this realm declares, written `namespace.verb`, that receives a [turn receipt](#8-turn-receipts) each time a `stayOpen` session finishes a turn. A name the realm does not declare refuses the declaration. Left out, the realm learns of finished turns by listing sessions. |
