@@ -64,11 +64,13 @@ string, and the source key follows the [key rule](#source-keys). The host refuse
 event that breaks either rule, as it refuses any event that breaks its source's rules, so a realm
 never files an event that silently adds nothing.
 
-The text has no limit of its own beyond the [publication](HOSTED_EXECUTION.md#publication)
-limits every event already meets: at most 64 KiB of UTF-8 JSON for the whole event, and at most
-65,536 characters in any one string. That is room for a whole retro, a day's work log or a long
-discussion in one event, and the host reads all of it, however many statements it holds. Longer
-material, such as a document, belongs in [document ingestion](EXTERNAL_DOCUMENTS.md) instead.
+The text has no limit of its own. It is bounded by the payload limit of the route the event is
+published through, as [publication](HOSTED_EXECUTION.md#publication) describes; a single publish,
+for example, takes at most 64 KiB of UTF-8 JSON, with at most 65,536 characters in any one string.
+That is room for a whole retro, a day's work log or a long discussion in one event, and the host
+reads all of it, however many statements it holds. The host checks both knowledge fields before it
+appends the event, on every route, so an event that breaks them is never filed. Longer material,
+such as a document, belongs in [document ingestion](EXTERNAL_DOCUMENTS.md) instead.
 
 ## What the host does with an event
 
@@ -80,7 +82,9 @@ material, such as a document, belongs in [document ingestion](EXTERNAL_DOCUMENTS
   holds, the host may mark the older one replaced or in conflict.
 - Every statement records the realm, the installation and the source key of each event that
   supports it.
-- It reads each event at most once. A publish the journal answers as replayed adds nothing new.
+- It reads every event filed on a knowledge source, eventually, and reading the same event again
+  adds no second copy of what it supports. A publish the journal answers as replayed adds nothing
+  new.
 - Reading is not immediate. An event's statements appear some time after its publish resolves, so
   a recall made straight after may not answer them yet.
 - While the owner's knowledge store is off, events on knowledge sources are still filed, and the
@@ -115,7 +119,11 @@ the invocation.
 
 The owner sees each knowledge source's visibility when approving the installation, and may make a
 shared source restricted. A restricted source cannot be made shared. A statement that several
-sources support may be read by anyone who may read at least one of them.
+sources support may be read by anyone who may read at least one of them, and that reader sees only
+the realms and source keys it may read: asking for one realm's knowledge matches only support the
+reader may read, so a restricted source's contribution stays hidden from those who may not read it.
+An owner's restriction stays with the source across upgrades for as long as the source keeps its
+name, and an upgrade that still declares the source shared does not loosen it.
 
 ## Precision
 
@@ -155,7 +163,8 @@ the query first, as the host's search ranks it; the order of equally good matche
 
 Recall never answers what another installation or another realm added, or what the owner told the
 assistant, even when that knowledge is shared. A realm handler reads only its own installation's
-knowledge.
+knowledge. A statement this installation's keys support is answered even when other evidence also
+supports it, and its `sourceKeys` lists only this installation's keys.
 
 Request:
 
@@ -231,7 +240,8 @@ refusal happens at the gateway's preflight, before the call's arguments are read
 forget from such a dispatch still answers `KNOWLEDGE_READ_ONLY`. Recall works from all of them.
 
 If a forget's answer is lost, for example the call rejects after the host has already acted, call
-it again. A repeated forget takes back nothing twice.
+it again before publishing anything new under that key. A repeated forget takes back nothing twice,
+but a forget retried after a new publish with the same key also takes back that publish.
 
 ## Refusal codes
 
@@ -253,14 +263,14 @@ call's refusals do. This document fixes the codes, not the envelope.
 
 ## A handler example
 
-One handler records a lesson and publishes it; another retires it.
+One handler records a lesson and publishes it, one finds lessons related to a topic, and one
+retires a lesson. Recording does not wait on recall: an event is filed even while the owner's
+knowledge store is off.
 
 ```typescript
-import type { RecordHandler, RetireHandler } from "../handler-types";
+import type { RecordHandler, RelatedHandler, RetireHandler } from "../handler-types";
 
 export const record: RecordHandler = async (input, ctx) => {
-  const related = await ctx.knowledge.recall({ query: input.lesson, limit: 5 });
-  ctx.log(`found ${related.items.length} related lessons`);
   await ctx.gateway.channel.publish({
     source: "learnings",
     eventId: `learning-${input.id}-recorded`,
@@ -269,6 +279,16 @@ export const record: RecordHandler = async (input, ctx) => {
     payload: { learningId: `learning:${input.id}`, lesson: input.lesson },
   });
   return {};
+};
+
+export const related: RelatedHandler = async (input, ctx) => {
+  try {
+    const { items } = await ctx.knowledge.recall({ query: input.topic, limit: 5 });
+    return { lessons: items.map((item) => item.text) };
+  } catch (e) {
+    if ((e as { code?: string }).code === "KNOWLEDGE_UNAVAILABLE") return { lessons: [] };
+    throw e;
+  }
 };
 
 export const retire: RetireHandler = async (input, ctx) => {
