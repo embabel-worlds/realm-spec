@@ -59,10 +59,16 @@ dataPipes: {
 whose `knowledge` block breaks these rules, or that puts one on a source declared in
 `connecting`: such a source is fed by a channel, and what a channel carries is the host's to read.
 
-Every event published on a knowledge source must carry both fields. The text is a string of 1 to
-8,000 code points, and the source key follows the [key rule](#source-keys). The host refuses to
-publish an event that breaks either rule, as it refuses any event that breaks its source's rules,
-so a realm never files an event that silently adds nothing.
+Every event published on a knowledge source must carry both fields. The text is a non-empty
+string, and the source key follows the [key rule](#source-keys). The host refuses to publish an
+event that breaks either rule, as it refuses any event that breaks its source's rules, so a realm
+never files an event that silently adds nothing.
+
+The text has no limit of its own beyond the [publication](HOSTED_EXECUTION.md#publication)
+limits every event already meets: at most 64 KiB of UTF-8 JSON for the whole event, and at most
+65,536 characters in any one string. That is room for a whole retro, a day's work log or a long
+discussion in one event, and the host reads all of it, however many statements it holds. Longer
+material, such as a document, belongs in [document ingestion](EXTERNAL_DOCUMENTS.md) instead.
 
 ## What the host does with an event
 
