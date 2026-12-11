@@ -1446,9 +1446,9 @@ own names differ.
 
 In `observe` mode the handler receives its narrowed record and runs with every host call that
 would publish an event (`gateway.channel.publish`, `gateway.channel.publishBatch`), propose
-a write (`write_propose`), or invoke any approved write-effect API operation refused for the
-whole invocation; an otherwise-approved API write is refused the same as an unapproved one.
-Reads stay available. That refusal is fixed on the
+a write (`write_propose`), wake an agent (`agent_wake`), or invoke any approved write-effect API
+operation refused for the whole invocation; an otherwise-approved API write is refused the same
+as an unapproved one. Reads stay available. That refusal is fixed on the
 retained target at bind time, so it reaches everything the handler goes on to start as well
 (a query that fetches a producer, or a sibling handler reached through the host), not just the
 handler's own frame. The handler's own returned result is discarded by the delivery path
@@ -1578,16 +1578,17 @@ recording the proposal, the installation and the kind of write, and changes noth
 
 A captured handler may ask the host to run one function routine of one of its own realm's
 agents now. It calls `ctx.call("agent_wake", { agent, routine, reason })`, which is the
-`agent_wake` host call under a fixed name. The request carries the agent, the routine and a
-reason, and nothing else:
+`agent_wake` host call under a fixed name. A realm may not declare an API operation whose call
+name is `agent_wake`; such a realm fails to load. The request carries the agent, the routine and
+a reason, and nothing else:
 
 ```json
 {"agent":"planner","routine":"check-requests","reason":"A new request was filed"}
 ```
 
-`agent` names an agent the calling realm declares, in its `realm.ts` `agents` field or under
-`agents/`. Another realm's or another installation's agent, or an agent of the world itself,
-reads as not declared. `routine` names a routine with `spec.kind: function` in that agent's
+`agent` names an agent the calling realm declares in its `realm.ts` `agents` field. Another
+realm's or another installation's agent, or an agent of the world itself, reads as not declared.
+`routine` names a routine with `spec.kind: function` in that agent's
 signed version. An inline TypeScript routine, a routine that exists only in an unsigned change,
 and any routine of an agent that was never signed all read as not declared. `reason` is text of
 1 to 200 characters, passed unchanged to the run. A missing, empty or extra field, or a longer
@@ -1601,34 +1602,46 @@ The answer names the run:
 
 `run` is the run's id. `state` is `queued` when the host admitted a new run, which starts after
 the calling invocation returns. It is `already_running` when a run of that agent routine is
-already queued or open; `run` is then that run's id, and nothing new is queued. `observing` is
-true when the agent or the routine is on duty observing, so the run gets a read-only gateway.
+already queued or open; `run` is then that run's id, and nothing new is queued. `observing`
+reports the stage of the agent and routine at the time of the call: it is true when the agent or
+the routine is on duty observing, so the run gets a read-only gateway. A run reads its stage when
+it starts, so that stage may differ from what `observing` said.
 
 The run takes the same path as a scheduled run of the routine and is made as the agent, as
 [routines that call a Realm Function](README.md#routines-that-call-a-realm-function-and-dispatch-scoped-replies)
 describes. Its input is `{trigger: "wake", wokenAt, reason}`. The run record names the trigger
-`wake` and the installation that asked for it. A run that was admitted but cannot start, because
-the function changed since the sponsor signed or the signed agent is not bound, is recorded under
-that id and runs nothing, and the caller is not told. No model prompt is assembled for the run.
+`wake` and the installation that asked for it. Before any guest code runs, the host checks
+every gate again (the signature and the function's revision, a bound signed agent, a sponsor, the
+stage, the halt and the budget) against the signed version in force when the run starts. A run
+that fails any of them, or whose routine that version no longer has, is recorded under the same
+run id and runs nothing, and the caller is not told. No model prompt is assembled for the run.
 
-The host stamps every invocation with who caused it, and `invocation_caller` reports that kind:
-`realm` for a schedule, a watch, a producer or a channel delivery, `page` for realm code in the
-owner's page, `person` for a handler call the owner confirmed, and `agent` for a tool call from
-an agent or an agent's own run. Only an invocation of kind `realm` may wake an agent. A call from
+The host stamps every invocation with who caused it, the kind a host's `invocation_caller` call
+reports where the host offers one: `realm` for a schedule, a watch or a channel delivery, `page`
+for realm code in the owner's page, `person` for a handler call the owner confirmed, and `agent`
+for a tool call from an agent or an agent's own run. A nested call, such as a sibling handler call
+or a producer a graph query reaches, keeps the caller kind of the invocation that started it.
+Only an invocation of kind `realm` may wake an agent. A call from
 the owner's page, a call the owner confirmed and a call from an agent, whether a tool call or the
 agent's own run (a woken run included), are refused with `AGENT_WAKE_CALLER`, so a run cannot
-wake itself in a loop. A watch in observe mode refuses `agent_wake` for the whole invocation, as
-it refuses `write_propose`.
+wake an agent directly. Feedback through the realm's own channels is bounded only by the hourly
+limit and the agent's budget. A trigger in `observe` mode refuses `agent_wake` for the whole
+invocation, nested calls included, as it refuses `write_propose`, and this refusal carries no
+code.
 
 `agent_wake` needs no approval of its own. The owner's adoption of the agent and the sponsor's
 signature on it are the consent.
 
-Each agent routine has at most one queued or open run at a time. An agent takes at most 30 wakes
-in any 60 minutes, and every wake the host answers counts toward that, `already_running`
-included.
+Each agent routine has at most one queued or open run at a time. A scheduled occurrence that falls
+due while a run of that routine is queued or open is skipped and recorded as skipped; it does not
+queue. An agent takes at most 30 wakes in any 60 minutes, and every wake the host answers counts
+toward that, `already_running` included. A wake that arrives after the earlier run has closed is
+a new run, so a routine a channel consumer wakes should tolerate running again for a redelivered
+event.
 
-A refusal is thrown as an error whose `code` is one of the six below; the code is never part of
-the message. When more than one applies, the first in table order wins. A refused call queues
+An admission refusal is thrown as an error whose `code` is one of the six below; the code is never
+part of the message. A request the host cannot read and an observe-mode refusal carry no code.
+When more than one applies, the first in table order wins. A refused call queues
 nothing. A wake that passes every check answers `already_running` when a run of that routine is
 already queued or open.
 

@@ -4322,7 +4322,8 @@ Rules:
 
 - A function routine (`spec.kind: function`) is allowed only on an agent a realm ships, and its
   `function` names one of that same realm's functions, resolved against the realm's manifest. A
-  missing target, or a target carrying `schedule` or `onType`, rejects the routine at load with a
+  missing target, or a target that carries `onType`, or a schedule in either form (the manifest
+  `schedule` field or a `defineSchedule` registration), rejects the routine at load with a
   recorded problem. The target cannot carry its own schedule because a Manifest Schedule runs the
   function as the realm while a routine runs it as the agent: one function never runs both ways.
 - A function routine's run is made as the agent. Before any guest code runs, the host binds the
@@ -4354,7 +4355,7 @@ Rules:
   partitioned stale worker. A host without those controls must declare itself single-instance. v1
   is at-most-once after admission and does not retry guest execution.
 - Routines are **inactive until their agent is adopted**. An observing stage runs the function against a read-only gateway: mutating calls return a coded refusal (`channels.reply` returns `NOT_PERMITTED`). Enforcement is host-side; there is no flag the function is trusted to honor.
-- The dispatch input is trigger-discriminated, in three variants: `{trigger: "signal", signal: {id, typeName, subject, occurredAt, source, properties}}` for a signal firing; `{trigger: "cron", firedAt: <ISO-8601>}` (no `signal` key) for a scheduled one; `{trigger: "wake", wokenAt: <ISO-8601>, reason}` (no `signal` key) for a run the realm asked for through [`agent_wake`](HOSTED_EXECUTION.md#agent-wake-profile), where `reason` is the waking handler's text, at most 200 characters. A routine may declare both `match` and `schedule`. At load the host validates the target and schema and rejects any trigger shape it can prove incompatible. Immediately before every concrete signal, cron or wake dispatch, it validates the complete input against `inputSchema`; invalid input records a failed dispatch and guest code does not run. Transport, thread, connector, `worldId`, and principal details never appear in any variant.
+- The dispatch input is trigger-discriminated, in three variants: `{trigger: "signal", signal: {id, typeName, subject, occurredAt, source, properties}}` for a signal firing; `{trigger: "cron", firedAt: <ISO-8601>}` (no `signal` key) for a scheduled one; `{trigger: "wake", wokenAt: <ISO-8601>, reason}` (no `signal` key) for a run the realm asked for through [`agent_wake`](HOSTED_EXECUTION.md#agent-wake-profile), where `reason` is the waking handler's text, at most 200 characters. A routine may declare both `match` and `schedule`. At load the host validates the target and schema and rejects any trigger shape it can prove incompatible. A routine whose target schema cannot accept the wake variant still loads, and a wake of that routine records a failed dispatch and runs nothing. Immediately before every concrete signal, cron or wake dispatch, it validates the complete input against `inputSchema`; invalid input records a failed dispatch and guest code does not run. Transport, thread, connector, `worldId`, and principal details never appear in any variant.
 
 A Realm Function dispatched by a channel signal may reply to the originating thread. The handler receives the trigger-discriminated event as its first argument and `ctx` as its second:
 

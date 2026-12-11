@@ -307,7 +307,7 @@ the SDK's inferred types say which members each handler gets.
 | `ctx.frame`, `ctx.cursor`, `ctx.publish(...)` | consumers declared in `connecting` | The published event, the consumer's cursor, and a publish shortcut. |
 | `ctx.assistant.chat(text, thread)` | consumers that declared `assistant: true` | Asks the owner's assistant and resolves to its final message. |
 | `ctx.call("ai_complete", request)` | every handler, when the realm declares `capabilities: ["model"]` | Asks the owner's model by role, with skills by name. See [the model call](#the-model-call). |
-| `ctx.call("agent_wake", { agent, routine, reason })` | realm-kind handlers: schedules, watches, producers and channel deliveries | Asks for one run of a function routine of one of this realm's own agents. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
+| `ctx.call("agent_wake", { agent, routine, reason })` | realm-kind handlers: schedules, watches and channel deliveries | Asks for one run of a function routine of one of this realm's own agents. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
 
 Channel callbacks receive their frame and channel context; consumers receive their event
 and consumer context. Websocket handlers also receive the stream operations. Only the
@@ -813,8 +813,8 @@ triggers: {
 - `input` picks from `offset`, `eventId`, `streamId`, `type`, `occurredAt`, `gap` and `payload`,
   each once; left out, the consumer gets all seven. `description` is at most 512 characters.
 - `mode: "observe"` lets the handler read and refuses, for the whole invocation, every publish,
-  every write proposal and every approved API write. `mode: "apply"` type-checks, and the host
-  refuses it at bind time.
+  every write proposal, every agent wake and every approved API write. `mode: "apply"`
+  type-checks, and the host refuses it at bind time.
 - One trigger naming a missing source, consumer or handler stops delivery to every consumer of
   that installation until it is fixed, so check trigger names with care. The full behaviour is in
   the [trigger profile](HOSTED_EXECUTION.md#captured-trigger-profile).
