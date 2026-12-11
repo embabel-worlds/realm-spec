@@ -3253,13 +3253,13 @@ defineHandler("ping", async (input, ctx) => "pong");
 
 The name a form contributes is the export identifier, the property key, or the `defineHandler` string. **Resolution is deterministic:** for each manifest function the host looks up its `name` among the contributed functions; a name contributed more than once, or by more than one form, is a load-time problem; a name is defined exactly once. **Discovery is the manifest's; the module supplies implementations.** The host reads the manifest for what functions exist (it never executes guest code to *discover* functions), then evaluates the module to *resolve* each entry's implementation (collecting the exports and any `defineHandler` registrations) and binds them. A function with no manifest entry is unreachable; a manifest function with no contributed function is a recorded load problem and is unavailable for calls or triggers; a realm with no manifest registers no functions at all.
 
-`input` is the dispatch input, described by the manifest's `inputSchema`: the call arguments for an on-demand call, or the trigger-discriminated event for a signal- or cron-bound dispatch (see [routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies-forward-looking)). An on-demand call passes the arguments verbatim, with no `trigger` key; a function that a routine also targets distinguishes the cases by the presence of `trigger`. `ctx` carries:
+`input` is the dispatch input, described by the manifest's `inputSchema`: the call arguments for an on-demand call, or the trigger-discriminated event for a signal-, cron- or wake-bound dispatch (see [routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies)). An on-demand call passes the arguments verbatim, with no `trigger` key; a function that a routine also targets distinguishes the cases by the presence of `trigger`. `ctx` carries:
 
 | Member | Contract |
 |---|---|
 | `ctx.gateway.<namespace>.<method>(args)` | Calls back into the host's gateway surface: the same namespaces and schemas a TS handler or LLM-generated script sees. The host binds the world, context, access-policy revision, execution, and principal. On-demand calls run as the authenticated caller; autonomous calls run as the adoption's pinned principal. The guest never holds or presents a credential or scope key. |
 | `ctx.log(message)` | Guest logging, surfaced in the host's logs against the dispatch. |
-| `ctx.reply({ text, idempotencyKey })` | Dispatch-scoped reply to the triggering channel thread ([routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies-forward-looking)). Returns `{ status }` (one of the reply results listed there). Always present; on a dispatch with no live route it returns `{ status: "NOT_REPLYABLE" }` rather than being absent. |
+| `ctx.reply({ text, idempotencyKey })` | Dispatch-scoped reply to the triggering channel thread ([routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies)). Returns `{ status }` (one of the reply results listed there). Always present; on a dispatch with no live route it returns `{ status: "NOT_REPLYABLE" }` rather than being absent. |
 
 **Handler instances are fresh for every dispatch.** Module-level variables and values closed
 over by a default-export object reset each time. Durable state may live in the graph through
@@ -3363,7 +3363,7 @@ affect scheduling and type methods:
 
 | Field | Meaning |
 |---|---|
-| `schedule` | A six-field cron expression (second, minute, hour, day of month, month, day of week), evaluated in the host's timezone. Installation makes the schedule available but **does not activate it**. It starts only after adoption under the same digest-bound grant as a routine, and a realm update pauses it until that grant is valid again. A host shows a realm's Manifest Schedules as routines of an agent it proposes for the realm, so they are adopted the same way. A **Manifest Schedule** passes empty args (`{}`), so every `inputSchema` field must be optional. (A scheduled routine in `agents/` instead passes `{trigger: "cron", firedAt}` under a different input contract; see [routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies-forward-looking).) |
+| `schedule` | A six-field cron expression (second, minute, hour, day of month, month, day of week), evaluated in the host's timezone. Installation makes the schedule available but **does not activate it**. It starts only after adoption under the same digest-bound grant as a routine, and a realm update pauses it until that grant is valid again. A host shows a realm's Manifest Schedules as routines of an agent it proposes for the realm, so they are adopted the same way. A **Manifest Schedule** passes empty args (`{}`), so every `inputSchema` field must be optional. (A scheduled routine in `agents/` instead passes `{trigger: "cron", firedAt}` under a different input contract; see [routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies).) |
 | `onType` | The function is a method on a declared type, callable as `<obj>.<name>(args)` on an in-scope object, not as a bare gateway function. The handler receives the object as `input.self` and the caller's arguments as `input.args`. `schedule` does not combine with `onType`: a scheduled invocation has no receiver. |
 
 A Trigger Registration has one discriminated identity everywhere it appears in adoption, dispatch,
@@ -4031,7 +4031,8 @@ The world may set a stage per routine as well as per agent. This replaces the Tr
 
 A world runs the version of an agent its sponsor last **signed**: the definition, each routine's
 body and trigger as they were, a digest of every view a duty names, and the files of its persona as
-they render. A realm update, an edit, or
+they render. For a routine that targets a Realm Function, the signed version also pins the
+installation and the function's revision. A realm update, an edit, or
 a changed view appears on the agent as an unsigned change and reaches nothing until the sponsor
 signs again. An agent that has never been signed runs nothing.
 
@@ -4248,7 +4249,10 @@ revision, `worldId`, `contextId`, access-policy revision, and one run-as **`prin
 principal may be the adopting human or a service principal they are allowed to delegate to. The
 adoption retains its `adoptionId` across reapproval and records its creator and approvers for audit;
 those records confer no runtime authority. A signal sender is data, never authority. Cron and signal
-triggers run as the adoption's principal; an on-demand call runs as its authenticated caller.
+triggers run as the adoption's principal; an on-demand call runs as its authenticated caller. A
+function routine's run is made as its agent, for that same principal, as
+[routines that call a Realm Function](#routines-that-call-a-realm-function-and-dispatch-scoped-replies)
+says.
 
 Changing Realm content, the Trigger Registration, compiled grant, run-as principal, context, or its
 access-policy revision increments the adoption revision and pauses new dispatches. Reapproval keeps
@@ -4268,9 +4272,35 @@ Only host-vetted gateway metadata may classify a method as `READ`; realm, MCP, o
 claims are `UNKNOWN` until reviewed. Observing dispatches deny both `EFFECT` and `UNKNOWN`,
 including nested gateway calls.
 
-### Routines that call a Realm Function, and dispatch-scoped replies (_forward-looking_)
+### Routines that call a Realm Function, and dispatch-scoped replies
 
-A routine may target a Realm Function instead of embedding inline TypeScript. The same routine surface dispatches a manifest-declared function on whichever execution host it is placed on:
+A routine may target a Realm Function instead of embedding inline TypeScript. The same routine
+surface dispatches a manifest-declared function on whichever execution host it is placed on.
+
+A scheduled function routine of an agent that a captured realm declares in `realm.ts` is current.
+A captured realm declares agents in its `realm.ts` `agents` field, and a host reads each entry as
+the same agent document as an `agents/<key>.yml` file, so every field and rule in
+[the agents section](#agents-agents-and-their-routines) applies. A routine that fires on a `match`
+signal, and the dispatch-scoped reply described below, are still _forward-looking_.
+
+This agent checks for new requests every fifteen minutes by calling one of its realm's functions:
+
+```yaml
+# agents/planner.yml (a realm.ts `agents` entry carries the same fields)
+name: planner
+job: Pick up new requests soon after they arrive
+routines:
+  - name: check-requests
+    description: Look for new requests every fifteen minutes
+    schedule: "0 */15 * * * *"
+    spec:
+      kind: function
+      function:
+        namespace: requests
+        name: checkNew
+```
+
+The next example shows the forward-looking case, a routine that fires on a signal:
 
 ```yaml
 # agents/support.yml
@@ -4290,7 +4320,22 @@ routines:
 
 Rules:
 
-- `function` resolves against the owning realm's manifest. A missing target, or a target carrying `schedule` or `onType`, rejects the routine at load with a recorded problem.
+- A function routine (`spec.kind: function`) is allowed only on an agent a realm ships, and its
+  `function` names one of that same realm's functions, resolved against the realm's manifest. A
+  missing target, or a target carrying `schedule` or `onType`, rejects the routine at load with a
+  recorded problem. The target cannot carry its own schedule because a Manifest Schedule runs the
+  function as the realm while a routine runs it as the agent: one function never runs both ways.
+- A function routine's run is made as the agent. Before any guest code runs, the host binds the
+  agent's signed version to the run, and the run has the agent's authority and budget. It still
+  runs for the adoption's principal. Nothing runs unless the signed agent is bound to the run.
+  `invocation_caller`, the host call that tells a handler who caused the current invocation,
+  answers `kind: "agent"` with the agent's `name` and signed `version` for such a run, on a host
+  that offers it.
+- The sponsor's signature covers the installation and the function's revision. A routine whose
+  function changed since signing, a change to the function's body included, does not run until the
+  sponsor signs again.
+- The host assembles no model prompt for a function routine's run. The agent's persona and
+  `prompt` shape its conversations, never these runs.
 - The routine is declarative content: it loads (inactive) even when the manifest or executable surface is unavailable, and cannot dispatch in that state.
 - One execution per (signal, routine); two routines targeting the same function create two executions.
   Before fan-out, the host durably admits autonomous work by atomically inserting its deterministic
@@ -4309,7 +4354,7 @@ Rules:
   partitioned stale worker. A host without those controls must declare itself single-instance. v1
   is at-most-once after admission and does not retry guest execution.
 - Routines are **inactive until their agent is adopted**. An observing stage runs the function against a read-only gateway: mutating calls return a coded refusal (`channels.reply` returns `NOT_PERMITTED`). Enforcement is host-side; there is no flag the function is trusted to honor.
-- The dispatch input is trigger-discriminated: `{trigger: "signal", signal: {id, typeName, subject, occurredAt, source, properties}}` for a signal firing; `{trigger: "cron", firedAt: <ISO-8601>}` (no `signal` key) for a scheduled one. A routine may declare both `match` and `schedule`. At load the host validates the target and schema and rejects any trigger shape it can prove incompatible. Immediately before every concrete signal or cron dispatch, it validates the complete input against `inputSchema`; invalid input records a failed dispatch and guest code does not run. Transport, thread, connector, `worldId`, and principal details never appear in either variant.
+- The dispatch input is trigger-discriminated, in three variants: `{trigger: "signal", signal: {id, typeName, subject, occurredAt, source, properties}}` for a signal firing; `{trigger: "cron", firedAt: <ISO-8601>}` (no `signal` key) for a scheduled one; `{trigger: "wake", wokenAt: <ISO-8601>, reason}` (no `signal` key) for a run the realm asked for through [`agent_wake`](HOSTED_EXECUTION.md#agent-wake-profile), where `reason` is the waking handler's text, at most 200 characters. A routine may declare both `match` and `schedule`. At load the host validates the target and schema and rejects any trigger shape it can prove incompatible. Immediately before every concrete signal, cron or wake dispatch, it validates the complete input against `inputSchema`; invalid input records a failed dispatch and guest code does not run. Transport, thread, connector, `worldId`, and principal details never appear in any variant.
 
 A Realm Function dispatched by a channel signal may reply to the originating thread. The handler receives the trigger-discriminated event as its first argument and `ctx` as its second:
 

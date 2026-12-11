@@ -48,7 +48,8 @@ _Avoid_: autonomous, enabled, armed
 
 **Routine**:
 A declarative entry in an agent connecting a signal match, a schedule, or both to executable logic.
-Its target may be an inline TypeScript Handler or a Realm Function.
+Its target may be an inline TypeScript Handler or a Realm Function. A Realm can also wake one of its
+own agents' function routines through `agent_wake`.
 _Avoid_: Trigger Binding, verb binding, event handler
 
 **Duty**:
