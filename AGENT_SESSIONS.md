@@ -264,7 +264,7 @@ const { providers } = await ctx.call("agent_session_providers", {});
 | `workspace` | Optional, and only when the declaration says `workspace: project`. See [workspaces](#5-workspaces). |
 | `stayOpen` | Optional boolean, default false. Keeps the session open for further messages after a turn. Each finished turn then produces a [turn receipt](#8-turn-receipts). |
 | `parent` | Optional. The id of a session this realm started that has not ended. The new session is shown under it as a subsession. |
-| `agent` | Optional. The name of an agent this realm declares under [`agents/`](README.md#agents-agents-and-their-routines). The host starts the session only when that agent is adopted, signed, on duty and within its budget, in a world that is not halted. The session is bound to the agent's current [signed version](README.md#signed-versions) for its whole life: signing a newer version later does not change a running session. The session acts with that version's signed authority and nothing more: each effect the agent takes through the owner's tools is checked against it, and at stage `observing` every effect is refused and reported (see [how agents are reached](#10-how-agents-are-reached)). The host checks the agent again before every turn; see **Standing an agent down** below. The session counts against the agent's budget. An agent at [stage](README.md#stage-off-duty-observing-on-duty) `observing` may run only a session with `access: "read"`. An agent another realm declares is treated as not declared. Left out, the session runs for the realm itself, with no named agent, under the owner's existing approvals. |
+| `agent` | Optional. The name of an agent this realm declares under [`agents/`](README.md#agents-agents-and-their-routines). The host starts the session only when that agent is adopted, signed, on duty and within its budget, in a world that is not halted. The session is bound to the agent's current [signed version](README.md#signed-versions) for its whole life: signing a newer version later does not change a running session. The session acts with that version's signed authority, which covers what the agent does through the owner's tools and through host calls: the host checks each of those effects against that version, and at stage `observing` refuses and reports each one. A `local` agent tool's own shell and file edits are bounded by how the host launches the tool instead (see [how agents are reached](#10-how-agents-are-reached)). The host checks the agent again before every turn; see **Standing an agent down** below. The session counts against the agent's budget. An agent at [stage](README.md#stage-off-duty-observing-on-duty) `observing` may run only a session with `access: "read"`. An agent another realm declares is treated as not declared. Left out, the session runs for the realm itself, with no named agent, under the owner's existing approvals. |
 | `model` | Optional, 1 to 128 characters. The name of a model the provider offers. Left out, the provider's default. |
 | `effort` | Optional. `"low"`, `"medium"` or `"high"`. Left out, the provider's default. |
 | `access` | Optional. `"read"` or `"write"`, default `"write"`. A read session changes no file, and every effect it attempts through the owner's tools is refused. A provider that cannot hold a session to read refuses it, with `AGENT_SESSION_ACCESS_UNSUPPORTED`. |
@@ -287,6 +287,11 @@ started it, as well as to its realm and owner. `list`, `read`, `say`, `cancel`, 
 `AgentSession` nodes a realm's query sees and the page bridge's `realm.sessions.open` all treat a
 session from another context as one that does not exist. Where a code applies, that is
 `AGENT_SESSION_NOT_OWNED`, with the same message as for an unknown id.
+
+**Guarantee: callbacks run in the session's context.** The host dispatches the ended event and
+every turn receipt, each retry included, in the confidentiality context the session started in.
+The `onEnded` and `onTurn` handlers therefore see the same sessions the starting dispatch could
+see, this session among them.
 
 **Model and effort.** The provider applies `model` and `effort`, and confirms the model and effort
 it will run with before the prompt or any tool reaches the agent. When they differ from the ones
@@ -712,7 +717,9 @@ time.
 approved, no event is delivered and none is kept for later. A realm that may have missed events
 reconciles with `agent_session_list({ state: "ended" })`, reading on with `after` until no `next`
 comes back. That list is the authority on what ended within the
-[retention period](#agent_session_list).
+[retention period](#agent_session_list). The event, and each retry of it, runs in the context the
+session started in; see **Guarantee: callbacks run in the session's context** under
+[`agent_session_start`](#agent_session_start).
 
 The handler runs like any other dispatch, with the same budgets. It may start a new session, for
 example to retry on another provider, and that start counts against the ticket as usual.
@@ -743,8 +750,10 @@ The rules:
   checkout, so sessions that change files do not disturb each other. The owner's folder is never
   switched to another branch, even when the owner has the session's branch checked out there.
 - The agent is started in the session's working copy and given that copy to work in. A `local`
-  agent tool still runs with the owner's own tool settings, so the host does not promise that it
-  cannot read files elsewhere on the owner's machine. A read session changes no file anywhere.
+  agent tool is launched there with the allowlisted environment, which carries no provider keys
+  and no repository credentials (see [how agents are reached](#10-how-agents-are-reached)). The
+  host does not confine what the tool reads elsewhere on the owner's machine. A read session
+  changes no file anywhere.
 - The `session/` branch the host makes is always new. A named branch that already exists is used
   as it is, never reset.
 - The project's default branch is never a session's branch. A branch that another session holds is
@@ -859,17 +868,19 @@ growing pauses and across a host restart for up to 24 hours, then dropped and re
 owner can see it. While `agent_sessions` or the `onTurn` handler is not approved, no receipt is delivered and
 none is kept for later. A receipt may arrive more than once, out of order, or after the session has
 moved on to another turn or ended. Key every effect on `session` and `rev`, and read the session's
-current state with `agent_session_list`.
+current state with `agent_session_list`. Each delivery runs in the context the session started in;
+see **Guarantee: callbacks run in the session's context** under
+[`agent_session_start`](#agent_session_start).
 
 A receipt looks like this:
 
 ```json
 {
-  "session": "s-81f3c09a2d7e4b15",
+  "session": "s-2e6b90d4c1f87a35",
   "ref": "task/42",
-  "rev": 7,
+  "rev": 4,
   "state": "idle",
-  "head": "3f9c2a7e5b1d4c8f9a0e6b2d7c1f4a8e3b5d9c0a",
+  "head": "9b1e4d7a2c5f8e0b3d6a9c2f5e8b1d4a7c0e3f6b",
   "dirty": false
 }
 ```
@@ -960,10 +971,17 @@ These are guarantees to the owner. A realm can rely on them, and cannot change t
 - An agent in a session without `agent` reaches the owner's tools, including a realm's published
   tools, the same way any agent the owner connects does, under the approvals that already exist.
   Starting a session grants the agent nothing new.
-- A session started with `agent` acts with that agent's signed authority and nothing more. Each
-  effect the agent takes through the owner's tools is checked against the authority of the signed
-  version the session is bound to. At stage `observing` every effect is refused and reported, as
+- A session started with `agent` acts with that agent's signed authority. It covers what the agent
+  does through the owner's tools and through host calls: the host checks each of those effects
+  against the signed version the session is bound to. At stage `observing` each of those effects
+  is refused and reported, as
   [the README says for routines](README.md#stage-off-duty-observing-on-duty).
+- A `local` agent tool's own shell and file edits are not checked against signed authority. They
+  are bounded by how the host launches the tool: in the session's own working copy, with an
+  environment built from an allowlist that carries no provider keys and no repository credentials.
+  The one key such a tool can get is the owner's own, when the owner chose to run it on a key as
+  described above. The host does not refuse a start that names `agent` on a `local` provider for
+  this reason.
 - A session started with `access: "read"` changes no file, and every effect it attempts through the
   owner's tools is refused.
 
