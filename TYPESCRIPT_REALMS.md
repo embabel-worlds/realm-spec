@@ -308,10 +308,10 @@ the SDK's inferred types say which members each handler gets.
 | `ctx.frame`, `ctx.cursor`, `ctx.publish(...)` | consumers declared in `connecting` | The published event, the consumer's cursor, and a publish shortcut. |
 | `ctx.assistant.chat(text, thread)` | consumers that declared `assistant: true` | Asks the owner's assistant and resolves to its final message. |
 | `ctx.call("ai_complete", request)` | every handler, when the realm declares `capabilities: ["model"]` | Asks the owner's model by role, with skills by name. See [the model call](#the-model-call). |
-| `ctx.knowledge.put(args)`, wire name `knowledge_put` | every handler except a method declared read-only or a page dispatch | Keeps one short statement under one of the realm's own row ids, for this installation. See [realm knowledge](REALM_KNOWLEDGE.md). |
+| `ctx.knowledge.put(args)`, wire name `knowledge_put` | every handler except a method declared read-only, a page dispatch or an observing consumer | Keeps one short statement under one of the realm's own row ids, for this installation. See [realm knowledge](REALM_KNOWLEDGE.md). |
 | `ctx.knowledge.recall(args)`, wire name `knowledge_recall` | every handler | Answers this installation's current statements that match a scope, best first. See [realm knowledge](REALM_KNOWLEDGE.md). |
 | `ctx.knowledge.status(args)`, wire name `knowledge_status` | every handler | Says where each asked key stands, such as current, stale or missing. See [realm knowledge](REALM_KNOWLEDGE.md). |
-| `ctx.knowledge.remove(args)`, wire name `knowledge_remove` | every handler except a method declared read-only or a page dispatch | Deletes the statement held under one key. See [realm knowledge](REALM_KNOWLEDGE.md). |
+| `ctx.knowledge.remove(args)`, wire name `knowledge_remove` | every handler except a method declared read-only, a page dispatch or an observing consumer | Deletes the statement held under one key. See [realm knowledge](REALM_KNOWLEDGE.md). |
 
 Channel callbacks receive their frame and channel context; consumers receive their event
 and consumer context. Websocket handlers also receive the stream operations. Only the
@@ -486,6 +486,8 @@ The host checks at installation:
   `name` is `[A-Za-z_][A-Za-z0-9_-]{0,63}` and unique. Two operations may share an id in
   different namespaces, and are refused when their qualified names collide
   (`<name>.<id>`, `<name>_<id>`, or the two camel-cased and joined with `_`).
+  A qualified name may not be one of the four
+  knowledge wire names that [realm knowledge](REALM_KNOWLEDGE.md) reserves.
 - `url` is a bare filename, `[A-Za-z0-9_-]+\.json`, under `apis/`, at most 1 MiB, OpenAPI 3.x,
   with every `$ref` pointing under `#/components/`, at most 256 paths, and each operation id
   declared once. The filename may also (proposed) end in `.yaml` or `.yml`, holding the same

@@ -15,8 +15,12 @@ There are four calls. Their wire names are `knowledge_put`, `knowledge_recall`,
 `knowledge_status` and `knowledge_remove`. A TypeScript handler calls them as
 `ctx.knowledge.put(args)`, `ctx.knowledge.recall(args)`, `ctx.knowledge.status(args)` and
 `ctx.knowledge.remove(args)`. Each returns a promise that resolves to the answer, or rejects with
-an `Error` whose `code` is one of the [refusal codes](#refusal-codes). The message of that
-error is fixed and never says which rule failed.
+an `Error`. A knowledge refusal carries one of the four [refusal codes](#refusal-codes) as its
+`code`; the gateway's own size and decoding refusals, described there, carry none of them. The
+host's refusal text is fixed and never says which rule failed.
+
+The four wire names are reserved. A realm that declares an API operation or a GraphQL operation
+whose call name is one of them fails to load, as a clash with any other host call's name does.
 
 ## The namespace
 
@@ -111,7 +115,9 @@ These rules hold for every call, stated once here.
 - Arguments that decode as a JSON object but break a field rule are refused with
   `KNOWLEDGE_ARGUMENT`: a bound broken, a field of the wrong type, a `limit` that is not a whole
   number (such as 5.5), or a field the call does not list. A `limit` written `5.0` or `5e0` is
-  the whole number 5.
+  the whole number 5. Numeric bounds apply to the number after it is decoded as a
+  64-bit binary floating point value, so a confidence written `1.00000000000000001` is read as 1
+  and accepted.
 - A scope, in a put or in a recall, has at most 8 entries. Each scope key matches
   `^[a-z0-9_]{1,32}$` and each scope value is a string of 1 to 128 characters.
 - Where answers are ordered by key, the order is ascending by character code, which for the
@@ -132,7 +138,9 @@ Put keeps one proposition under a key. It is a write.
 
 `confirmedAt` says when the realm last confirmed the record. An instant later than the host's
 clock counts as the moment the host received the put. `2026-12-11T05:46Z`, with no seconds, is
-refused with `KNOWLEDGE_ARGUMENT`. The host keeps at least millisecond precision. Any field not
+refused with `KNOWLEDGE_ARGUMENT`. `T` and `Z` are uppercase, and seconds run from 00 to 59: a
+leap second such as `2016-12-31T23:59:60Z` is refused with `KNOWLEDGE_ARGUMENT`. The host keeps
+at least millisecond precision. Any field not
 in this table is refused with `KNOWLEDGE_ARGUMENT`.
 
 A put with a key the installation already holds replaces that proposition whole: its text, scope,
@@ -295,9 +303,16 @@ confidence or status.
 
 A write is refused with `KNOWLEDGE_READ_ONLY` when it comes from a method the realm declared
 read-only, or from a dispatch that came from a page. That refusal happens at the gateway's
-preflight, before the call's arguments are read. So a malformed write from such a dispatch, say a
-put with no `text` from a page, still answers `KNOWLEDGE_READ_ONLY`, not
+preflight, before the call's arguments are read; only the gateway's size bound, which every host
+call has, comes before it (see [refusal codes](#refusal-codes)). So a malformed write from such a
+dispatch, say a put with no `text` from a page, still answers `KNOWLEDGE_READ_ONLY`, not
 `KNOWLEDGE_ARGUMENT`. Reads work from those dispatches.
+A consumer running in observe mode may call recall and status. Its puts and removes are refused,
+as every write from an observing consumer is; this document does not fix that refusal's code.
+
+If a write's answer is lost, for example the call rejects after the store has already changed, the
+write may have taken effect. A status call shows where the key stands, and putting the same
+record again is safe.
 
 ## Refusal codes
 
