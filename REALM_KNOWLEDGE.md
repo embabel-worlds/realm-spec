@@ -53,7 +53,13 @@ Installation B puts:
 }
 ```
 
-When A recalls with `{ "scope": {} }`, it gets only its own text:
+A recalls with an empty scope:
+
+```json
+{ "scope": {} }
+```
+
+It gets only its own text:
 
 ```json
 {
@@ -75,8 +81,13 @@ Then B removes its own copy:
 { "key": "learning:42" }
 ```
 
-B gets `{ "removed": true }`. A's proposition is untouched, so when A asks for the status of
-`learning:42` it still gets:
+B gets:
+
+```json
+{ "removed": true }
+```
+
+A's proposition is untouched, so when A asks for the status of `learning:42` it still gets:
 
 ```json
 {
@@ -97,9 +108,10 @@ These rules hold for every call, stated once here.
 - The lengths of `text` and of scope values count Unicode code points. A JavaScript string's
   `length` counts UTF-16 code units instead, so a character outside the basic plane, such as an
   emoji, counts as one code point here but adds 2 to `length`.
-- A request that is not a JSON object, a `limit` that is not an integer (such as 5.5), and a
-  field of the wrong type are all refused with `KNOWLEDGE_ARGUMENT`. So is any field a call does
-  not list.
+- Arguments that decode as a JSON object but break a field rule are refused with
+  `KNOWLEDGE_ARGUMENT`: a bound broken, a field of the wrong type, a `limit` that is not a whole
+  number (such as 5.5), or a field the call does not list. A `limit` written `5.0` or `5e0` is
+  the whole number 5.
 - A scope, in a put or in a recall, has at most 8 entries. Each scope key matches
   `^[a-z0-9_]{1,32}$` and each scope value is a string of 1 to 128 characters.
 - Where answers are ordered by key, the order is ascending by character code, which for the
@@ -116,11 +128,12 @@ Put keeps one proposition under a key. It is a write.
 | `scope` | object | no | at most 8 entries; each key matches `^[a-z0-9_]{1,32}$`; each value a string of 1 to 128 code points | `{}` |
 | `confidence` | number | yes | 0 to 1 inclusive | none |
 | `importance` | number | no | 0 to 1 inclusive | 0.5 |
-| `confirmedAt` | string, an instant | no | a date, a time, and `Z` or an offset, such as `"2026-12-11T05:46:07Z"` | the moment the host receives the put |
+| `confirmedAt` | string, an instant | no | an RFC 3339 date-time with seconds required: `YYYY-MM-DDTHH:MM:SS`, an optional fraction of 1 to 9 digits, then `Z` or an offset `+HH:MM` or `-HH:MM`, such as `"2026-12-11T05:46:07Z"` or `"2026-12-11T16:46:07.250+11:00"` | the moment the host receives the put |
 
 `confirmedAt` says when the realm last confirmed the record. An instant later than the host's
-clock counts as the moment the host received the put. Any field not in this table is refused with
-`KNOWLEDGE_ARGUMENT`.
+clock counts as the moment the host received the put. `2026-12-11T05:46Z`, with no seconds, is
+refused with `KNOWLEDGE_ARGUMENT`. The host keeps at least millisecond precision. Any field not
+in this table is refused with `KNOWLEDGE_ARGUMENT`.
 
 A put with a key the installation already holds replaces that proposition whole: its text, scope,
 confidence, importance and confirmedAt. It makes the proposition ACTIVE whatever its earlier
@@ -161,10 +174,17 @@ A proposition matches when it holds every scope entry given, with exactly that v
 
 The answer holds ACTIVE propositions only, at most `limit` of them, highest
 `effectiveConfidence` first. Equal values are ordered by `key` ascending in character-code
-order. When nothing matches the answer is `{ "items": [] }`.
+order. The host orders every match this way, then keeps the first `limit`, so a tie at the cut
+is settled by key. When nothing matches the answer is:
 
-`effectiveConfidence` is a number from 0 to 1. A proposition that was just put has an
-`effectiveConfidence` equal to its `confidence`. The host may lower it afterwards as the
+```json
+{ "items": [] }
+```
+
+`effectiveConfidence` is a number from 0 to 1. The host measures a proposition's age from its
+`confirmedAt`. A put with no `confirmedAt`, or one at or after the moment the host receives it,
+has an `effectiveConfidence` equal to its `confidence`. A put with an earlier `confirmedAt` may
+start lower once the host applies decay. The host may lower it afterwards as the
 proposition decays, and may move an ACTIVE proposition to STALE at any time.
 
 Request:
@@ -234,8 +254,8 @@ Remove deletes the proposition held under a key. It is a write.
 | --- | --- | --- | --- | --- |
 | `key` | string | yes | the key rule | none |
 
-The answer is `{ "removed": true }` when a proposition was deleted and `{ "removed": false }`
-when none was held. An absent key is never refused.
+`removed` is `true` when a proposition was deleted and `false` when none was held. An absent key is
+never refused.
 
 Request:
 
@@ -283,16 +303,23 @@ put with no `text` from a page, still answers `KNOWLEDGE_READ_ONLY`, not
 
 The host checks these in the order listed, and a call that breaks more than one answers the first.
 
+Two checks the gateway makes on every host call come around these and carry no `code`, like the
+model call's unreadable request. Arguments over the gateway's size bound are refused before
+everything below. Arguments that do not decode as a JSON object are refused after
+`KNOWLEDGE_READ_ONLY` and before `KNOWLEDGE_ARGUMENT`.
+
 | Code | Calls | When |
 | --- | --- | --- |
 | `KNOWLEDGE_READ_ONLY` | put, remove | The write comes from a method declared read-only or from a page dispatch. Checked before the arguments are read. |
-| `KNOWLEDGE_ARGUMENT` | every call | Any bound or type is broken, a field is unknown, or the request cannot be read. |
+| `KNOWLEDGE_ARGUMENT` | every call | The arguments are a JSON object, but a bound or type is broken or a field is unknown. |
 | `KNOWLEDGE_UNAVAILABLE` | every call | The owner's knowledge store is off. |
 | `KNOWLEDGE_FULL` | put | The key is not already held and the installation already holds 10,000 propositions of any status. |
 
 `KNOWLEDGE_FULL` only ever stops a new key. When the installation holds 10,000 propositions, a
 put of a key it does not hold answers `KNOWLEDGE_FULL`, while a put of a key it already holds
-replaces that proposition and answers ACTIVE. A remove frees room for one more.
+replaces that proposition and answers ACTIVE. A remove frees room for one more. The limit holds
+when puts race: if two puts of new keys arrive for the last free place,
+one is stored and the other answers `KNOWLEDGE_FULL`.
 
 On the wire a knowledge refusal carries its code the same way the model call's and the assistant
 call's refusals do. These refusals carry a code, but still no detail about which rule failed.
@@ -305,7 +332,9 @@ owner's personal memories.
 
 ## A handler example
 
-This handler recalls what the installation already knows about deploys, then puts one record.
+This handler recalls what the installation already knows about deploys, then puts one record. It
+logs a hint when the store is full and rethrows every refusal, so the dispatch fails rather than
+reporting a record it never stored.
 
 ```typescript
 export const learn = async (input: { id: number; lesson: string }, ctx) => {
@@ -322,6 +351,7 @@ export const learn = async (input: { id: number; lesson: string }, ctx) => {
     if ((e as { code?: string }).code === "KNOWLEDGE_FULL") {
       ctx.log("knowledge is full; remove an old lesson first");
     }
+    throw e;
   }
   return {};
 };

@@ -327,8 +327,8 @@ exception: it rejects with an `AssistantRefusal`, an `Error` whose `code` is
 has not paired this sender), so a realm can answer with its own pairing hint. The code is a
 property of the error and never part of its message. A refusal that gives no reason has no
 `code`. The knowledge calls also reject with a `code`;
-[realm knowledge](REALM_KNOWLEDGE.md#refusal-codes) lists them. The following example gives that
-error an author-side TypeScript type.
+[realm knowledge](REALM_KNOWLEDGE.md#refusal-codes) lists them. The following example gives the
+assistant's error an author-side TypeScript type.
 
 ```typescript
 import type { AssistantRefusal, ReplyConsumerHandler } from "../handler-types";
@@ -382,7 +382,8 @@ const reply = ctx.call("ai_complete", {
   [the model call](HOSTED_EXECUTION.md#the-model-call).
 
 A captured handler has no `gateway.ai`; that surface belongs to the conventional code-mode
-sandbox. `ctx.call` with any other tool name is refused.
+sandbox. `ctx.call` with any other tool name is refused, except the four knowledge wire names
+that [realm knowledge](REALM_KNOWLEDGE.md) defines.
 
 ## Credentials
 
