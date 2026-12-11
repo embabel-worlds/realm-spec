@@ -132,22 +132,30 @@ leaves it granted. Revoking it is described below.
 A **ticket** is everything a realm starts under one `ref`. The host compares refs exactly and never
 reads meaning into them: `task/42` and `task/42/a` are two tickets.
 
-**One start, one prompt.** A start checks the request and its project first: an invalid field or a
-project that does not exist is refused before the owner is asked anything, and so is a start that
-the agent, model or access checks refuse (see [the order of checks](#agent_session_start)). Then the
-host gathers every approval the start still needs, the `agent_sessions` resource, the ticket and the
-project, and asks for all of them in a single prompt. The start is refused with
-`AGENT_SESSION_CONSENT`, whose message names everything pending. When the owner approves that prompt, the next start goes through.
-`AGENT_WORKSPACE_CONSENT` is used only when the ticket is already allowed and the project is the one
-thing missing.
+**One start, one prompt.** A start checks the request first: an invalid field, a workspace whose
+fields have the wrong shape, or a branch name that breaks [the naming rule](#5-workspaces) is
+refused before the owner is asked anything, and so is a start that the agent, model or access checks
+refuse (see [the order of checks](#agent_session_start)). Whether the project exists, and what is in
+it, is checked only once the owner has allowed the project for this realm. Then the host gathers
+every approval the start still needs, the `agent_sessions` resource, the ticket and the project,
+and asks for all of them in a single prompt. When the owner approves that prompt, the next start
+goes through.
+
+Until then the start is refused, with the same code on the first start and on every retry:
+
+- When the project approval is the only one missing, asked or not, the start is refused with
+  `AGENT_WORKSPACE_CONSENT`.
+- When anything else is missing too, the start is refused with `AGENT_SESSION_CONSENT`, whose
+  message names everything pending.
 
 The resource, the ticket and the project each have one of three answers: allowed, pending (asked,
 not yet answered) or declined. Pending is never asked again: a start while anything it needs is
-pending is refused with the same `AGENT_SESSION_CONSENT` and raises no new prompt. A declined
-answer is never asked again either, and it is refused before any prompt is raised for the rest:
+pending gets the same refusal as before and raises no new prompt. A declined answer is never asked
+again either, and it is refused before any prompt is raised for the rest:
 
 - When the owner declined the `agent_sessions` resource, every operation, `start` included, is
-  refused with `AGENT_SESSIONS_NOT_GRANTED`.
+  refused with `AGENT_SESSIONS_NOT_GRANTED`. A start checks this right after the declaration,
+  before the provider.
 - When the owner declined the ticket for this provider kind, the start is refused with
   `AGENT_SESSION_CONSENT` and its declined text.
 - When the owner declined the project, the start is refused with `AGENT_WORKSPACE_CONSENT` and its
@@ -155,8 +163,12 @@ answer is never asked again either, and it is refused before any prompt is raise
 
 Only the owner reverses a declined answer, in the host's settings for the realm.
 
-Revoking `agent_sessions` cancels the realm's open sessions and refuses its next call. Every
-approval and revocation moves the installation revision, as
+**After revocation.** Revoking `agent_sessions` ends every open session of the realm with outcome
+`cancelled`, idle ones included, the way [cancel](#agent_session_cancel) ends a session. From then
+on every handler operation is refused with `AGENT_SESSIONS_NOT_GRANTED`, and the page bridge's
+`realm.sessions.open` is refused. The realm's query still sees its own `AgentSession` nodes until
+each one's [retention period](#agent_session_list) ends. Every approval and revocation moves the
+installation revision, as
 [owner approval](TYPESCRIPT_REALMS.md#owner-approval-step-by-step) describes.
 
 ## 2. Handler operations
@@ -189,10 +201,10 @@ A session is always in one of four states:
 
 | Outcome | Meaning |
 | --- | --- |
-| `done` | The agent finished. A session without `stayOpen` ends `done` when its first turn finishes without a question; one with `stayOpen` ends `done` when it is cancelled while idle, or after the host's published idle period. |
-| `failed` | The agent or its tool stopped with an error, or the workspace could not be prepared. |
-| `cancelled` | The realm, the owner, or a revocation stopped it while it was running or waiting for input. |
-| `limit` | The agent's tool reported a usage limit, or the session reached the host's time limit. |
+| `done` | The agent finished. A session without `stayOpen` ends `done` when its first turn finishes without a question; one with `stayOpen` ends `done` when the realm or the owner cancels it while idle, or once it has been idle for the idle period in [the limits table](#13-limits-at-a-glance). |
+| `failed` | The agent or its tool stopped with an error, the workspace could not be prepared, or the provider never took a session whose start answer was lost. |
+| `cancelled` | The realm or the owner cancelled it while it was running or waiting for input. Also, in any open state: `agent_sessions` was revoked, its named agent was stood down, or its named agent moved to `observing` while the session could write. |
+| `limit` | The agent's tool reported a usage limit, the session reached the host's time limit, or its named agent's budget ran out. |
 
 A session never leaves `ended`. A realm cannot set a state or an outcome; the host records both.
 
@@ -252,10 +264,10 @@ const { providers } = await ctx.call("agent_session_providers", {});
 | `workspace` | Optional, and only when the declaration says `workspace: project`. See [workspaces](#5-workspaces). |
 | `stayOpen` | Optional boolean, default false. Keeps the session open for further messages after a turn. Each finished turn then produces a [turn receipt](#8-turn-receipts). |
 | `parent` | Optional. The id of a session this realm started that has not ended. The new session is shown under it as a subsession. |
-| `agent` | Optional. The name of an agent this realm declares under [`agents/`](README.md#agents-agents-and-their-routines). The host starts the session only when that agent is adopted, signed, on duty and within its budget. The session is bound to the agent's current [signed version](README.md#signed-versions) for its whole life: signing a newer version later does not change a running session. The session counts against the agent's budget. An agent at [stage](README.md#stage-off-duty-observing-on-duty) `observing` may run only a session with `access: "read"`. An agent another realm declares is treated as not declared. Left out, the session runs for the realm itself, with no named agent. |
+| `agent` | Optional. The name of an agent this realm declares under [`agents/`](README.md#agents-agents-and-their-routines). The host starts the session only when that agent is adopted, signed, on duty and within its budget, in a world that is not halted. The session is bound to the agent's current [signed version](README.md#signed-versions) for its whole life: signing a newer version later does not change a running session. The session acts with that version's signed authority and nothing more: each effect the agent takes through the owner's tools is checked against it, and at stage `observing` every effect is refused and reported (see [how agents are reached](#10-how-agents-are-reached)). The host checks the agent again before every turn; see **Standing an agent down** below. The session counts against the agent's budget. An agent at [stage](README.md#stage-off-duty-observing-on-duty) `observing` may run only a session with `access: "read"`. An agent another realm declares is treated as not declared. Left out, the session runs for the realm itself, with no named agent, under the owner's existing approvals. |
 | `model` | Optional, 1 to 128 characters. The name of a model the provider offers. Left out, the provider's default. |
 | `effort` | Optional. `"low"`, `"medium"` or `"high"`. Left out, the provider's default. |
-| `access` | Optional. `"read"` or `"write"`, default `"write"`. A read session can change no file. A provider that cannot hold a session to read refuses it, with `AGENT_SESSION_ACCESS_UNSUPPORTED`. |
+| `access` | Optional. `"read"` or `"write"`, default `"write"`. A read session changes no file, and every effect it attempts through the owner's tools is refused. A provider that cannot hold a session to read refuses it, with `AGENT_SESSION_ACCESS_UNSUPPORTED`. |
 
 Any other field is refused, naming it. The answer is `{ session, state, parent?, workspaceRef? }`:
 
@@ -269,30 +281,60 @@ issues the id. It is opaque, unique across every provider, and stable for the li
 the same id names the session in `list`, `read`, the ended event, Cypher and the host's view. The host stamps the session with the calling realm as its owner.
 A realm cannot name another owner, and no input field can change it.
 
-**Model and effort.** The provider applies `model` and `effort`. When the model or effort the
-session actually runs with differs from the one the start asked for, the host refuses the start
-with `AGENT_SESSION_MODEL_NOT_APPLIED`.
+**Guarantee: a session stays in its context.** A session belongs to the
+[confidentiality context](README.md#world-execution-and-isolation-boundary) of the dispatch that
+started it, as well as to its realm and owner. `list`, `read`, `say`, `cancel`, the
+`AgentSession` nodes a realm's query sees and the page bridge's `realm.sessions.open` all treat a
+session from another context as one that does not exist. Where a code applies, that is
+`AGENT_SESSION_NOT_OWNED`, with the same message as for an unknown id.
+
+**Model and effort.** The provider applies `model` and `effort`, and confirms the model and effort
+it will run with before the prompt or any tool reaches the agent. When they differ from the ones
+the start asked for, the host refuses the start with `AGENT_SESSION_MODEL_NOT_APPLIED` before
+anything ran: the session is not listed, no ended event or turn receipt is delivered for it, and it
+counts nothing against the ticket's `maxConcurrent` or the agent's budget. On a provider that
+cannot confirm them before the prompt, a start that names `model` or `effort` is refused with
+`AGENT_SESSION_MODEL_UNAVAILABLE`.
 
 **The order of checks.** The host checks a start in this order, and the first check that fails is
 the refusal:
 
-1. The declaration, the provider and the workspace.
-2. The agent, model availability and access. Among the agent checks the order is
+1. The declaration, then a declined `agent_sessions` resource, which is refused with
+   `AGENT_SESSIONS_NOT_GRANTED` before the provider or anything else is looked at.
+2. The request's fields, the provider, and the shape of the workspace: which fields it has, their
+   lengths, and the branch [naming rule](#5-workspaces).
+3. The agent, model availability and access. Among the agent checks the order is
    `AGENT_SESSION_AGENT_UNKNOWN`, then `AGENT_SESSION_AGENT_UNSIGNED`, then
    `AGENT_SESSION_AGENT_STOOD_DOWN`, then `AGENT_SESSION_AGENT_BUDGET`. A model or effort the
-   provider does not offer is `AGENT_SESSION_MODEL_UNAVAILABLE`, and read access on a provider that
-   cannot enforce it is `AGENT_SESSION_ACCESS_UNSUPPORTED`.
-3. Consent: the one prompt described in [section 1](#what-the-owner-approves). It comes after the
-   checks above, so the owner is never asked about a start that would be refused anyway.
-4. The provider is asked to start the session. Nothing is started until every check above passes.
+   provider does not offer, or cannot confirm before the prompt, is
+   `AGENT_SESSION_MODEL_UNAVAILABLE`, and read access on a provider that cannot enforce it is
+   `AGENT_SESSION_ACCESS_UNSUPPORTED`.
+4. Consent: the one prompt described in [section 1](#what-the-owner-approves). It comes after the
+   checks above, so the owner is never asked about a start those checks would refuse.
+5. The workspace's contents, once the realm holds the project approval: whether the project exists,
+   whether `base` exists, whether the branch is the project's default branch, and whether another
+   session holds it (see [workspaces](#5-workspaces)).
+6. The host records the session, then asks the provider to start it. The provider confirms the
+   model and effort before the agent gets the prompt, and a mismatch is
+   `AGENT_SESSION_MODEL_NOT_APPLIED`. Nothing is started until checks 1 to 5 pass.
 
-`AGENT_SESSION_MODEL_NOT_APPLIED` is the one check made after the provider has started. The host
-then ends that provider session, does not list it, and delivers no ended event or turn receipt for
-it. It counts nothing against the ticket's `maxConcurrent` or the agent's budget.
+**When the provider's answer is lost.** Because the host records the session before it calls the
+provider, a start whose provider answer never comes back still answers with the session. If the
+provider never took it, the session ends `failed` and its ended event is delivered as for any other
+session. On `AGENT_SESSION_MODEL_NOT_APPLIED` the host drops that record, so the session is never
+listed.
 
 **Budgets.** The host decides what an agent's budget is and how much one session uses.
 `AGENT_SESSION_AGENT_BUDGET` says there is no room, and the realm sees the same refusal whatever
 limit was reached.
+
+**Standing an agent down.** The host checks a named agent again before every turn of its sessions,
+including a turn that a message from the realm or the owner starts. When the agent is stood down,
+meaning it is at stage `off`, has no sponsor, is no longer adopted, or the owner's world is halted,
+the host ends each open session of that agent with outcome `cancelled`. When the agent moves to
+`observing`, its open write sessions end `cancelled` and its read sessions go on. When its budget
+runs out, its open sessions end with outcome `limit`. Each of these ends a session the way
+[cancel](#agent_session_cancel) does, and the realm hears of it through the ended event.
 
 A start is one session. To ask two agents the same question, start two sessions; the count against
 `maxConcurrent` is per ticket, and covers every session under that `ref` that has not ended.
@@ -352,10 +394,13 @@ Sends `text` (1 byte to 64 KiB) to the agent as a message in the session. In the
 shows as coming from the realm, never as the owner's own words. A message to a running session is
 taken at the agent's next opportunity. A message answers a question the agent asked, but never a
 permission request: only the owner, in the host's session view, can grant an agent permission to
-act. A message sent while the agent waits on a permission is held for its next turn. A message to
-an ended session, including a session without `stayOpen` that ended when its turn finished, is
+act. While the agent waits for the owner to allow an action, `say` is refused with
+`AGENT_SESSION_AWAITING_OWNER`; send the message again after the owner answers. A message to an
+ended session, including a session without `stayOpen` that ended when its turn finished, is
 refused with `AGENT_SESSION_ENDED`. When the provider cannot be reached, the message is refused
-with `AGENT_PROVIDER_UNREACHABLE` and is not kept.
+with `AGENT_PROVIDER_UNREACHABLE`. When the host cannot tell whether the provider took the message,
+`say` is refused with `AGENT_PROVIDER_UNREACHABLE` too, and the message may still arrive; read the
+transcript with `agent_session_read` before sending it again.
 
 **Input**
 
@@ -371,7 +416,7 @@ await ctx.call("agent_session_say", { session: "s-81f3c09a2d7e4b15", text: "Also
 
 **Refusals**
 
-`AGENT_SESSIONS_NOT_DECLARED`, `AGENT_SESSIONS_NOT_GRANTED`, `AGENT_SESSION_INVALID`, `AGENT_SESSION_NOT_OWNED`, `AGENT_SESSION_ENDED`, `AGENT_PROVIDER_UNREACHABLE`
+`AGENT_SESSIONS_NOT_DECLARED`, `AGENT_SESSIONS_NOT_GRANTED`, `AGENT_SESSION_INVALID`, `AGENT_SESSION_NOT_OWNED`, `AGENT_SESSION_ENDED`, `AGENT_SESSION_AWAITING_OWNER`, `AGENT_PROVIDER_UNREACHABLE`
 
 ### `agent_session_cancel`
 
@@ -385,9 +430,12 @@ nothing was interrupted. Cancelling a session that has already ended changes not
 its summary, so a retried cancel is safe.
 
 **Guarantee: cancel always succeeds.** A cancel ends the session in the host's record at once and
-frees its place under `maxConcurrent`, even when the provider cannot be reached. The host passes the
-cancel on to the provider as soon as it can, and keeps trying until the provider confirms it or no
-longer knows the session. Revoking `agent_sessions` cancels the same way.
+frees its place under `maxConcurrent`, even when the provider cannot be reached. At the same moment
+the host takes the owner's tools away from that agent. The host passes the cancel on to the provider
+as soon as it can, and keeps trying until the provider confirms the agent stopped or no longer knows
+the session. Until then the session's branch stays held, and a start that names it is refused as
+held (see [workspaces](#5-workspaces)). Revoking `agent_sessions` and standing an agent down end a
+session the same way, except that an idle session then ends `cancelled` too.
 
 **Guarantee: the first end wins.** A session ends once. If the agent finishes and a cancel arrives
 at the same moment, whichever the host records first is the outcome, and every later answer, the
@@ -436,12 +484,17 @@ const { sessions } = await ctx.call("agent_session_list", { refPrefix: "task/42"
 
 | Input | Rule |
 | --- | --- |
-| `ref` | Optional. Sessions with exactly this ref. |
-| `refPrefix` | Optional. Sessions whose ref starts with this text. Not with `ref`. |
+| `ref` | Optional, 1 to 256 characters. Sessions with exactly this ref. |
+| `refPrefix` | Optional, 1 to 256 characters. Sessions whose ref starts with this text. Not with `ref`. |
 | `state` | Optional. One of the four states. |
 | `limit` | Optional, 1 to 100, default 50. |
+| `after` | Optional. The `next` cursor from an earlier list with the same filters. It is opaque: pass it back as it came. |
 
-Answers `{ sessions }`, newest first, each a summary:
+A `ref` or `refPrefix` outside 1 to 256 characters, or an `after` that is not a cursor the host
+gave for the same filters, is refused with `AGENT_SESSION_INVALID`.
+
+Answers `{ sessions, next? }`, newest first. `next` is present when more summaries match; pass it
+as `after` to read on. Each entry is a summary:
 
 ```typescript
 interface SessionSummary {
@@ -464,21 +517,35 @@ interface SessionSummary {
   access: "read" | "write";
   head?: string;             // commit id at the tip of the session's branch
 }
+
+interface SessionList {
+  sessions: SessionSummary[];
+  next?: string;             // present when more summaries match; pass it as after
+}
 ```
 
 [The field table](#7-the-field-table) says when each field is present and what it means.
 
-A list only ever holds sessions this realm started, for this owner. There is no way to ask for
-another realm's sessions.
+A list only ever holds sessions this realm started, for this owner, in the context of the dispatch
+that asks. There is no way to ask for another realm's sessions.
 
-**Guarantee: a page never receives the agent's words.** In an invocation a page started through
-`realm.call`, any summary a page receives leaves out `lastText`, whichever operation returned it:
-`list`, `cancel`, or any other answer that carries a summary.
+**Guarantee: ended sessions are kept for 30 days.** An ended session stays listed, readable with
+`agent_session_read` and visible in Cypher for at least 30 days after it ends (proposed). That is
+longer than the 24 hours an ended event is retried, so a late `onEnded` handler can still read the
+transcript. After that the host forgets the session: its id is answered like one that never
+existed, with `AGENT_SESSION_NOT_OWNED`, and its node leaves Cypher.
+
+**Guarantee: a page never receives the agent's words from a session operation.** In an invocation a
+page started through `realm.call`, any summary a page receives leaves out `lastText`, whichever
+operation returned it: `list`, `cancel`, or any other answer that carries a summary. The page
+bridge's `realm.sessions.open` gives the page none either. Text a handler copies from a transcript
+into the realm's own records is the realm's data, and this guarantee does not cover it.
 
 **Input**
 
 ```typescript
-const { sessions } = await ctx.call("agent_session_list", { ref: "task/42", limit: 10 });
+const first = await ctx.call("agent_session_list", { ref: "task/42", limit: 1 });
+const second = await ctx.call("agent_session_list", { ref: "task/42", limit: 1, after: first.next });
 ```
 
 **Answer**
@@ -500,13 +567,14 @@ const { sessions } = await ctx.call("agent_session_list", { ref: "task/42", limi
       "access": "write",
       "head": "9b1e4d7a2c5f8e0b3d6a9c2f5e8b1d4a7c0e3f6b"
     }
-  ]
+  ],
+  "next": "c-5d20a8e17b"
 }
 ```
 
 **Refusals**
 
-`AGENT_SESSIONS_NOT_DECLARED`, `AGENT_SESSIONS_NOT_GRANTED`, `AGENT_SESSION_INVALID`, `AGENT_SESSION_REF_TOO_LONG`
+`AGENT_SESSIONS_NOT_DECLARED`, `AGENT_SESSIONS_NOT_GRANTED`, `AGENT_SESSION_INVALID`
 
 ### `agent_session_read`
 
@@ -517,8 +585,9 @@ const { parts, rev, truncated } = await ctx.call("agent_session_read", { session
 Answers the session's finished parts after `afterRev` (0 when left out), in the order they were
 finished. Each part is `{ id, rev, from, kind, text }`: `id` is stable for the part, `from` is
 `agent`, `owner` or `realm`, and `kind` is `message` or `tool`, where a `tool` part carries a short
-description of what the agent did. A message the agent is still writing is not returned until it
-is finished, and a finished part never changes. `rev` is the last revision returned; pass it as
+description of what the agent did. No part is longer than 256 KiB: the host splits longer text into
+consecutive parts. A message the agent is still writing is not returned until it is finished, and a
+finished part never changes. `rev` is the last revision returned; pass it as
 `afterRev` to read on. Reading the same `afterRev` twice answers the same parts in the same order,
 so a retried read is safe. On a session that is still live, a later read from the same `afterRev`
 starts with exactly the parts the earlier read returned, and may add parts finished since then
@@ -583,9 +652,13 @@ Realm sessions also appear in the owner's own list of chat sessions in the host,
 then by `ref`, with each subsession under its parent. That is where the owner reads a transcript;
 a page still never receives one.
 
-- The session must belong to this realm. The call follows the bridge's rules for
-  [captured browser apps](HOSTED_EXECUTION.md#captured-browser-apps): one call at a time, and every
-  refusal rejects with the same message, "Realm call refused or unavailable".
+- The session must belong to this realm and to the confidentiality context the page runs in. The
+  call follows the bridge's rules for
+  [captured browser apps](HOSTED_EXECUTION.md#captured-browser-apps) and shares the page's one call
+  slot with `realm.call`: a call made while another is waiting gets the bridge's "A Realm call is
+  already running" answer, and every other refusal rejects with the fixed message, "Realm call
+  refused or unavailable".
+- Once the owner has revoked `agent_sessions`, every `realm.sessions.open` is refused.
 - An app without `sessions: true` has no `realm.sessions`. A realm whose declaration has no
   `agentSessions` cannot set the flag; the app is refused, naming the field.
 - The flag gives the page no transcript, no session state of its own, and no way to start or
@@ -619,7 +692,9 @@ interface AgentSessionEnded {
 ```
 
 The event carries no `state`, since it is always `ended`. [The field table](#7-the-field-table)
-says when each field is present and what it means.
+says when each field is present and what it means. Its `head` is the last head the host observed
+for the session's branch, and is absent when the host never observed one. After a cancel the agent
+may still move the branch until the provider confirms it stopped.
 
 The event is a summary only. It carries no transcript and no final text; a handler that needs the
 agent's words calls `agent_session_read`.
@@ -635,7 +710,9 @@ time.
 
 **Guarantee: no event without a grant.** While `agent_sessions` or the `onEnded` handler is not
 approved, no event is delivered and none is kept for later. A realm that may have missed events
-reconciles with `agent_session_list({ state: "ended" })`, which is the authority on what ended.
+reconciles with `agent_session_list({ state: "ended" })`, reading on with `after` until no `next`
+comes back. That list is the authority on what ended within the
+[retention period](#agent_session_list).
 
 The handler runs like any other dispatch, with the same budgets. It may start a new session, for
 example to retry on another provider, and that start counts against the ticket as usual.
@@ -665,23 +742,36 @@ The rules:
 - Every form runs in a fresh working copy made for the session, never in the project's own
   checkout, so sessions that change files do not disturb each other. The owner's folder is never
   switched to another branch, even when the owner has the session's branch checked out there.
+- The agent is started in the session's working copy and given that copy to work in. A `local`
+  agent tool still runs with the owner's own tool settings, so the host does not promise that it
+  cannot read files elsewhere on the owner's machine. A read session changes no file anywhere.
 - The `session/` branch the host makes is always new. A named branch that already exists is used
   as it is, never reset.
-- The project's default branch is never a session's branch. A branch that another open session
-  holds is refused. A `base` that does not exist in the project is refused, whether or not the
-  named branch exists. Each of these is refused with `AGENT_SESSION_INVALID`, and the message
-  names the reason.
+- The project's default branch is never a session's branch. A branch that another session holds is
+  refused. A session holds its branch while it is open, and after it ends by cancel, revocation or
+  a stood-down agent until the provider confirms the agent stopped. The refusal is the same
+  whichever realm's session holds the branch. A `base` that does not exist in the project is
+  refused, whether or not the named branch exists. Each of these is refused with
+  `AGENT_SESSION_INVALID`, and the message names the reason.
+- Before the realm holds the approval for the project, the host checks only the shape of the
+  workspace fields and the branch naming rule. Whether the project exists, whether `base` exists,
+  whether a branch is the default branch, and whether another session holds it are checked only
+  once the realm holds the project approval. Until then every other workspace problem is reported
+  as the pending project approval, with `AGENT_WORKSPACE_CONSENT`, or `AGENT_SESSION_CONSENT` when
+  other approvals are missing too. So a realm learns which branches are in use only in a project
+  the owner approved for it.
 - `base` and `branch` each start with a letter or digit, then up to 199 more letters, digits, `.`,
-  `_`, `/` or `-`. Neither may contain `..` or `//`, or end in `/` or `.lock`. Any other name is
-  refused with `AGENT_SESSION_INVALID`, and the message states this rule.
+  `_`, `/` or `-`. Neither may contain `..` or `//`, or end in `/`. No part between slashes may
+  start or end with `.`, or end with `.lock`. Any other name is refused with
+  `AGENT_SESSION_INVALID`, and the message states this rule.
 - The session's `workspaceRef` is the branch the session works on, whichever form made it. It is
   present whenever the start asked for a workspace, with the same value in the start answer, the
   summary and the ended event.
 
 **Guarantee: approval is per project and held by the host.** The first session to use a project
-asks the owner, naming the project and the realm. The answer covers that project for every
-provider and every later session, until the owner withdraws it; it is not tied to one agent, and a
-session that moves between agents keeps it. A realm never sees the approval, cannot grant it, and
+asks the owner, naming the project and the realm, and the prompt tells the owner when no project
+has that name. The answer covers that project for every later session of the realm, on any
+provider and with any agent, until the owner withdraws it. A realm never sees the approval, cannot grant it, and
 learns of it only through `AGENT_SESSION_CONSENT` or `AGENT_WORKSPACE_CONSENT` while it is missing.
 
 When a session ends, its branch and the commits on it remain the owner's. A realm cannot
@@ -733,7 +823,7 @@ it never is, and `when` gives the condition for it to be present.
 | `model` | no | when the provider reports it (always when the start named one) | when the provider reports it (always when the start named one) | The effective model. |
 | `effort` | no | when the provider reports it (always when the start named one) | when the provider reports it (always when the start named one) | The effective effort. |
 | `access` | no | always | always | The session's `read` or `write` access. It is not the provider's `access` in `agent_session_providers`, which says how the agent is signed in. |
-| `head` | no | when a workspace was asked for and its working copy is ready | when a workspace was asked for and its working copy was made | The full commit id at the tip of the session's branch. In a summary it is as of the last finished turn or the moment the host last looked; in the ended event it is as of the end. |
+| `head` | no | when a workspace was asked for and its working copy is ready | when a workspace was asked for and the host observed a head for its branch | The full commit id at the tip of the session's branch. In a summary it is as of the last finished turn or the moment the host last looked. In the ended event it is the last head the host observed, and it is absent when the host never observed one. |
 
 ## 8. Turn receipts
 
@@ -780,7 +870,7 @@ A receipt looks like this:
   "rev": 7,
   "state": "idle",
   "head": "3f9c2a7e5b1d4c8f9a0e6b2d7c1f4a8e3b5d9c0a",
-  "dirty": true
+  "dirty": false
 }
 ```
 
@@ -824,7 +914,8 @@ fields of the same name in [the field table](#7-the-field-table):
 | `access` | The session's `read` or `write` access. |
 | `head` | The full commit id at the tip of the session's branch, when a workspace was asked for and its working copy has been made. |
 
-A realm's query sees only the `AgentSession` nodes it owns. The owner sees all of their own. A
+A realm's query sees only the `AgentSession` nodes it owns in the context the query runs in, and
+each only until its [retention period](#agent_session_list) ends. The owner sees all of their own. A
 realm cannot declare `AgentSession`, add properties to it, or write it through a write proposal.
 The node may trail a change by a few seconds; `agent_session_list` answers the current state.
 
@@ -866,9 +957,15 @@ These are guarantees to the owner. A realm can rely on them, and cannot change t
 - A session belongs to the owner who was signed in when it started. Another owner of the same host
   never sees it, and a local session refuses to run under a different sign-in than the one it
   started with.
-- An agent in a session reaches the owner's tools, including a realm's published tools, the same
-  way any agent the owner connects does, under the approvals that already exist. Starting a session
-  grants the agent nothing new.
+- An agent in a session without `agent` reaches the owner's tools, including a realm's published
+  tools, the same way any agent the owner connects does, under the approvals that already exist.
+  Starting a session grants the agent nothing new.
+- A session started with `agent` acts with that agent's signed authority and nothing more. Each
+  effect the agent takes through the owner's tools is checked against the authority of the signed
+  version the session is bound to. At stage `observing` every effect is refused and reported, as
+  [the README says for routines](README.md#stage-off-duty-observing-on-duty).
+- A session started with `access: "read"` changes no file, and every effect it attempts through the
+  owner's tools is refused.
 
 ## 11. Refusals
 
@@ -880,37 +977,39 @@ ids from its own list. The same call refused for the same reason gets the same m
 | Code | When | Message |
 | --- | --- | --- |
 | `AGENT_SESSIONS_NOT_DECLARED` | The realm declares no `agentSessions`. | "This realm cannot start agent sessions because it declares no agentSessions block. Add agentSessions to realm.ts with the provider kinds it needs, then reinstall." |
-| `AGENT_SESSIONS_NOT_GRANTED` | Any operation other than `start` while the owner has not approved `agent_sessions`, or any operation, `start` included, once the owner has declined it. A `start` while the resource is unasked or pending is refused with `AGENT_SESSION_CONSENT` instead. | "The owner has not allowed this realm to run agent sessions. Ask the owner to approve agent sessions for this realm." If the owner declined: "The owner declined agent sessions for this realm. Do not start sessions unless the owner asks; the owner can change this in the realm's settings." |
+| `AGENT_SESSIONS_NOT_GRANTED` | Any operation other than `start` while the owner has not approved `agent_sessions`, or any operation, `start` included, once the owner has declined or revoked it. A `start` while the resource is unasked or pending is refused with `AGENT_SESSION_CONSENT` instead. | "The owner has not allowed this realm to run agent sessions. Ask the owner to approve agent sessions for this realm." If the owner declined: "The owner declined agent sessions for this realm. Do not start sessions unless the owner asks; the owner can change this in the realm's settings." |
 | `AGENT_PROVIDER_UNKNOWN` | `provider` is a kind the realm did not declare, or not a kind or an id at all. | "Provider 'cloud' is not one this realm may use. Declared kinds: local, host. Pass one of these kinds, or an id from agent_session_providers." |
 | `AGENT_PROVIDER_UNAVAILABLE` | A start names a provider, or a kind, that exists but cannot start a session now, or a reserved kind no host offers yet. Used only by `start`. | The message gives one reason and its lever. Not installed: "Provider 'p-2' is not available now: its local agent tool is not installed on this machine. Ready providers of kind local: p-1. Start with one of them, or ask the owner to install the tool." Signed out: "... it is signed out. ... or ask the owner to sign in." Machine not connected: "... the owner's machine that runs it is not connected. ... or start again once the owner is back." Other: "... it cannot start sessions right now. ... or try again later." When no provider of the kind is ready, the lever lists only the realm's declared kinds that have a ready provider: "No host provider is available in this installation. Ready kinds this realm may use: local." With none: "No provider this realm may use is ready. Tell the owner, and try again later." |
-| `AGENT_PROVIDER_UNREACHABLE` | `say` or `read` while the session's provider cannot be reached. | "The provider running session 's-81f' cannot be reached. Try again later, or cancel the session to free its slot." |
+| `AGENT_PROVIDER_UNREACHABLE` | `say` or `read` while the session's provider cannot be reached, or `say` when the host cannot tell whether the provider took the message. | "The provider running session 's-81f' cannot be reached. Try again later, or cancel the session to free its slot." When delivery is uncertain: "The provider running session 's-81f' did not confirm the message. It may still arrive; read the session before sending it again." |
 | `AGENT_SESSION_LIMIT` | The ticket already has `maxConcurrent` open sessions, or the installation has reached the host's ceiling on open sessions (proposed: 12), or the provider is refusing new sessions because it is busy. | "Ticket 'task/42' already has 3 open sessions, the most this realm allows. Cancel one with agent_session_cancel, or start again after one ends." At the ceiling: "This realm already has 12 open sessions, the most the host allows for one installation. Cancel one, or start again after one ends." Provider busy: "Provider 'p-1' is not taking new sessions right now. Start again later, or use another provider." |
-| `AGENT_SESSION_CONSENT` | Something the start needs is not yet approved: the `agent_sessions` resource, the ticket for this provider kind, or the project. One prompt asks for all of them. | "Waiting for the owner to allow: agent sessions for this realm; local sessions for 'Where does the importer drop rows?' (task/42); project 'importer'. They have been asked once for all of these; start again after they agree." With no title, the ticket is named by its ref alone. If the owner declined the ticket: "The owner declined local sessions for 'task/42'. Do not start again for this ticket unless the owner asks; the owner can change this in the realm's settings." |
+| `AGENT_SESSION_CONSENT` | Something the start needs other than the project is not yet approved: the `agent_sessions` resource or the ticket for this provider kind, with or without the project. One prompt asks for all of them. When the project is the only approval missing, the code is `AGENT_WORKSPACE_CONSENT`. | "Waiting for the owner to allow: agent sessions for this realm; local sessions for 'Where does the importer drop rows?' (task/42); project 'importer'. They have been asked once for all of these; start again after they agree." With no title, the ticket is named by its ref alone. If the owner declined the ticket: "The owner declined local sessions for 'task/42'. Do not start again for this ticket unless the owner asks; the owner can change this in the realm's settings." |
 | `AGENT_WORKSPACE_NOT_DECLARED` | A start names a `workspace` but the declaration says `none`. | "This realm declares workspace: none, so a session cannot have a project. Remove workspace from the start, or declare workspace: project and reinstall." |
-| `AGENT_WORKSPACE_UNKNOWN` | No project of that name. | "There is no project named 'importr'. Check the name with the owner, or ask them to add the project." |
-| `AGENT_WORKSPACE_CONSENT` | The ticket is allowed and the project is the only approval missing, or the owner has declined the project (then whatever the ticket's answer, and with no prompt). | "The owner has not yet allowed agents to work in project 'importer'. They have been asked; start again after they agree." If declined: "The owner declined agents in project 'importer'. Start without a workspace, or ask the owner." |
+| `AGENT_WORKSPACE_UNKNOWN` | No project of that name, found once the realm holds the approval for that project. Before then the start is refused as waiting for the project approval. | "There is no project named 'importr'. Check the name with the owner, or ask them to add the project." |
+| `AGENT_WORKSPACE_CONSENT` | The project approval is the only approval the start is missing, asked or not, on the first start and on every retry; or the owner has declined the project (then whatever the ticket's answer, and with no prompt). | "The owner has not yet allowed agents to work in project 'importer'. They have been asked; start again after they agree." If declined: "The owner declined agents in project 'importer'. Start without a workspace, or ask the owner." |
 | `AGENT_SESSION_AGENT_UNKNOWN` | `agent` names no agent this realm declares, including an agent another realm declares. | "This realm declares no agent named 'reviwer'. Name an agent from this realm's agents/ folder, or leave agent out to start the session for the realm itself." |
 | `AGENT_SESSION_AGENT_UNSIGNED` | The agent is declared but has no signed version. | "Agent 'reviewer' has no signed version, so it cannot run a session. Ask the owner to have its sponsor sign it, or leave agent out." |
-| `AGENT_SESSION_AGENT_STOOD_DOWN` | The agent is not adopted, has no sponsor, or is at stage `off`; or it is at stage `observing` and the start asked for write access. | The message names which. Not adopted: "Agent 'reviewer' is not adopted in this world. Ask the owner to adopt it, or leave agent out." No sponsor: "Agent 'reviewer' has no sponsor. Ask the owner to find one, or leave agent out." Off duty: "Agent 'reviewer' is off duty. Ask the owner to put it on duty, or leave agent out." Observing: "Agent 'reviewer' is observing, so it may only read. Start with access: 'read', or ask the owner to put it on duty." |
+| `AGENT_SESSION_AGENT_STOOD_DOWN` | The agent is not adopted, has no sponsor, or is at stage `off`, or the owner's world is halted; or it is at stage `observing` and the start asked for write access. | The message names which. World halted: "Agent 'reviewer' cannot work while the owner's world is halted. Start again after the owner resumes it." Not adopted: "Agent 'reviewer' is not adopted in this world. Ask the owner to adopt it, or leave agent out." No sponsor: "Agent 'reviewer' has no sponsor. Ask the owner to find one, or leave agent out." Off duty: "Agent 'reviewer' is off duty. Ask the owner to put it on duty, or leave agent out." Observing: "Agent 'reviewer' is observing, so it may only read. Start with access: 'read', or ask the owner to put it on duty." |
 | `AGENT_SESSION_AGENT_BUDGET` | The agent's budget has no room for another session. | "Agent 'reviewer' has no budget left for another session. Start again after one of its sessions ends, or ask the owner to raise its budget." |
-| `AGENT_SESSION_MODEL_UNAVAILABLE` | The provider does not offer the named `model` or `effort`. | "Provider 'p-1' does not offer model 'general-9'. Name a model the provider offers, or leave model out to use its default." For effort: "Provider 'p-1' does not offer effort 'high'. Ask for a lower effort, or leave effort out to use its default." |
-| `AGENT_SESSION_MODEL_NOT_APPLIED` | The provider started with a different model or effort than the one asked for. This is the one check made after the provider has started: the host ends that provider session, does not list it, delivers no ended event or turn receipt for it, and counts nothing against the ticket's `maxConcurrent` or the agent's budget. | The message names both. "Provider 'p-1' started with model 'general-1', not 'general-2' as asked, so the session was stopped. Start again with model 'general-1', or leave model out, or use another provider." For effort: "Provider 'p-1' started with effort 'medium', not 'high' as asked, so the session was stopped. Start again with effort 'medium', or use another provider." |
+| `AGENT_SESSION_MODEL_UNAVAILABLE` | The provider does not offer the named `model` or `effort`, or cannot confirm the model and effort it runs with before the prompt reaches the agent. | "Provider 'p-1' does not offer model 'general-9'. Name a model the provider offers, or leave model out to use its default." For effort: "Provider 'p-1' does not offer effort 'high'. Ask for a lower effort, or leave effort out to use its default." Cannot confirm: "Provider 'p-2' cannot confirm its model before a session starts, so it cannot take model or effort. Leave both out, or use another provider." |
+| `AGENT_SESSION_MODEL_NOT_APPLIED` | The provider confirmed a different model or effort than the one asked for, before the prompt or any tool reached the agent. Nothing ran: the host does not list the session, delivers no ended event or turn receipt for it, and counts nothing against the ticket's `maxConcurrent` or the agent's budget. | The message names both. The effective model it names is one the realm may see, since a summary of a started session would carry it. "Provider 'p-1' would run model 'general-1', not 'general-2' as asked, so nothing was started. Start again with model 'general-1', or leave model out, or use another provider." For effort: "Provider 'p-1' would run with effort 'medium', not 'high' as asked, so nothing was started. Start again with effort 'medium', or use another provider." |
 | `AGENT_SESSION_ACCESS_UNSUPPORTED` | `access: "read"` on a provider that cannot enforce it. | "Provider 'p-2' cannot hold a session to read access. Start on a provider that can, or start with access: 'write' if the session may change files." |
-| `AGENT_SESSION_REF_TOO_LONG` | `ref` is longer than 256 characters. | "ref is 312 characters; the limit is 256. Use a shorter key, such as the item's id." |
-| `AGENT_SESSION_NOT_OWNED` | The session id, or a start's `parent`, is unknown, or belongs to another realm or owner. | "No session 's-81f' belongs to this realm. Use a session id returned by agent_session_start or agent_session_list." |
+| `AGENT_SESSION_REF_TOO_LONG` | A start's `ref` is longer than 256 characters. A list filter that is too long is `AGENT_SESSION_INVALID`. | "ref is 312 characters; the limit is 256. Use a shorter key, such as the item's id." |
+| `AGENT_SESSION_NOT_OWNED` | The session id, or a start's `parent`, is unknown, belongs to another realm, owner or confidentiality context, or names a session the host has forgotten after its retention period. | "No session 's-81f' belongs to this realm. Use a session id returned by agent_session_start or agent_session_list." |
 | `AGENT_SESSION_ENDED` | `say` to an ended session, or a start whose `parent` has ended. | "Session 's-81f' has ended (outcome: done). Start a new session to continue the work." For a parent: "Parent session 's-81f' has ended (outcome: done). Start without a parent, or under a session that is still open." |
+| `AGENT_SESSION_AWAITING_OWNER` | `say` while the agent waits for the owner to allow an action in the host. | "Session 's-81f' is waiting for the owner to allow an action in the host. Try again after the owner answers." |
 | `AGENT_SESSION_READ_FROM_PAGE` | `read` in an invocation a page started. | "A page cannot read a session's messages. Call realm.sessions.open(session) to show it; read from a handler that runs without a page, such as onEnded." |
-| `AGENT_SESSION_INVALID` | A field is missing, blank, out of range, or unknown, or a branch name breaks the rule in [workspaces](#5-workspaces). | "agent_session_start does not accept 'priority'. Accepted fields: provider, prompt, ref, title, workspace, stayOpen, parent, agent, model, effort, access." For a branch: "branch 'fix..retry' is not a usable branch name. A branch starts with a letter or digit, uses only letters, digits, '.', '_', '/' and '-', has no '..' or '//', and does not end in '/' or '.lock'." Default branch: "branch 'main' is the project's default branch, which a session may not work on. Name a branch of its own, for example 'task-42'." In use: "branch 'task-42' is in use by another open session. Name a different branch, or start again after that session ends." Unknown base: "base 'release-9' does not exist in project 'importer'. Name a branch the project has as base, or leave base out to start from the default branch." |
+| `AGENT_SESSION_INVALID` | A field is missing, blank, out of range, or unknown; a branch name breaks the rule in [workspaces](#5-workspaces); a list's `ref` or `refPrefix` is outside 1 to 256 characters, or its `after` is not a cursor the host gave for the same filters. Once the realm holds the project approval, also: the branch is the project's default branch, another session holds it, or `base` does not exist in the project. | "agent_session_start does not accept 'priority'. Accepted fields: provider, prompt, ref, title, workspace, stayOpen, parent, agent, model, effort, access." For a branch: "branch 'fix..retry' is not a usable branch name. A branch starts with a letter or digit, uses only letters, digits, '.', '_', '/' and '-', has no '..' or '//', and does not end in '/'. No part between slashes starts or ends with '.' or ends in '.lock'." Default branch: "branch 'main' is the project's default branch, which a session may not work on. Name a branch of its own, for example 'task-42'." In use: "branch 'task-42' is held by another session. Name a different branch, or start again after that session ends." Unknown base: "base 'release-9' does not exist in project 'importer'. Name a branch the project has as base, or leave base out to start from the default branch." |
 
 **Guarantee: another realm's session is indistinguishable from none.** An id that belongs to
-another realm or another owner is refused with `AGENT_SESSION_NOT_OWNED` and the same message as an
+another realm, another owner or another confidentiality context is refused with `AGENT_SESSION_NOT_OWNED` and the same message as an
 id that does not exist, so a realm cannot learn that someone else's session exists.
 
 The single fixed refusal message of other gateway calls does not apply here. Like the
 [model call](TYPESCRIPT_REALMS.md#the-model-call) and the
 [assistant call](HOSTED_EXECUTION.md#the-assistant-call), these refusals carry a code, because a
 realm must be able to tell "ask the owner" from "pick another provider". A page's
-`realm.sessions.open` is the exception: it keeps the bridge's one message.
+`realm.sessions.open` is the exception: it keeps the bridge's answers, the busy answer and one
+fixed message for every other refusal.
 
 ## 12. Worked examples
 
@@ -918,28 +1017,38 @@ realm must be able to tell "ask the owner" from "pick another provider". A page'
 
 The board's "Start research" button calls `coding.startResearch` for a task. The handler picks two
 ready local providers from the list, never from a list of vendor ids it keeps itself, and starts one
-session on each under the task's ref. The prompt tells the agent to record what it finds with the
+session on each under the task's ref. Listing providers needs the `agent_sessions` grant, so until
+the owner has granted it the handler starts one session by the bare kind `local`, and that start
+asks the owner for everything at once. The prompt tells the agent to record what it finds with the
 realm's own tool, so findings come back as the realm's own records, and the board reads them with
 the Cypher it already has.
 
 ```typescript
+const waitingForOwner = (e) =>
+  e.code === "AGENT_SESSION_CONSENT" || e.code === "AGENT_WORKSPACE_CONSENT";
+
 export const startResearch = async (input: { task: string; question: string; project: string }, ctx) => {
   const ref = `task/${input.task}`;
-  const { providers } = await ctx.call("agent_session_providers", {});
-  const local = providers.filter((p) => p.kind === "local" && p.state === "ready").slice(0, 2);
-  if (local.length === 0) return { started: [], note: "No local agent is available here." };
+  let ids = ["local"];        // before the grant, start by bare kind; that start asks the owner
+  try {
+    const { providers } = await ctx.call("agent_session_providers", {});
+    ids = providers.filter((p) => p.kind === "local" && p.state === "ready").slice(0, 2).map((p) => p.id);
+    if (ids.length === 0) return { started: [], note: "No local agent is available here." };
+  } catch (e) {
+    if (e.code !== "AGENT_SESSIONS_NOT_GRANTED") throw e;
+  }
   const started = [];
-  for (const p of local) {
+  for (const id of ids) {
     try {
       started.push(await ctx.call("agent_session_start", {
-        provider: p.id,
+        provider: id,
         ref,
         title: input.question,
         workspace: { project: input.project },
         prompt: `${input.question}\n\nRecord each finding with the coding realm's record findings tool for task ${input.task}.`,
       }));
     } catch (e) {
-      if (e.code === "AGENT_SESSION_CONSENT") return { started, waiting: true };  // the owner has been asked
+      if (waitingForOwner(e)) return { started, waiting: true };  // the owner has been asked
       throw e;
     }
   }
@@ -961,13 +1070,14 @@ export const sessionEnded = async (event, ctx) => {    // onEnded
 ```
 
 If the owner chose **Approve all**, the button starts both at once with no prompt. Otherwise the
-first start for `task/42` asks the owner, once, for everything it needs; the handler catches
-`AGENT_SESSION_CONSENT`, starts nothing more, and the page says it is waiting. When the owner
+first start for `task/42` asks the owner, once, for everything it needs; the handler treats
+`AGENT_SESSION_CONSENT` and `AGENT_WORKSPACE_CONSENT` alike, starts nothing more, and the page says
+it is waiting. When the owner
 agrees, pressing the button again starts both. Partial starts are fine: if the second start is
 refused for another reason, the first session keeps running and the board shows what started. The board lists
 them with `agent_session_list({ ref: "task/42" })` and opens one with `realm.sessions.open`. A
-session that ends `failed` or `limit` files an open question on the task, once, however many times
-the event arrives.
+session that does not end `done` (`failed`, `cancelled` or `limit`) files an open question on the
+task, once, however many times the event arrives within the journal's deduplication window.
 
 ### Research: fanning a topic out to the host's own agent
 
@@ -990,9 +1100,16 @@ export const researchDaily = async (input: { topic: string; day: string; questio
 
 export const sessionEnded = async (event, ctx) => {    // onEnded
   if (event.outcome !== "done") return {};
-  const { parts } = await ctx.call("agent_session_read", { session: event.session });
+  const texts = [];
+  let afterRev = 0;
+  for (;;) {                                         // read on until nothing is left
+    const { parts, rev, truncated } = await ctx.call("agent_session_read", { session: event.session, afterRev });
+    texts.push(...parts.filter((p) => p.from === "agent" && p.kind === "message").map((p) => p.text));
+    if (!truncated) break;
+    afterRev = rev;
+  }
   // finished parts never change, so a redelivered event reads the same answer
-  const answer = parts.filter((p) => p.from === "agent" && p.kind === "message").map((p) => p.text).join("\n\n");
+  const answer = texts.join("\n\n");
   await ctx.gateway.channel.publish({
     source: "sections",
     eventId: event.session,                         // redelivery files nothing new
@@ -1003,6 +1120,12 @@ export const sessionEnded = async (event, ctx) => {    // onEnded
   return {};
 };
 ```
+
+The handler reads from `rev` until `truncated` is false before it publishes, so a long answer is
+never published as its first page alone. Using the session id as the event id stops a redelivered
+event from filing a second section only within the journal's
+[deduplication window](HOSTED_EXECUTION.md#capacity); a retry that arrives after the id has left that
+window is appended again.
 
 `host` sessions need no per-ticket consent, so the schedule runs unattended once the owner has
 approved `agent_sessions` and both handlers. A fourth sub-question would be refused with
@@ -1024,4 +1147,7 @@ in this realm changes when it moves to an installation that also has local agent
 | Turn receipt delivery | retried for up to 24 hours |
 | `list` | 1 to 100 summaries, default 50 |
 | `read` | 200 parts or 1 MiB per answer |
+| Transcript part | 256 KiB |
+| Ended session kept | at least 30 days after it ends |
+| Idle period before an idle stayOpen session ends done | 24 hours |
 | `lastText` | 1,000 characters |
