@@ -16,11 +16,13 @@ There are four calls. Their wire names are `knowledge_put`, `knowledge_recall`,
 `ctx.knowledge.put(args)`, `ctx.knowledge.recall(args)`, `ctx.knowledge.status(args)` and
 `ctx.knowledge.remove(args)`. Each returns a promise that resolves to the answer, or rejects with
 an `Error`. A knowledge refusal carries one of the four [refusal codes](#refusal-codes) as its
-`code`; the gateway's own size and decoding refusals, described there, carry none of them. The
-host's refusal text is fixed and never says which rule failed.
+`code`; the gateway's own size and decoding refusals, described there, carry none of the four,
+though a runtime may give them a code of its own. The host's refusal text is fixed and never says
+which rule failed.
 
-The four wire names are reserved. A realm that declares an API operation or a GraphQL operation
-whose call name is one of them fails to load, as a clash with any other host call's name does.
+The four wire names are reserved host call names, so a realm may not declare an API operation or
+a GraphQL operation whose call name is one of them.
+The host treats such a clash as it treats a clash with any other host call's name.
 
 ## The namespace
 
@@ -262,8 +264,8 @@ Remove deletes the proposition held under a key. It is a write.
 | --- | --- | --- | --- | --- |
 | `key` | string | yes | the key rule | none |
 
-`removed` is `true` when a proposition was deleted and `false` when none was held. An absent key is
-never refused.
+`removed` is `true` when a proposition was deleted and `false` when none was held.
+Being absent is not itself a refusal.
 
 Request:
 
@@ -311,15 +313,17 @@ A consumer running in observe mode may call recall and status. Its puts and remo
 as every write from an observing consumer is; this document does not fix that refusal's code.
 
 If a write's answer is lost, for example the call rejects after the store has already changed, the
-write may have taken effect. A status call shows where the key stands, and putting the same
-record again is safe.
+write may have taken effect. A status call shows where the key stands. A put replaces the
+proposition again, so put the realm's current
+record with its own `confirmedAt` rather than retrying a copy that may be stale.
 
 ## Refusal codes
 
 The host checks these in the order listed, and a call that breaks more than one answers the first.
 
-Two checks the gateway makes on every host call come around these and carry no `code`, like the
-model call's unreadable request. Arguments over the gateway's size bound are refused before
+Two checks the gateway makes on every host call come around these and carry none of the four
+codes, though a runtime may give them a code of its own.
+Arguments over the gateway's size bound are refused before
 everything below. Arguments that do not decode as a JSON object are refused after
 `KNOWLEDGE_READ_ONLY` and before `KNOWLEDGE_ARGUMENT`.
 
