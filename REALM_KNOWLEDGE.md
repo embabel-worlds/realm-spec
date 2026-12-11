@@ -79,7 +79,10 @@ such as a document, belongs in [document ingestion](EXTERNAL_DOCUMENTS.md) inste
   use.
 - A statement may join what the world already knows. When the world already holds it, the event
   supports it rather than adding a copy. When it refines or contradicts a statement the world
-  holds, the host may mark the older one replaced or in conflict.
+  holds, the host may mark the older one replaced or in conflict. Whether a statement is current is
+  decided over all of the world's knowledge, whatever its visibility, so a statement can stop being
+  answered because of evidence its reader may not read; the reader still sees nothing of that
+  evidence.
 - Every statement records the realm, the installation and the source key of each event that
   supports it.
 - It reads every event filed on a knowledge source, eventually, and reading the same event again
@@ -135,8 +138,10 @@ These rules hold for both calls.
 - Arguments that decode as a JSON object but break a field rule are refused with
   `KNOWLEDGE_ARGUMENT`: a bound broken, a field of the wrong type, a `limit` that is not a whole
   number (such as 5.5), or a field the call does not list. A `limit` written `5.0` or `5e0` is
-  the whole number 5. A field that tries to name an owner, a world, an installation or a realm is
-  an unknown field and is refused the same way.
+  the whole number 5. Numeric bounds apply to the number after it is decoded as a 64-bit binary
+  floating point value, so a `limit` written `50.0000000000000001` is read as 50 and accepted.
+  A field that tries to name an owner, a world, an installation or a realm is an unknown field and
+  is refused the same way.
 - Where an answer lists source keys, they are in ascending character-code order, which for the
   characters a key may hold is the same as code-point order.
 
@@ -211,6 +216,8 @@ Forget takes back everything one source key added. It is a write.
   confidence may drop. `weakened` counts these.
 - Forget covers every event with that key published on this installation's knowledge sources
   before the call, including one the host has not read yet.
+- When forget removes the last support for a replacement or a conflict, the statement it marked is
+  answered again, unless something else still keeps it from being current.
 - Forget does not block the key. An event published later with the same key is read as usual, so
   a record the realm retires and later restores is simply published again.
 - Forget changes nothing in the realm's own records and removes no event from the source's
@@ -264,7 +271,9 @@ call's refusals do. This document fixes the codes, not the envelope.
 ## A handler example
 
 One handler records a lesson and publishes it, one finds lessons related to a topic, and one
-retires a lesson. Recording does not wait on recall: an event is filed even while the owner's
+retires a lesson. Each new change to a lesson (recording, renewing, restoring) gets its own event
+id, built here from the lesson's revision, so a restore is read as new evidence; a retry of the
+same change reuses its event id, so the journal replays it instead of filing it twice. Recording does not wait on recall: an event is filed even while the owner's
 knowledge store is off.
 
 ```typescript
@@ -273,7 +282,7 @@ import type { RecordHandler, RelatedHandler, RetireHandler } from "../handler-ty
 export const record: RecordHandler = async (input, ctx) => {
   await ctx.gateway.channel.publish({
     source: "learnings",
-    eventId: `learning-${input.id}-recorded`,
+    eventId: `learning-${input.id}-rev-${input.revision}`,
     streamId: `learning-${input.id}`,
     occurredAt: new Date().toISOString(),
     payload: { learningId: `learning:${input.id}`, lesson: input.lesson },
