@@ -307,6 +307,7 @@ the SDK's inferred types say which members each handler gets.
 | `ctx.frame`, `ctx.cursor`, `ctx.publish(...)` | consumers declared in `connecting` | The published event, the consumer's cursor, and a publish shortcut. |
 | `ctx.assistant.chat(text, thread)` | consumers that declared `assistant: true` | Asks the owner's assistant and resolves to its final message. |
 | `ctx.call("ai_complete", request)` | every handler, when the realm declares `capabilities: ["model"]` | Asks the owner's model by role, with skills by name. See [the model call](#the-model-call). |
+| `ctx.call("agent_wake", { agent, routine, reason })` | realm-kind handlers: schedules, watches, producers and channel deliveries | Asks for one run of a function routine of one of this realm's own agents. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
 
 Channel callbacks receive their frame and channel context; consumers receive their event
 and consumer context. Websocket handlers also receive the stream operations. Only the
@@ -375,7 +376,7 @@ const reply = ctx.call("ai_complete", {
   [the model call](HOSTED_EXECUTION.md#the-model-call).
 
 A captured handler has no `gateway.ai`; that surface belongs to the conventional code-mode
-sandbox. `ctx.call` with any other tool name is refused.
+sandbox. `ctx.call` with a tool name other than `ai_complete` or `agent_wake` is refused.
 
 ## Credentials
 
@@ -1516,6 +1517,7 @@ do not require generated files from a TypeScript realm.
 | Watches | 16; at least 5 minutes apart; criteria 2048 bytes, judge 1024 bytes; 32 items per run (host) |
 | Apps | 32 apps, 32 handlers each, 8 KiB per legacy app manifest; by default 16 resources, 10 MiB page, 10 MiB per resource and in total, subject to the host's published limits |
 | Write proposals | 64 KiB, 64 entries per object, 4 levels, 2048-byte key, 32 pending per installation (host; the SDK's inferred types also refuse a fifth level) |
+| Agent wake | `reason` 1 to 200 characters; one queued or open run per agent routine; 30 wakes per agent per hour (host) |
 
 
 ## Declaration coverage and open contracts
