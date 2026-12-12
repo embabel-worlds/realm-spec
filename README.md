@@ -51,7 +51,10 @@ implements it yet) lets a realm ask one of the owner's agents to start on one of
 to a run or stop it, and hear what happens to the run. The realm never starts work by a direct call:
 it commits an intent row carrying a host-issued ticket, and the host collects it, decides once and
 settles the answer back, with or without a page open. The transcript, the sign-in, the working copy
-and every confirmation stay with the host.
+and every confirmation stay with the host. [Deliveries](DELIVERIES.md) (proposed) builds on it to
+take a crew's reviewed work to one draft pull request: the binding a run gets at start, the verdict
+block a reviewing run ends with, the receipts the host keeps from it, and the calls that integrate,
+publish and ready a delivery.
 
 ---
 

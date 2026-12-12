@@ -1541,6 +1541,7 @@ work around it. The future declaration still belongs in `realm.ts`.
 | Skills and model | [Shipped skills](#shipped-skills), [model call](#the-model-call) and [hosted model capability](HOSTED_EXECUTION.md#the-model-call). Full skill frontmatter/reference traversal and digest-format rules remain deferred. |
 | Apps and write proposals | [Apps](#apps), [write proposals](#write-proposals); the host rechecks captured identity and grants before returning results or accepting effects. |
 | Agent sessions | [Agent sessions](AGENT_SESSIONS.md) is a proposed capability that no host implements yet: the `agentSessions` declaration with its intent handlers and `onEvent`, the `actor_list`, `actor_run_read` and `actor_intent` calls through `ctx.call`, and `ctx.host.capabilities`. A realm uses them only when the host advertises `agent-sessions/1`; until then each is refused like any other unknown field or name. |
+| Deliveries | [Deliveries](DELIVERIES.md) is a proposed capability on top of agent sessions: the `start.delivery` binding, the verdict block and its receipts, and the `delivery_*` calls through `ctx.call`, used only when the host advertises `deliveries/1`. |
 | Cross-realm composition | [Graph boundaries](LABELS_AND_COMPOSITION.md#definition-imports-and-realm-boundaries). `from.realm` is reserved and explicitly refused today. Future consent, version lookup, variants and policy-required provenance remain possible. |
 
 The complete field-by-field conformance fixture suite remains future work. The worked
