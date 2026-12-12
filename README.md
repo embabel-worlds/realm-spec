@@ -46,6 +46,13 @@ realm's views and DERIVE rules that reach it, compiled to one ordinary query tha
 runs and pinned once saved. A view becomes a step by making a named, described fact; a view may declare
 its `goal:` instead of its `cypher:`.
 
+**Asking an agent to work from a realm?** [Agent sessions](AGENT_SESSIONS.md) (proposed, no host
+implements it yet) lets a realm ask one of the owner's agents to start on one of its items, say more
+to a run or stop it, and hear what happens to the run. The realm never starts work by a direct call:
+it commits an intent row carrying a host-issued ticket, and the host collects it, decides once and
+settles the answer back, with or without a page open. The transcript, the sign-in, the working copy
+and every confirmation stay with the host.
+
 ---
 
 ## Repository convention

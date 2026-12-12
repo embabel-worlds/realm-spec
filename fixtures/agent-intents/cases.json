@@ -1,0 +1,1610 @@
+{
+  "description": "Conformance cases for committed agent intents, from AGENT_SESSIONS.md sections 5 to 7. Hosts copy this file and test that their copy is byte-equal, then drive their own reconciler through each case. check.mjs plays every case against the reference model in reference.mjs. Ticket names such as T1 stand for whatever ticket the mint answered; digestOf names the digest the mint answered for that ticket.",
+  "specVersion": "agent-sessions/1",
+  "steps": {
+    "begin": "an invocation starts; top is false for a nested or callback invocation",
+    "mint": "the invocation calls actor_intent",
+    "hostCall": "the invocation makes any other host call",
+    "commit": "the realm publishes one generation with these rows and subject marks; the invocation then ends, and the host records the witness unless witness is false",
+    "end": "the invocation ends without publishing",
+    "restart": "the host restarts: invocations in flight are gone, offers are durable",
+    "fault": "the realm fails its next reads or settlements, or commits a settlement whose reply the host never sees",
+    "trim": "the realm store forgets generations before this one",
+    "switch": "the capability is switched off or on",
+    "reconcile": "one reconcile pass"
+  },
+  "cases": [
+    {
+      "name": "committed-intent-carries-ticket",
+      "covers": "A committed intent that carries the host-issued ticket is bound, decided once, settled and released.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          },
+          "expect": {
+            "offers": {
+              "T1": "published"
+            }
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "released"
+            },
+            "realmRows": {
+              "r1": "deleted"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ordinary-refusal",
+      "covers": "The decision is a refusal: it is stored and settled like a receipt.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "decision": {
+            "refusal": {
+              "code": "ALREADY_ACTIVE",
+              "reason": "The implementer already has run r-1 on this task."
+            }
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "ALREADY_ACTIVE",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "released"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "nested-caller-cannot-mint",
+      "covers": "A nested invocation is refused a ticket, and no offer exists.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "n1",
+          "top": false
+        },
+        {
+          "do": "mint",
+          "invocation": "n1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "refused": "NOT_TOP_LEVEL"
+          }
+        }
+      ]
+    },
+    {
+      "name": "handler-fails-after-mint",
+      "covers": "A handler that fails after the mint commits nothing; the offer is voided at the witness and nothing is decided.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "end",
+          "invocation": "i1",
+          "expect": {
+            "offers": {
+              "T1": "void"
+            }
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [],
+            "releases": [],
+            "offers": {
+              "T1": "void"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "reassertion-after-restart",
+      "covers": "The host stops after deciding and before settling; after a restart it replays the stored answer and does not decide again.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "fault",
+          "set": {
+            "settleFails": 1
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "failed"
+              }
+            ],
+            "releases": [],
+            "offers": {
+              "T1": "answered"
+            }
+          }
+        },
+        {
+          "do": "restart"
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "released"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "witness-lost-in-a-crash",
+      "covers": "The host stops before recording the witness; at startup it finds the generation the invocation published in the store history.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          },
+          "witness": false,
+          "expect": {
+            "offers": {
+              "T1": "issued"
+            }
+          }
+        },
+        {
+          "do": "restart",
+          "expect": {
+            "offers": {
+              "T1": "published"
+            }
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "witness-lost-and-history-gone",
+      "covers": "The host stops before the witness and the history it needs was trimmed: the offer is unknown, never read as nothing committed.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          },
+          "witness": false
+        },
+        {
+          "do": "commit",
+          "invocation": "other",
+          "marks": {
+            "task:task/42": "m2"
+          }
+        },
+        {
+          "do": "trim",
+          "before": 2
+        },
+        {
+          "do": "restart",
+          "expect": {
+            "offers": {
+              "T1": "unknown"
+            }
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [],
+            "releases": [],
+            "offers": {
+              "T1": "unknown"
+            },
+            "realmRows": {
+              "r1": "unsettled"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the-hold",
+      "covers": "After the mint every host call the invocation makes is refused, reads and a second mint included.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "hostCall",
+          "invocation": "i1",
+          "name": "actor_list",
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "hostCall",
+          "invocation": "i1",
+          "name": "actor_list",
+          "expect": {
+            "refused": "TICKET_HELD"
+          }
+        },
+        {
+          "do": "hostCall",
+          "invocation": "i1",
+          "name": "actor_run_read",
+          "expect": {
+            "refused": "TICKET_HELD"
+          }
+        },
+        {
+          "do": "hostCall",
+          "invocation": "i1",
+          "name": "ai_complete",
+          "expect": {
+            "refused": "TICKET_HELD"
+          }
+        },
+        {
+          "do": "hostCall",
+          "invocation": "i1",
+          "name": "cypher_query",
+          "expect": {
+            "refused": "TICKET_HELD"
+          }
+        },
+        {
+          "do": "hostCall",
+          "invocation": "i1",
+          "name": "channel_publish",
+          "expect": {
+            "refused": "TICKET_HELD"
+          }
+        },
+        {
+          "do": "hostCall",
+          "invocation": "i1",
+          "name": "sibling:coding.other",
+          "expect": {
+            "refused": "TICKET_HELD"
+          }
+        },
+        {
+          "do": "hostCall",
+          "invocation": "i1",
+          "name": "api:tracker.create",
+          "expect": {
+            "refused": "TICKET_HELD"
+          }
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "command": {
+            "op": "start",
+            "key": "k2",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "refused": "TICKET_HELD"
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "applied"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "copied-ticket",
+      "covers": "A later invocation copies the committed ticket into a second row. The original is bound; the copy lands in a later generation and is settled TICKET_SPENT under its own row id.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "begin",
+          "invocation": "i2"
+        },
+        {
+          "do": "commit",
+          "invocation": "i2",
+          "rows": [
+            {
+              "row": "r2",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m2"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "applied"
+              },
+              {
+                "row": "r2",
+                "answer": "TICKET_SPENT",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              },
+              {
+                "row": "r2",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "released"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "copied-ticket-after-release",
+      "covers": "A copy committed after the original was released is still refused, TICKET_SPENT, and never decided again.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1
+          }
+        },
+        {
+          "do": "begin",
+          "invocation": "i2"
+        },
+        {
+          "do": "commit",
+          "invocation": "i2",
+          "rows": [
+            {
+              "row": "r2",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m2"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r2",
+                "answer": "TICKET_SPENT",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r2",
+                "result": "released"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "two-rows-one-commit",
+      "covers": "Two rows carrying one ticket in the same commit break the contract: the offer is voided and each row is settled TICKET_VOID and released under its own row id.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            },
+            {
+              "row": "r2",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "TICKET_VOID",
+                "result": "applied"
+              },
+              {
+                "row": "r2",
+                "answer": "TICKET_VOID",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              },
+              {
+                "row": "r2",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "void"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "no-subject-change",
+      "covers": "An intent committed without moving the subject mark is exposed: the offer is voided and the row is settled TICKET_VOID.",
+      "steps": [
+        {
+          "do": "commit",
+          "invocation": "setup",
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "TICKET_VOID",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "void"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "digest-mismatch",
+      "covers": "A row whose digest differs from the command the ticket was issued for is voided.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "TICKET_VOID",
+                "result": "applied"
+              }
+            ],
+            "offers": {
+              "T1": "void"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "forged-ticket",
+      "covers": "A row carrying a ticket the host never issued is settled TICKET_UNKNOWN and released.",
+      "steps": [
+        {
+          "do": "commit",
+          "invocation": "i9",
+          "rows": [
+            {
+              "row": "r9",
+              "ticket": "tk-forged",
+              "key": "k9",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m9"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r9",
+                "answer": "TICKET_UNKNOWN",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r9",
+                "result": "released"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "answer-replayed-until-acknowledged",
+      "covers": "The settle handler fails twice; the same stored answer is replayed on every pass and decided once.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "fault",
+          "set": {
+            "settleFails": 2
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "failed"
+              }
+            ],
+            "offers": {
+              "T1": "answered"
+            }
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "failed"
+              }
+            ],
+            "offers": {
+              "T1": "answered"
+            }
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "released"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "repeated-settlement-answers-already",
+      "covers": "The realm committed the settlement but the host never saw its reply; the repeat answers already with the same digest and the offer is settled then.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "fault",
+          "set": {
+            "settleAckLost": 1
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "failed"
+              }
+            ],
+            "offers": {
+              "T1": "answered"
+            },
+            "realmRows": {
+              "r1": "settled"
+            }
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "already"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "released"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "pinned-read-fails",
+      "covers": "A pinned read that fails leaves the offer published, and it is read again against the same generations.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "fault",
+          "set": {
+            "readFails": 1
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [],
+            "offers": {
+              "T1": "published"
+            }
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "later",
+          "marks": {
+            "task:task/42": "m2"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "applied"
+              }
+            ],
+            "offers": {
+              "T1": "released"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "release",
+      "covers": "Release comes only after settlement and lets the realm delete the row; the offer then ends.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "receipt",
+                "result": "applied"
+              }
+            ],
+            "releases": [
+              {
+                "row": "r1",
+                "result": "released"
+              }
+            ],
+            "offers": {
+              "T1": "released"
+            },
+            "realmRows": {
+              "r1": "deleted"
+            }
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 0,
+            "settles": [],
+            "releases": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "switched-off",
+      "covers": "With the capability off, a start is refused at the mint, a stop is still accepted, and an intent committed before the switch is still settled.",
+      "steps": [
+        {
+          "do": "begin",
+          "invocation": "i1"
+        },
+        {
+          "do": "mint",
+          "invocation": "i1",
+          "as": "T1",
+          "command": {
+            "op": "start",
+            "key": "k1",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i1",
+          "rows": [
+            {
+              "row": "r1",
+              "ticket": "T1",
+              "key": "k1",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T1"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m1"
+          }
+        },
+        {
+          "do": "switch",
+          "open": false
+        },
+        {
+          "do": "begin",
+          "invocation": "i2"
+        },
+        {
+          "do": "mint",
+          "invocation": "i2",
+          "command": {
+            "op": "start",
+            "key": "k2",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "actor": "implementer",
+            "text": "Make the importer report dropped rows."
+          },
+          "expect": {
+            "refused": "RELAY_CLOSED"
+          }
+        },
+        {
+          "do": "begin",
+          "invocation": "i3"
+        },
+        {
+          "do": "mint",
+          "invocation": "i3",
+          "as": "T3",
+          "command": {
+            "op": "stop",
+            "key": "k3",
+            "subject": {
+              "kind": "task",
+              "ref": "task/42"
+            },
+            "run": "r-1"
+          },
+          "expect": {
+            "ticket": true
+          }
+        },
+        {
+          "do": "commit",
+          "invocation": "i3",
+          "rows": [
+            {
+              "row": "r3",
+              "ticket": "T3",
+              "key": "k3",
+              "subject": {
+                "kind": "task",
+                "ref": "task/42"
+              },
+              "digestOf": "T3"
+            }
+          ],
+          "marks": {
+            "task:task/42": "m3"
+          }
+        },
+        {
+          "do": "reconcile",
+          "expect": {
+            "decisions": 1,
+            "settles": [
+              {
+                "row": "r1",
+                "answer": "RELAY_CLOSED",
+                "result": "applied"
+              },
+              {
+                "row": "r3",
+                "answer": "receipt",
+                "result": "applied"
+              }
+            ],
+            "offers": {
+              "T1": "released",
+              "T3": "released"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
