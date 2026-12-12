@@ -808,11 +808,12 @@ agent, or the host itself. A missing record is refused.
 | An agent's own key | never | never | only with the stop grant | only with the read grant |
 | An automation | only what its signed policy names | no | no | no |
 | The realm itself, dispatched by the host: an intent handler, the event handler or a schedule | no | no | only through [`delivery_discard`](DELIVERIES.md#delivery_discard), for this installation's own bound runs | yes, this installation's own runs |
-| An agent or a channel | no | no | no | no |
+| An agent, a channel or a consumer | no | no | no | no |
 
 - Not allowed is `NOT_OWNER_SURFACE`, and a refused read or stop grant is `NOT_GRANTED`.
 - The caller kind `realm` that [deliveries](DELIVERIES.md#4-who-may-call) relies on is the "realm
-  itself" row: a handler the host dispatched as the realm, never a page, a person or an agent.
+  itself" row: a handler the host dispatched as the realm, never a page, a person, an agent or a
+  consumer.
 - `actor_intent` is refused with `NOT_TOP_LEVEL` in any nested invocation, any sibling handler
   call, any callback, and the intent and event handlers.
 - Reading a transcript and stopping a run are their own permissions. Being allowed to talk to an

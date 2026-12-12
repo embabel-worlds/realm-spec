@@ -1663,10 +1663,10 @@ a new run, so a routine a watch wakes should tolerate running again for somethin
 handled.
 
 An admission refusal is thrown as an error whose `code` is one of the six below; the code is never
-part of the message. A request the host cannot read and an observe-mode refusal carry no code, and each comes before
-every coded refusal. A call made after the
-invocation minted an [agent sessions](AGENT_SESSIONS.md#5-the-commit-boundary) ticket is refused
-with that contract's `TICKET_HELD`, before any check below.
+part of the message. A call made after the invocation minted an
+[agent sessions](AGENT_SESSIONS.md#5-the-commit-boundary) ticket is refused with that contract's
+`TICKET_HELD`, before any other check. After that, a request the host cannot read and an
+observe-mode refusal come next; both carry no code and come before every code below.
 When more than one applies, the first in table order wins. A refused call queues
 nothing. A wake that passes every check answers `already_running` when a run of that routine is
 already queued or open.
