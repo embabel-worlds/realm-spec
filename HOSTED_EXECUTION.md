@@ -1633,10 +1633,11 @@ host dispatches as the realm itself, such as a schedule, a watch on its schedule
 [event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt) of agent sessions,
 `page` for realm code in the owner's page, `person` for a handler call the owner confirmed or a
 request the owner makes with a session or the owner's password, a watch check the owner starts on
-demand included, `agent` for a tool call from an agent or an agent's own run, and `other` for any
-other starting point [identity and authority](AGENT_SESSIONS.md#10-identity-and-authority) lists:
-a key or token the owner issued, an automation, or a channel callback, which a message from
-outside the host starts. A nested call, such as a sibling handler call or a
+demand included, `agent` for a tool call from an agent, a request made with an agent's own key or
+an agent's own run, and `other` for any other starting point
+[identity and authority](AGENT_SESSIONS.md#10-identity-and-authority) lists: a key or token the
+owner issued, an automation, a channel callback, which a message from outside the host starts,
+or a consumer the host dispatches for a published event. A nested call, such as a sibling handler call or a
 producer a graph query reaches, keeps the caller kind of the invocation that started it.
 
 A host that tells a handler its caller kind answers `ctx.call("invocation_caller")` with
@@ -1645,10 +1646,9 @@ capability `invocation-caller` in its [support statement](#host-support-statemen
 `"invocation-caller/1"` in `ctx.host.capabilities`. On every host, a realm may not declare an API
 operation whose call name is `invocation_caller`, on the same terms as `agent_wake`.
 
-Only an invocation of kind `realm` may wake an agent. Every other caller is refused with
-`AGENT_WAKE_CALLER`: the owner's page, a call the owner confirmed, an on-demand watch check, a
-channel callback, and an agent, whether through a tool call or its own run (a woken run
-included). So a run cannot wake an agent directly. A woken run can still change what a
+Only an invocation of kind `realm` may wake an agent. An invocation of any other kind is refused
+with `AGENT_WAKE_CALLER`, an on-demand watch check, a channel callback and an agent's own run (a
+woken run included) among them, so a run cannot wake an agent directly. A woken run can still change what a
 watch sees and so lead to another wake; that is bounded only by the hourly limit and the agent's
 budget. A trigger in `observe` mode refuses `agent_wake` for the whole
 invocation, nested calls included, as it refuses `write_propose`, and this refusal carries no code.
@@ -2152,4 +2152,4 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
 | [Python handlers](#python-handlers) | Not implemented. The reference host runs Python code-mode scripts but binds no executor to installed Python handlers. It places `wasm/handlers.py` on Wasm and leaves it unbound, which it reports as `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` with any runtime and for `host: "docker"` with `runtime: "python"`. A `realm.yml` realm with `wasm/handlers.py`, `host: docker` and no `runtime` is placed as a Node bundle realm, and its Python source never runs. |
-| Function routines of realm.ts agents and [agent wake](#agent-wake-profile) | Not implemented. The reference host does not yet run a function routine of a realm.ts agent or answer `agent_wake`. |
+| Function routines of realm.ts agents, [agent wake](#agent-wake-profile) and `invocation_caller` | Not implemented. The reference host does not yet run a function routine of a realm.ts agent or answer `agent_wake` or `invocation_caller`. |
