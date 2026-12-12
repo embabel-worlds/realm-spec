@@ -8,6 +8,7 @@ const { cases } = JSON.parse(readFileSync(file, "utf8"));
 let failures = 0;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const byRow = (list) => [...list].sort((x, y) => (x.row + JSON.stringify(x) < y.row + JSON.stringify(y) ? -1 : 1));
 
 for (const c of cases) {
   const realm = new Realm();
@@ -56,8 +57,9 @@ for (const c of cases) {
       const settles = host.log.filter((x) => x.settle).map((x) => ({ row: x.settle, answer: x.answer, result: x.result }));
       const releases = host.log.filter((x) => x.release).map((x) => ({ row: x.release, result: x.result }));
       const decisions = host.log.filter((x) => x.decided).length;
-      if (e.settles && !same(settles, e.settles)) fail(i, "settles were " + JSON.stringify(settles));
-      if (e.releases && !same(releases, e.releases)) fail(i, "releases were " + JSON.stringify(releases));
+      // The contract fixes no order between rows, so neither does the comparison.
+      if (e.settles && !same(byRow(settles), byRow(e.settles))) fail(i, "settles were " + JSON.stringify(settles));
+      if (e.releases && !same(byRow(releases), byRow(e.releases))) fail(i, "releases were " + JSON.stringify(releases));
       if (e.decisions !== undefined && decisions !== e.decisions) fail(i, "decided " + decisions + " times");
     }
     for (const [t, state] of Object.entries(e.offers ?? {})) {

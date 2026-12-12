@@ -57,9 +57,11 @@ A `start` intent may carry `start.delivery` (see
 - An `implement` run writes the change. Its workspace is the run's own branch in the request's
   project (see [workspaces](AGENT_SESSIONS.md#11-workspaces)), and the host records the head it
   last reported.
-- A `review`, `red_team` or `product` run judges a head. Its `workspace.base` must be a full commit
-  id, and that id is the head under review. A branch name there is refused with `DELIVERY_INVALID`
-  in the answer to the start. A reviewing run should start with `access: "read"`.
+- A `review`, `red_team` or `product` run judges a head. Its workspace is `{ project, base }`,
+  where `base` is a full commit id, the head under review, and there is no `branch`: the host
+  always gives it a new `run/` branch made from that commit. It starts with `access: "read"`. A
+  branch name as `base`, a `branch`, or write access is refused with `DELIVERY_INVALID` in the
+  answer to the start. So what a reviewer reads is exactly the head its receipt names.
 - A run with no binding takes no part in a delivery: every call below refuses it with
   `DELIVERY_SESSION_UNBOUND`.
 
@@ -71,7 +73,7 @@ in the message:
 ```json
 {
   "verdict": "pass",
-  "head": "3f9c2a7e5b1d4c8f9a0e6b2d7c1f4a8e3b5d9c0a",
+  "head": "9b1e4d7a2c5f8e0b3d6a9c2f5e8b1d4a7c0e3f6b",
   "findings": 0
 }
 ```
@@ -97,21 +99,23 @@ copy of that run's transcript and, when it holds a valid block, keeps a **receip
   "task": "task/42",
   "run": "r-5c1e7a20b94d3f68",
   "station": "review",
-  "head": "3f9c2a7e5b1d4c8f9a0e6b2d7c1f4a8e3b5d9c0a",
+  "head": "9b1e4d7a2c5f8e0b3d6a9c2f5e8b1d4a7c0e3f6b",
   "verdict": "pass",
   "findings": 0,
   "at": "2026-12-11T11:40:02Z"
 }
 ```
 
-- A receipt is bound to the installation, request, task, run, station and head. It counts for that
+- A receipt is bound to the installation, request, task, run, station and head, and only that
+  installation's calls ever see it. It counts for that
   head only: a new head needs a new review.
 - Receipts come only from the host's own reading of a bound run's transcript. There is no call that
   writes, edits or deletes one, and text a realm, a page or another agent puts anywhere else is
   never read as a verdict. A verdict the realm's own records hold is the realm's data and proves
   nothing to the host.
 - When one run produces more than one valid block for the same head, the latest turn's block is the
-  receipt for that run.
+  receipt for that run, except that a fail is never replaced: once any run of a station has failed
+  a head, that station's verdict for that head is fail. Fixing it means a new head.
 - The realm learns of a receipt through [`delivery_ready`](#delivery_ready), which reports the
   evidence it found, and can read the run itself with
   [`actor_run_read`](AGENT_SESSIONS.md#actor_run_read).
@@ -130,11 +134,12 @@ A delivery is one request's work on its way to one pull request. It is identifie
 One installation owns a delivery: the one whose first `delivery_integrate` created its branch. Any
 other installation gets `DELIVERY_NOT_OWNED`, with the same message whether the branch belongs to
 another installation, to the owner by hand, or does not exist. The delivery branch is never the
-project's default branch, and never a run's own branch.
+project's default branch, and never a run's own branch: naming one is refused with
+`DELIVERY_INVALID`.
 
 A delivery is open until `delivery_close` closes it, or its pull request is merged or closed on
-the code host. A closed delivery answers every call except `delivery_status` with
-`DELIVERY_CLOSED`.
+the code host. A closed delivery answers every call except `delivery_status` and a repeated
+`delivery_close` with `DELIVERY_CLOSED`.
 
 ## 4. Who may call
 
@@ -170,10 +175,12 @@ The host checks, in order:
 1. The run is this installation's and is bound to this `request` at station `implement`; otherwise
    `DELIVERY_SESSION_UNBOUND`.
 2. The delivery is this installation's, or does not exist yet; otherwise `DELIVERY_NOT_OWNED`.
+   When it exists, its `project`, `request` and `base` equal the input's; otherwise
+   `DELIVERY_INVALID`.
 3. `head` equals the head the run last reported; otherwise `DELIVERY_HEAD_MOVED`.
-4. A receipt with verdict `pass` exists from a `review` run bound to the same request and task, for
-   exactly that head; otherwise `DELIVERY_NOT_REVIEWED`. A later `fail` receipt for the same task
-   and head, from any review run, outweighs an earlier pass.
+4. A receipt with verdict `pass` exists from a `review` run of this installation bound to the
+   same request and task, for exactly that head, and no review run of this installation has failed
+   that head; otherwise `DELIVERY_NOT_REVIEWED`.
 5. The merge applies without conflict; otherwise `DELIVERY_CONFLICT`, whose error carries `paths`,
    the conflicting paths (at most 100, each at most 1,024 bytes), and `truncated` when there were
    more. The delivery branch is left as it was.
@@ -192,7 +199,7 @@ pushes it to the code host only at [publish](#delivery_publish) and [update](#de
   "request": "req-7",
   "delivery": "delivery/req-7",
   "run": "r-81f3c09a2d7e4b15",
-  "head": "3f9c2a7e5b1d4c8f9a0e6b2d7c1f4a8e3b5d9c0a"
+  "head": "9b1e4d7a2c5f8e0b3d6a9c2f5e8b1d4a7c0e3f6b"
 }
 ```
 
@@ -215,8 +222,9 @@ pushes it to the code host only at [publish](#delivery_publish) and [update](#de
 
 ### `delivery_discard`
 
-Throws away a run's work that will not be integrated: its branch and its working copy. A run that
-is still open is stopped first. Commits already merged into a delivery stay there.
+Throws away a run's work that will not be integrated: its working copy, and its branch when the host
+made that branch for the run. A branch that existed before the run is the owner's and is left as it
+is. A run that is still open is stopped first. Commits already merged into a delivery stay there.
 
 | Input | Rule |
 | --- | --- |
@@ -302,11 +310,11 @@ Asks the host to mark the delivery's pull request ready for review, once the evi
 | `head` | Required. A full commit id; must be the pull request's current head. |
 
 **The call takes no records.** The host gathers the evidence itself: the receipts it holds for this
-request and head, and its own app scenario result. Any other field, `records`, `receipts` or
+installation, request and head, and its own app scenario result. Any other field, `records`, `receipts` or
 `evidence` included, is refused with `DELIVERY_INVALID` naming it.
 
 The evidence is complete for a head when, for that exact head, the latest `red_team` receipt and the
-latest `product` receipt for the request both pass, and the product receipt either says no app
+latest `product` receipt for the request both pass and neither station has failed that head, and the product receipt either says no app
 scenario applies (`mac.applicable: false`, with its reason) or the host holds a passing app scenario
 result for that head. Otherwise the call is refused with `DELIVERY_GATE_INCOMPLETE`, whose error
 carries `missing`, a list of what is absent or failing.
@@ -421,7 +429,14 @@ delivery.
   "head": "7d2e5a8c1f4b9e0d3a6c9f2b5e8d1a4c7f0b3e6d",
   "checks": [{ "name": "shipyard/gate", "status": "completed", "conclusion": "success" }],
   "gateRequired": true,
-  "factoryReady": { "head": "7d2e5a8c1f4b9e0d3a6c9f2b5e8d1a4c7f0b3e6d", "transition": "marked", "evidence": [] },
+  "factoryReady": {
+    "head": "7d2e5a8c1f4b9e0d3a6c9f2b5e8d1a4c7f0b3e6d",
+    "transition": "marked",
+    "evidence": [
+      { "station": "red_team", "run": "r-0d4c1f87a352e6b9", "verdict": "pass", "findings": 0, "head": "7d2e5a8c1f4b9e0d3a6c9f2b5e8d1a4c7f0b3e6d" },
+      { "station": "product", "run": "r-7a20b94d3f685c1e", "verdict": "pass", "findings": 0, "head": "7d2e5a8c1f4b9e0d3a6c9f2b5e8d1a4c7f0b3e6d", "mac": { "applicable": false, "reason": "The change has no screen in the app." } }
+    ]
+  },
   "gated": true,
   "ungatedReason": null
 }

@@ -34,7 +34,7 @@ export class Realm {
   read(n, ticket, subject) {
     if (this.faults.readFails > 0) { this.faults.readFails--; throw new Error("read failed"); }
     const g = this.at(n);
-    if (!g) throw new Error("generation gone");
+    if (!g) throw Object.assign(new Error("that generation is no longer kept"), { code: "HISTORY_GONE" });
     const rows = [...g.rows.values()].filter((r) => (ticket === "*" ? !r.settled : r.ticket === ticket));
     return { rows: rows.map((r) => ({ ...r })), subjectMark: subject ? g.marks.get(subjectKey(subject)) ?? null : null };
   }
@@ -104,8 +104,9 @@ export class Host {
     }
   }
   answerFor(o) {
-    if (!this.open && o.command.op !== "stop") return { refusal: { code: "RELAY_CLOSED", reason: "Agent sessions are switched off." } };
+    // A RELAY_CLOSED refusal is a decision like any other: it is stored and replayed.
     this.log.push({ decided: o.ticket });
+    if (!this.open && o.command.op !== "stop") return { refusal: { code: "RELAY_CLOSED", reason: "Agent sessions are switched off." } };
     return o.decision ?? { receipt: { commandId: "c-" + o.ticket, runId: "r-" + o.ticket, state: "accepted" } };
   }
   bind(o) {
@@ -114,7 +115,8 @@ export class Host {
       now = this.realm.read(o.generation, o.ticket, o.command.subject);
       before = this.realm.read(o.generation - 1, o.ticket, o.command.subject);
     } catch (e) {
-      if (String(e.message).includes("gone")) o.state = "unknown";
+      // Branch on the code, never the message: a transient failure that happens to say "gone" is not lost history.
+      if (e && e.code === "HISTORY_GONE") o.state = "unknown";
       return; // a read that fails is not an answer
     }
     const rows = now.rows.filter((r) => !before.rows.some((b) => b.row === r.row));

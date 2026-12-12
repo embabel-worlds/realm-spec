@@ -1585,7 +1585,7 @@
         {
           "do": "reconcile",
           "expect": {
-            "decisions": 1,
+            "decisions": 2,
             "settles": [
               {
                 "row": "r1",

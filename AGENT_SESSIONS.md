@@ -88,8 +88,9 @@ for the whole host. Off means it stops accepting new use, and nothing already ac
   answer, so a realm can read and stop what it already has.
 - The host keeps collecting, deciding and settling every intent that was already committed, and
   keeps delivering lifecycle events, until each accepted run is ended or recorded as `unknown`.
-  An intent committed after the switch, for a ticket issued before it, is decided under the rules
-  in force when the host decides it, so a `start` is answered `RELAY_CLOSED`.
+  An intent is decided under the rules in force when the host decides it, whenever it was
+  committed, so a `start` the host decides after the switch is answered `RELAY_CLOSED`. That
+  answer is stored and settled like any other: committed work is never dropped.
 - The realm's runs, intents and events are kept. Switching it back on changes nothing that was
   decided while it was off.
 
@@ -272,14 +273,15 @@ interface RunSnapshot {
   delivery?: { request: string; task: string; station: string };
   startedAt: string;
   endedAt?: string;
-  seq: string;             // the lifecycle sequence this snapshot is as of, a decimal string
+  seq: string;             // the installation's event sequence this snapshot is as of, a decimal string
   parts?: Array<{ id: string; from: "agent" | "owner" | "realm"; kind: "message" | "tool"; text: string }>;
   next?: string;           // with parts, present when more parts follow
 }
 ```
 
-`turns` lists at most the newest 100 turns. `seq` is the position in the run's lifecycle the
-snapshot is as of: an event with a sequence at or below it is already reflected. Sequence numbers
+`turns` lists at most the newest 100 turns. `seq` is the installation's
+[event sequence](#8-lifecycle-delivery-and-the-turn-receipt) the snapshot is as of: an event for this
+installation with a sequence at or below it is already reflected. Sequence numbers
 are decimal strings so that no JavaScript number ever rounds one; compare them as numbers of any
 size, or as strings of equal length.
 
@@ -490,7 +492,8 @@ sends removes it.
    to the owner. Missing history is never read as "nothing was committed".
 6. **Decide once.** For a bound offer the host rechecks the current grants and stage and decides,
    then stores the answer with the offer. From then on the ticket has exactly one answer, and every
-   later pass replays it rather than deciding again.
+   later pass replays it rather than deciding again. Deciding and storing the answer are one atomic
+   step, so two passes that reach the same offer at once still decide it once.
 7. **Settle, then release.** The host gives the realm the answer through the
    [settle handler](#the-settle-handler), and only once the realm has acknowledged it, through the
    [release handler](#the-release-handler).
@@ -540,7 +543,7 @@ write to the store is refused and fails the read.
 ```typescript
 interface IntentReadInput {
   ticket: string;
-  subject: { kind: string; ref: string };
+  subject: { kind: string; ref: string } | null;  // null when ticket is "*"
 }
 interface IntentReadAnswer {
   rows: Array<{ row: string; ticket: string; key: string; digest: string; subject: { kind: string; ref: string }; settled?: string }>;
@@ -804,9 +807,12 @@ agent, or the host itself. A missing record is refused.
 | A key or token the owner issued | only with the agent command grant | same | only with the stop grant | only with the read grant |
 | An agent's own key | never | never | only with the stop grant | only with the read grant |
 | An automation | only what its signed policy names | no | no | no |
-| An agent, a schedule, a channel or the host | no | no | no | no |
+| The realm itself, dispatched by the host: an intent handler, the event handler or a schedule | no | no | only through [`delivery_discard`](DELIVERIES.md#delivery_discard), for this installation's own bound runs | yes, this installation's own runs |
+| An agent or a channel | no | no | no | no |
 
 - Not allowed is `NOT_OWNER_SURFACE`, and a refused read or stop grant is `NOT_GRANTED`.
+- The caller kind `realm` that [deliveries](DELIVERIES.md#4-who-may-call) relies on is the "realm
+  itself" row: a handler the host dispatched as the realm, never a page, a person or an agent.
 - `actor_intent` is refused with `NOT_TOP_LEVEL` in any nested invocation, any sibling handler
   call, any callback, and the intent and event handlers.
 - Reading a transcript and stopping a run are their own permissions. Being allowed to talk to an
@@ -824,6 +830,9 @@ and optionally a `base` and a `branch`, and the host does the rest:
 - `{ project, branch }` works on `branch`, made from the default branch if it does not exist.
 - `{ project, base, branch }` works on `branch`, made from `base` if it does not exist. An
   existing branch is used as it is, never reset.
+- A reviewing run of a delivery takes no `branch`: it always works on a new `run/` branch made
+  from its `base` commit, so what it reads is exactly that commit (see
+  [deliveries](DELIVERIES.md#1-the-delivery-binding)).
 
 `project` is the name of a project the owner set up in the host, 1 to 128 characters; the realm
 never names a folder and is never told where one is. `base` is a branch name or a full 40 or 64
@@ -837,7 +846,9 @@ branch is never a run's branch, and a branch another open run holds is refused. 
 asks for a project needs the owner's approval of that project for this realm; until then the
 answer is `CONFIRMATION_REQUIRED` and names the project. Whether a project, base or branch exists
 is decided after the commit, as part of the answer: a problem is `WORKSPACE_UNAVAILABLE` with the
-reason. When a run ends, its branch and commits remain the owner's.
+reason. When a run ends, its branch and commits remain the owner's. The host records whether it
+made a run's branch for that run; a branch that existed before the run is never deleted on the
+run's account.
 
 ## 12. Refusals
 
@@ -847,6 +858,7 @@ refusal in an answer arrives through the settle handler.
 | Code | Host call | Answer | Meaning |
 | --- | --- | --- | --- |
 | `RELAY_CLOSED` | `actor_intent` | yes | The capability is off for new use. `stop` is still accepted. |
+| `DELIVERY_INVALID` | | yes | A start's delivery binding or reviewing workspace breaks a rule in [deliveries](DELIVERIES.md#1-the-delivery-binding). The other delivery codes come from the delivery calls and are listed [there](DELIVERIES.md). |
 | `NOT_GRANTED` | all | yes | No declaration, no address grant, or the read or stop grant this surface needs. |
 | `NOT_OWNER_SURFACE` | `actor_intent` | yes | The invocation was not started by a surface allowed this operation. |
 | `NOT_TOP_LEVEL` | `actor_intent` | no | A nested, sibling or callback invocation, or an intent or event handler. |
@@ -973,7 +985,7 @@ mark:
 export const intentRead = async ({ ticket, subject }, ctx) => {
   const db = ctx.deps.board;
   const rows = ticket === "*"
-    ? db.all("SELECT * FROM intents WHERE settled IS NULL ORDER BY row LIMIT 100")
+    ? db.all("SELECT * FROM intents WHERE settled IS NULL ORDER BY rowid LIMIT 100")
     : db.all("SELECT * FROM intents WHERE ticket = ?", [ticket]);
   const task = subject && db.get("SELECT version FROM tasks WHERE 'task/' || id = ?", [subject.ref]);
   return {
@@ -989,15 +1001,16 @@ deletes the row:
 ```typescript
 export const intentSettle = async ({ ticket, row, answer, answerDigest }, ctx) => {
   const db = ctx.deps.board;
-  const r = db.get("SELECT * FROM intents WHERE row = ? AND ticket = ?", [row, ticket]);
-  if (!r) return { result: "gone" };
-  if (r.settled) return { result: "already", answerDigest: r.settled };
-  db.transaction(() => {
+  return db.transaction(() => {
+    const r = db.get("SELECT * FROM intents WHERE row = ? AND ticket = ?", [row, ticket]);
+    if (!r) return { result: "gone" };
+    if (r.settled) return { result: "already", answerDigest: r.settled };
     db.run("UPDATE intents SET settled = ?, answer = ? WHERE row = ?", [answerDigest, JSON.stringify(answer), row]);
     if (answer.receipt) db.run("UPDATE tasks SET run = ?, status = 'running' WHERE 'task/' || id = ?", [answer.receipt.runId, r.ref]);
-    else db.run("UPDATE tasks SET status = 'refused', reason = ? WHERE 'task/' || id = ?", [answer.refusal.code, r.ref]);
+    // A refusal for a copied or forged row must not undo the task's real run.
+    else db.run("UPDATE tasks SET status = 'refused', reason = ? WHERE 'task/' || id = ? AND run IS NULL", [answer.refusal.code, r.ref]);
+    return { result: "applied" };
   });
-  return { result: "applied" };
 };
 
 export const intentRelease = async ({ ticket, row }, ctx) => {
