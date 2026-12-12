@@ -1586,13 +1586,13 @@ a reason, and nothing else:
 {"agent":"planner","routine":"check-requests","reason":"A new request was filed"}
 ```
 
-`agent` names an agent the calling realm declares in its `realm.ts` `agents` field. Another
-realm's or another installation's agent, or an agent of the world itself, reads as not declared.
-`routine` names a routine with `spec.kind: function` in that agent's
-signed version. An inline TypeScript routine, a routine that exists only in an unsigned change,
-and any routine of an agent that was never signed all read as not declared. `reason` is text of
-1 to 200 characters, passed unchanged to the run. A missing, empty or extra field, or a longer
-reason, is a request the host cannot read, and it is refused with no code.
+`agent` names an agent the calling realm declares in its `realm.ts` `agents` field. Another realm's
+or another installation's agent, or an agent of the world itself, reads as not declared. `routine`
+names a routine with `spec.kind: function` and a `schedule` in that agent's signed version. An
+inline TypeScript routine, a routine with a signal `match` and no `schedule`, a routine that exists
+only in an unsigned change, and any routine of an agent that was never signed all read as not
+declared. `reason` is text of 1 to 200 characters, passed unchanged to the run. A missing, empty or
+extra field, or a longer reason, is a request the host cannot read, and it is refused with no code.
 
 The answer names the run:
 
@@ -1600,12 +1600,13 @@ The answer names the run:
 {"run":"run_0f8d6c1e-3a7b-4f2e-9c55-2d1e8b7a4c90","state":"queued","observing":false}
 ```
 
-`run` is the run's id. `state` is `queued` when the host admitted a new run, which starts after
-the calling invocation returns. It is `already_running` when a run of that agent routine is
-already queued or open; `run` is then that run's id, and nothing new is queued. `observing`
-reports the stage of the agent and routine at the time of the call: it is true when the agent or
-the routine is on duty observing, so the run gets a read-only gateway. A run reads its stage when
-it starts, so that stage may differ from what `observing` said.
+`run` is the run's id. `state` is `queued` when the host admitted a new run, which starts after the
+calling invocation ends, whether it returned or failed. A host restart does not drop an admitted
+wake. It is `already_running` when a run of that agent routine is already queued or open; `run` is
+then that run's id, and nothing new is queued. `observing` reports the stage of the agent and
+routine at the time of the call: it is true when the agent or the routine is on duty observing, so
+the run gets a read-only gateway. A run reads its stage when it starts, so that stage may differ
+from what `observing` said.
 
 The run is made as the agent, under the same rules as a scheduled run of the routine, as
 [routines that call a Realm Function](README.md#routines-that-call-a-realm-function-and-dispatch-scoped-replies)
@@ -1617,17 +1618,16 @@ that fails any of them, or whose routine that version no longer has, is recorded
 run id and runs nothing, and the caller is not told. No model prompt is assembled for the run.
 
 The host stamps every invocation with who caused it, the kind a host's `invocation_caller` call
-reports where the host offers one: `realm` for a schedule, a watch or a channel delivery, `page`
-for realm code in the owner's page, `person` for a handler call the owner confirmed, and `agent`
-for a tool call from an agent or an agent's own run. A nested call, such as a sibling handler call
-or a producer a graph query reaches, keeps the caller kind of the invocation that started it.
-Only an invocation of kind `realm` may wake an agent. A call from
-the owner's page, a call the owner confirmed and a call from an agent, whether a tool call or the
-agent's own run (a woken run included), are refused with `AGENT_WAKE_CALLER`, so a run cannot
+reports where the host offers one: `realm` for a schedule, a watch (a check the owner starts on
+demand included) or a channel delivery, `page` for realm code in the owner's page, `person` for a
+handler call the owner confirmed, and `agent` for a tool call from an agent or an agent's own run. A
+nested call, such as a sibling handler call or a producer a graph query reaches, keeps the caller
+kind of the invocation that started it. Only an invocation of kind `realm` may wake an agent. A call
+from the owner's page, a call the owner confirmed and a call from an agent, whether a tool call or
+the agent's own run (a woken run included), are refused with `AGENT_WAKE_CALLER`, so a run cannot
 wake an agent directly. Feedback through the realm's own channels is bounded only by the hourly
 limit and the agent's budget. A trigger in `observe` mode refuses `agent_wake` for the whole
-invocation, nested calls included, as it refuses `write_propose`, and this refusal carries no
-code.
+invocation, nested calls included, as it refuses `write_propose`, and this refusal carries no code.
 
 `agent_wake` needs no approval of its own. The owner's adoption of the agent and the sponsor's
 signature on it are the consent.
