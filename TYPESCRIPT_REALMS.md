@@ -4,7 +4,8 @@
 without synthesis from TypeScript. `realm.ts` exports one default object,
 assembled from as many definition files as the author needs. The host reads and evaluates it
 directly. Nothing converts it to YAML, manifests or other generated declaration files, and
-a realm repository commits no generated declaration files.
+a realm repository commits no generated declaration files. The one exception is the opt-in
+[published public types](#published-public-types-proposed) file, which no host reads.
 
 This document specifies the observable declaration contract. The
 [composition guide](REALM_COMPOSITION.md) teaches how to assemble it. A realm's version is its
@@ -208,7 +209,7 @@ export default defineRealm({
 | `tags` | Optional list of discovery strings; omission and an empty list both declare no tags. |
 | `category` | Optional catalogue category. Unknown categories are reported and use the host's fallback; they do not refuse loading. |
 | `maturity` | Readiness claim, compared case-insensitively: `experimental`, `beta`, `stable`, `deprecated`. Missing or unknown values mean unstated, never stable. See [maturity](README.md#maturity). |
-| `exports` | Optional selection of public declarations. Complete wildcard, unknown-name and cross-kind selection semantics are not yet specified; do not rely on SDK-specific expansion for portable behavior. It never expands a grant. |
+| `exports` | Optional selection of public declarations. For type names, the [published public types](#published-public-types-proposed) file defines selection. Complete wildcard, unknown-name and cross-kind selection semantics are not yet specified; do not rely on SDK-specific expansion for portable behavior. It never expands a grant. |
 | `retry` | Optional retry request. A portable field/default and effect-safety contract is not yet specified. Do not assume automatic retry of an effectful call; captured retries retain the original authority. |
 | `capabilities` | Captured-only list of requested grants. `"model"` asks for [the model call](#the-model-call); the owner may grant none. |
 | `skills` | Captured-only list of shipped skill names under `skills/<name>/SKILL.md`. Skill content is captured and remains subject to model-call approval. |
@@ -1133,6 +1134,60 @@ The host reads it directly. Optional SDK types can describe its records. A captu
 `targetLabel` and a proposal's `target.label` are graph labels; declare the types they name here
 so a query and a person can find them. Goals resolve their `input` and `output` against the
 World's types, including types contributed by other realms (see [goals](#goals)).
+
+### Published public types (proposed)
+
+A realm that other realms require may publish its public types in one file, so that an author
+writing a realm that [requires](REALM_REQUIREMENTS.md) it can generate typed handlers without
+evaluating its `realm.ts`. Publishing is opt-in: a realm publishes the file only when its author
+asks the authoring tool for it. A realm that does not opt in commits nothing new.
+
+The file is `.embabel/public-types.v1.json` in the realm's root, written by tooling from
+`realm.ts` and committed with any change to the realm's public types, `name`, `version` or
+`requires`. It is the one generated declaration file a realm repository may commit. It is not a declaration: a host never reads it, and it grants
+nothing.
+
+```json
+{
+  "format": "embabel.public-types.v1",
+  "realm": "crm-core",
+  "version": "2.4.1",
+  "requires": { "calendar": "[1.3.0,)" },
+  "types": {
+    "Deal": {
+      "description": "A sales opportunity.",
+      "properties": {
+        "id": { "identity": true },
+        "amountCents": { "type": "int", "unit": "cent", "currency": "USD" }
+      }
+    }
+  }
+}
+```
+
+- `format` is `embabel.public-types.v1`. `realm`, `version` and `requires` are the realm's own
+  `name`, `version` and `requires`, copied as declared. `requires` is absent when the realm has
+  none.
+- `types` holds every public type in `types`: absent `visibility`, or `visibility: 'public'`.
+  A type with `visibility: 'internal'` or legacy `internal: true` is left out. When the realm
+  declares `exports`, `types` holds only the public types it names. For this file, `exports` is a
+  non-empty list of declared type names, and it must name every parent of the types it names. An
+  empty list, a name that is not a declared type, or a missing parent is refused by the tool
+  writing the file.
+- Each type keeps `description`, `parents`, `values` and `properties` as
+  [Declaring types](DECLARING_TYPES.md#typescript-object-declarations) defines them. Each property
+  keeps `description`, `type` as written, `identity`, `required`, `cardinality`, `values`, `unit`,
+  `currency` and `format`. Every other field is left out.
+- The file is UTF-8 JSON of at most 1 MiB, with no repeated key.
+
+**Reading it.** A tool that generates types for a required realm reads the file at the
+[published version](REALM_REQUIREMENTS.md#published-versions) it resolved. It uses the file only
+when `realm` and `version` match that realm and version. For a legacy YAML realm, it reads
+`types/*.yml` at that version instead. A TypeScript realm with no file publishes no types: the tool
+generates none for it and says so.
+
+The tool records what it read in the realm's own
+[lock](REALM_REQUIREMENTS.md#the-lock), beside `realm.ts`.
 
 ## Producers
 
