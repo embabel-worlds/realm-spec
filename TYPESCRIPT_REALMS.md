@@ -308,7 +308,7 @@ the SDK's inferred types say which members each handler gets.
 | `ctx.frame`, `ctx.cursor`, `ctx.publish(...)` | consumers declared in `connecting` | The published event, the consumer's cursor, and a publish shortcut. |
 | `ctx.assistant.chat(text, thread)` | consumers that declared `assistant: true` | Asks the owner's assistant and resolves to its final message. |
 | `ctx.call("ai_complete", request)` | every handler, when the realm declares `capabilities: ["model"]` | Asks the owner's model by role, with skills by name. See [the model call](#the-model-call). |
-| `ctx.call("agent_wake", { agent, routine, reason })` | realm-kind handlers: schedules, watches and channel deliveries | Asks for one run of a function routine of one of this realm's own agents. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
+| `ctx.call("agent_wake", { agent, routine, reason })` | realm-kind handlers, such as schedules, watches and the agent sessions event handler; never a channel callback | Asks for one run of a function routine of one of this realm's own agents. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
 | `ctx.knowledge.recall(args)`, wire name `knowledge_recall` | every handler | Searches what this installation's knowledge sources added to the owner's world knowledge. See [realm knowledge](REALM_KNOWLEDGE.md#recall). |
 | `ctx.knowledge.forget(args)`, wire name `knowledge_forget` | every handler | Takes back what one source key added. Refused from a method declared read-only, a page dispatch or a consumer in observe mode. See [realm knowledge](REALM_KNOWLEDGE.md#forget). |
 

@@ -1617,16 +1617,27 @@ stage, the halt and the budget) against the signed version in force when the run
 that fails any of them, or whose routine that version no longer has, is recorded under the same
 run id and runs nothing, and the caller is not told. No model prompt is assembled for the run.
 
+A wake is not an [agent session](AGENT_SESSIONS.md). It opens no transcript, workspace or
+subject, and the realm hears nothing about the run beyond the call's own answer. The wake is a
+host effect that stays when the calling invocation fails, so a woken routine reads what the realm
+has committed when it runs and never assumes the caller's changes were saved. A realm that wants
+an agent to work on one of its items, and to hear how that went, asks through agent sessions,
+whose intents take effect only once committed.
+
 The host stamps every invocation with who caused it, the kind a host's `invocation_caller` call
-reports where the host offers one: `realm` for a schedule, a watch (a check the owner starts on
-demand included) or a channel delivery, `page` for realm code in the owner's page, `person` for a
-handler call the owner confirmed, and `agent` for a tool call from an agent or an agent's own run. A
+reports where the host offers one: `realm` for a handler the host dispatches as the realm itself,
+such as a schedule, a watch (a check the owner starts on demand included) or the
+[event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt) of agent sessions,
+`page` for realm code in the owner's page, `person` for a handler call the owner confirmed, and
+`agent` for a tool call from an agent or an agent's own run. A channel callback, which a message
+from outside the host starts, is never of kind `realm`. A
 nested call, such as a sibling handler call or a producer a graph query reaches, keeps the caller
 kind of the invocation that started it. Only an invocation of kind `realm` may wake an agent. A call
 from the owner's page, a call the owner confirmed and a call from an agent, whether a tool call or
-the agent's own run (a woken run included), are refused with `AGENT_WAKE_CALLER`, so a run cannot
-wake an agent directly. Feedback through the realm's own channels is bounded only by the hourly
-limit and the agent's budget. A trigger in `observe` mode refuses `agent_wake` for the whole
+the agent's own run (a woken run included), and a channel callback are refused with
+`AGENT_WAKE_CALLER`, so a run cannot wake an agent directly. A woken run can still change what a
+watch sees and so lead to another wake; that is bounded only by the hourly limit and the agent's
+budget. A trigger in `observe` mode refuses `agent_wake` for the whole
 invocation, nested calls included, as it refuses `write_propose`, and this refusal carries no code.
 
 `agent_wake` needs no approval of its own. The owner's adoption of the agent and the sponsor's
@@ -1636,11 +1647,13 @@ Each agent routine has at most one queued or open run at a time. A scheduled occ
 due while a run of that routine is queued or open is skipped and recorded as skipped; it does not
 queue. An agent takes at most 30 wakes in any 60 minutes, and every wake the host answers counts
 toward that, `already_running` included. A wake that arrives after the earlier run has closed is
-a new run, so a routine a channel consumer wakes should tolerate running again for a redelivered
-event.
+a new run, so a routine a watch wakes should tolerate running again for something it already
+handled.
 
 An admission refusal is thrown as an error whose `code` is one of the six below; the code is never
-part of the message. A request the host cannot read and an observe-mode refusal carry no code.
+part of the message. A request the host cannot read and an observe-mode refusal carry no code. A call made after the
+invocation minted an [agent sessions](AGENT_SESSIONS.md#5-the-commit-boundary) ticket is refused
+with that contract's `TICKET_HELD`, before any check below.
 When more than one applies, the first in table order wins. A refused call queues
 nothing. A wake that passes every check answers `already_running` when a run of that routine is
 already queued or open.
