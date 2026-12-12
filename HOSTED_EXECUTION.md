@@ -1629,16 +1629,16 @@ an agent to work on one of its items, and to hear how that went, asks through ag
 whose intents take effect only once committed.
 
 The host stamps every invocation with who caused it, its caller kind: `realm` for a handler the
-host dispatches as the realm itself, such as a schedule, a watch on its schedule or the
+host dispatches as the realm itself, such as a schedule, a watch on its schedule, a consumer the
+host dispatches for a published event, or the
 [event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt) of agent sessions,
 `page` for realm code in the owner's page, `person` for a handler call the owner confirmed or a
 request the owner makes with a session or the owner's password, a watch check the owner starts on
 demand included, `agent` for a tool call from an agent, a request made with an agent's own key or
 an agent's own run, and `other` for any other starting point
 [identity and authority](AGENT_SESSIONS.md#10-identity-and-authority) lists: a key or token the
-owner issued, an automation, a channel callback, which a message from outside the host starts,
-or a consumer the host dispatches for a published event. A nested call, such as a sibling handler call or a
-producer a graph query reaches, keeps the caller kind of the invocation that started it.
+owner issued, an automation, or a channel callback, which a message from outside the host starts.
+A nested call, such as a sibling handler call or a producer a graph query reaches, keeps the caller kind of the invocation that started it.
 
 A host that tells a handler its caller kind answers `ctx.call("invocation_caller")` with
 `{ kind }`, adding the agent's `name` and signed `version` for kind `agent`. It names the
