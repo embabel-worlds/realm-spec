@@ -1579,7 +1579,11 @@ recording the proposal, the installation and the kind of write, and changes noth
 A captured handler may ask the host to run one function routine of one of its own realm's
 agents now. It calls `ctx.call("agent_wake", { agent, routine, reason })`, which is the
 `agent_wake` host call under a fixed name. A realm may not declare an API operation whose call
-name is `agent_wake`; such a realm fails to load. The request carries the agent, the routine and
+name is `agent_wake`; such a realm fails to load. A host that answers `agent_wake` names the
+capability `agent-wake` in its [support statement](#host-support-statements) and lists
+`"agent-wake/1"` in `ctx.host.capabilities`. A realm checks for it before calling, as
+[agent sessions](AGENT_SESSIONS.md#2-is-the-host-ready) describes, and never calls the name to see
+what happens. The request carries the agent, the routine and
 a reason, and nothing else:
 
 ```json
@@ -1626,15 +1630,18 @@ whose intents take effect only once committed.
 
 The host stamps every invocation with who caused it, the kind a host's `invocation_caller` call
 reports where the host offers one: `realm` for a handler the host dispatches as the realm itself,
-such as a schedule, a watch (a check the owner starts on demand included) or the
+such as a schedule, a watch on its schedule or the
 [event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt) of agent sessions,
 `page` for realm code in the owner's page, `person` for a handler call the owner confirmed, and
-`agent` for a tool call from an agent or an agent's own run. A channel callback, which a message
-from outside the host starts, is never of kind `realm`. A
+`agent` for a tool call from an agent or an agent's own run. A watch check the owner starts on
+demand is the owner's request, as [identity and authority](AGENT_SESSIONS.md#10-identity-and-authority)
+has it, and a channel callback, which a message from outside the host starts, is never of kind
+`realm` either. A
 nested call, such as a sibling handler call or a producer a graph query reaches, keeps the caller
 kind of the invocation that started it. Only an invocation of kind `realm` may wake an agent. A call
 from the owner's page, a call the owner confirmed and a call from an agent, whether a tool call or
-the agent's own run (a woken run included), and a channel callback are refused with
+the agent's own run (a woken run included), an owner's on-demand watch check and a channel
+callback are refused with
 `AGENT_WAKE_CALLER`, so a run cannot wake an agent directly. A woken run can still change what a
 watch sees and so lead to another wake; that is bounded only by the hourly limit and the agent's
 budget. A trigger in `observe` mode refuses `agent_wake` for the whole
