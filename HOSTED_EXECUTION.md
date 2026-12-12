@@ -1629,16 +1629,14 @@ an agent to work on one of its items, and to hear how that went, asks through ag
 whose intents take effect only once committed.
 
 The host stamps every invocation with who caused it, its caller kind: `realm` for a handler the
-host dispatches as the realm itself, such as a schedule, a watch on its schedule, a consumer the
-host dispatches for an event the realm's own handlers published, or the
+host dispatches as the realm itself, such as a schedule, a watch on its schedule or the
 [event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt) of agent sessions,
 `page` for realm code in the owner's page, `person` for a handler call the owner confirmed or a
 request the owner makes with a session or the owner's password, a watch check the owner starts on
 demand included, `agent` for a tool call from an agent, a request made with an agent's own key or
-an agent's own run, and `other` for any other starting point
-[identity and authority](AGENT_SESSIONS.md#10-identity-and-authority) lists: a key or token the
-owner issued, an automation, or a channel callback, which a message from outside the host starts.
-A consumer of a source that a channel feeds counts as the channel, so it is `other` too.
+an agent's own run, and `other` for every other starting point: a key or token the owner issued,
+an automation, a channel callback, which a message from outside the host starts, and every
+consumer, whatever source it reads, since what reaches a source does not say who sent it.
 A nested call, such as a sibling handler call or a producer a graph query reaches, keeps the caller kind of the invocation that started it.
 
 A host that tells a handler its caller kind answers `ctx.call("invocation_caller")` with
@@ -1648,9 +1646,9 @@ capability `invocation-caller` in its [support statement](#host-support-statemen
 operation whose call name is `invocation_caller`, on the same terms as `agent_wake`.
 
 Only an invocation of kind `realm` may wake an agent. An invocation of any other kind is refused
-with `AGENT_WAKE_CALLER`, an on-demand watch check, a channel callback and an agent's own run (a
-woken run included) among them, so a run cannot wake an agent directly. A woken run can still change what a
-watch or a consumer sees and so lead to another wake; that is bounded only by the hourly limit and the agent's
+with `AGENT_WAKE_CALLER`, an on-demand watch check, a channel callback, a consumer and an agent's
+own run (a woken run included) among them, so a run cannot wake an agent directly. A woken run can
+still change what a watch sees and so lead to another wake; that is bounded only by the hourly limit and the agent's
 budget. A trigger in `observe` mode refuses `agent_wake` for the whole
 invocation, nested calls included, as it refuses `write_propose`, and this refusal carries no code.
 
@@ -1665,7 +1663,8 @@ a new run, so a routine a watch wakes should tolerate running again for somethin
 handled.
 
 An admission refusal is thrown as an error whose `code` is one of the six below; the code is never
-part of the message. A request the host cannot read and an observe-mode refusal carry no code. A call made after the
+part of the message. A request the host cannot read and an observe-mode refusal carry no code, and each comes before
+every coded refusal. A call made after the
 invocation minted an [agent sessions](AGENT_SESSIONS.md#5-the-commit-boundary) ticket is refused
 with that contract's `TICKET_HELD`, before any check below.
 When more than one applies, the first in table order wins. A refused call queues
