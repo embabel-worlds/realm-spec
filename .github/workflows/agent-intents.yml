@@ -1,0 +1,44 @@
+# Plays the committed agent intent conformance cases against their reference model, so a change to
+# the cases, the model or the contract that makes them disagree fails here.
+
+name: Agent intent cases
+
+on:
+  pull_request:
+    paths:
+      - "fixtures/agent-intents/**"
+      - "AGENT_SESSIONS.md"
+      - "DELIVERIES.md"
+      - ".github/workflows/agent-intents.yml"
+  push:
+    branches: [main]
+    paths:
+      - "fixtures/agent-intents/**"
+      - "AGENT_SESSIONS.md"
+      - "DELIVERIES.md"
+
+permissions:
+  contents: read
+
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Every case agrees with the reference model
+        run: node fixtures/agent-intents/check.mjs
+      - name: Every json block in AGENT_SESSIONS.md and DELIVERIES.md parses
+        run: |
+          node -e '
+            for (const f of ["AGENT_SESSIONS.md", "DELIVERIES.md"]) {
+              const t = require("fs").readFileSync(f, "utf8");
+              const blocks = [...t.matchAll(/\x60\x60\x60json\n([\s\S]*?)\x60\x60\x60/g)];
+              for (const [, b] of blocks) JSON.parse(b);
+              console.log(f + ": " + blocks.length + " json blocks parse");
+            }
+          '
