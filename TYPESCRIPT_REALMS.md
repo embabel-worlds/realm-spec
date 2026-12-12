@@ -128,6 +128,7 @@ metadata rules, but it cannot change the host's interpretation.
 ## Contents
 
 - [Compose a realm from files](REALM_COMPOSITION.md)
+- [Realm knowledge](REALM_KNOWLEDGE.md)
 - [Build a realm](#build-a-realm)
 - [App limits and profiles](#app-limits-and-profiles)
 - [Realm metadata](#realm-metadata)
@@ -308,6 +309,8 @@ the SDK's inferred types say which members each handler gets.
 | `ctx.assistant.chat(text, thread)` | consumers that declared `assistant: true` | Asks the owner's assistant and resolves to its final message. |
 | `ctx.call("ai_complete", request)` | every handler, when the realm declares `capabilities: ["model"]` | Asks the owner's model by role, with skills by name. See [the model call](#the-model-call). |
 | `ctx.call("agent_wake", { agent, routine, reason })` | realm-kind handlers: schedules, watches and channel deliveries | Asks for one run of a function routine of one of this realm's own agents. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
+| `ctx.knowledge.recall(args)`, wire name `knowledge_recall` | every handler | Searches what this installation's knowledge sources added to the owner's world knowledge. See [realm knowledge](REALM_KNOWLEDGE.md#recall). |
+| `ctx.knowledge.forget(args)`, wire name `knowledge_forget` | every handler | Takes back what one source key added. Refused from a method declared read-only, a page dispatch or a consumer in observe mode. See [realm knowledge](REALM_KNOWLEDGE.md#forget). |
 
 Channel callbacks receive their frame and channel context; consumers receive their event
 and consumer context. Websocket handlers also receive the stream operations. Only the
@@ -317,12 +320,14 @@ editor assistance; they neither supply context members nor authorize their use.
 
 Every `ctx.gateway.<namespace>.<operation>` call and `ctx.writePropose` returns a promise, which
 resolves to the result or rejects. A refusal carries one fixed message and never says which rule
-failed, so treat it as "not allowed at the moment" and carry on. The assistant call is the one
+failed, so treat it as "not allowed at the moment" and carry on. The assistant call is one
 exception: it rejects with an `AssistantRefusal`, an `Error` whose `code` is
 `ASSISTANT_NOT_GRANTED` (the consumer has no assistant grant) or `SENDER_NOT_PAIRED` (the owner
 has not paired this sender), so a realm can answer with its own pairing hint. The code is a
 property of the error and never part of its message. A refusal that gives no reason has no
-`code`. The following example gives that error an author-side TypeScript type.
+`code`. The knowledge calls also reject with a `code`;
+[realm knowledge](REALM_KNOWLEDGE.md#refusal-codes) lists them. The following example gives the
+assistant's error an author-side TypeScript type.
 
 ```typescript
 import type { AssistantRefusal, ReplyConsumerHandler } from "../handler-types";
@@ -376,7 +381,8 @@ const reply = ctx.call("ai_complete", {
   [the model call](HOSTED_EXECUTION.md#the-model-call).
 
 A captured handler has no `gateway.ai`; that surface belongs to the conventional code-mode
-sandbox. `ctx.call` with a tool name other than `ai_complete` or `agent_wake` is refused.
+sandbox. `ctx.call` with a tool name other than `ai_complete` or `agent_wake` is refused, except
+the two knowledge wire names that [realm knowledge](REALM_KNOWLEDGE.md) defines.
 
 ## Credentials
 
@@ -479,6 +485,8 @@ The host checks at installation:
   `name` is `[A-Za-z_][A-Za-z0-9_-]{0,63}` and unique. Two operations may share an id in
   different namespaces, and are refused when their qualified names collide
   (`<name>.<id>`, `<name>_<id>`, or the two camel-cased and joined with `_`).
+  A qualified name may not be one of the two
+  knowledge wire names that [realm knowledge](REALM_KNOWLEDGE.md) reserves.
 - `url` is a bare filename, `[A-Za-z0-9_-]+\.json`, under `apis/`, at most 1 MiB, OpenAPI 3.x,
   with every `$ref` pointing under `#/components/`, at most 256 paths, and each operation id
   declared once. The filename may also (proposed) end in `.yaml` or `.yml`, holding the same
@@ -770,7 +778,9 @@ There are two ways to declare one:
   blank; the owner reads it when deciding.
 - `dataPipes.sources`, a stream the realm's own handlers publish to:
   `{ stream: "events", type: "note.changed" }`. At most 128; the name, `stream` and `type` are
-  each at most 256 bytes.
+  each at most 256 bytes. A `dataPipes` source may also carry a `knowledge` block, which adds
+  what its events say to the owner's world knowledge; see
+  [declaring a knowledge source](REALM_KNOWLEDGE.md#declaring-a-knowledge-source).
 
 A name may be declared one way or the other, never both.
 
@@ -1542,6 +1552,8 @@ work around it. The future declaration still belongs in `realm.ts`.
 | Views | `views` declares a captured list of named queries; `queries.views` instead references admitted views and does not declare them. A view's `returns` (`Record<string, ViewReturnType>`) states column types as in [Typed rows](README.md#typed-rows-what-a-views-columns-are). Existing node/tabular, materialization and TTL semantics are in [Views](README.md#views-saved-queries-and-the-two-shapes-they-come-in) and [Virtual Cypher](VIRTUAL_CYPHER.md#8-views--a-saved-query-used-as-a-label). Parameter-choice coercion, audience, data-contract modes and whole-list refusal scope need a complete portable contract; SDK transformations are not normative. |
 | Skills and model | [Shipped skills](#shipped-skills), [model call](#the-model-call) and [hosted model capability](HOSTED_EXECUTION.md#the-model-call). Full skill frontmatter/reference traversal and digest-format rules remain deferred. |
 | Apps and write proposals | [Apps](#apps), [write proposals](#write-proposals); the host rechecks captured identity and grants before returning results or accepting effects. |
+| Agent sessions | [Agent sessions](AGENT_SESSIONS.md) is a proposed capability that no host implements yet: the `agentSessions` declaration with its intent handlers and `onEvent`, the `actor_list`, `actor_run_read` and `actor_intent` calls through `ctx.call`, and `ctx.host.capabilities`. A realm uses them only when the host advertises `agent-sessions/1`; until then each is refused like any other unknown field or name. |
+| Deliveries | [Deliveries](DELIVERIES.md) is a proposed capability on top of agent sessions: the `start.delivery` binding, the verdict block and its receipts, and the `delivery_*` calls through `ctx.call`, used only when the host advertises `deliveries/1`. |
 | Cross-realm composition | [Graph boundaries](LABELS_AND_COMPOSITION.md#definition-imports-and-realm-boundaries). `from.realm` is reserved and explicitly refused today. Future consent, version lookup, variants and policy-required provenance remain possible. |
 
 The complete field-by-field conformance fixture suite remains future work. The worked
