@@ -1607,7 +1607,7 @@ reports the stage of the agent and routine at the time of the call: it is true w
 the routine is on duty observing, so the run gets a read-only gateway. A run reads its stage when
 it starts, so that stage may differ from what `observing` said.
 
-The run takes the same path as a scheduled run of the routine and is made as the agent, as
+The run is made as the agent, under the same rules as a scheduled run of the routine, as
 [routines that call a Realm Function](README.md#routines-that-call-a-realm-function-and-dispatch-scoped-replies)
 describes. Its input is `{trigger: "wake", wokenAt, reason}`. The run record names the trigger
 `wake` and the installation that asked for it. Before any guest code runs, the host checks
