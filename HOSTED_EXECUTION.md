@@ -1628,21 +1628,25 @@ has committed when it runs and never assumes the caller's changes were saved. A 
 an agent to work on one of its items, and to hear how that went, asks through agent sessions,
 whose intents take effect only once committed.
 
-The host stamps every invocation with who caused it, the kind a host's `invocation_caller` call
-reports where the host offers one: `realm` for a handler the host dispatches as the realm itself,
-such as a schedule, a watch on its schedule or the
+The host stamps every invocation with who caused it, its caller kind: `realm` for a handler the
+host dispatches as the realm itself, such as a schedule, a watch on its schedule or the
 [event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt) of agent sessions,
-`page` for realm code in the owner's page, `person` for a handler call the owner confirmed, and
-`agent` for a tool call from an agent or an agent's own run. A watch check the owner starts on
-demand is the owner's request, as [identity and authority](AGENT_SESSIONS.md#10-identity-and-authority)
-has it, and a channel callback, which a message from outside the host starts, is never of kind
-`realm` either. A
-nested call, such as a sibling handler call or a producer a graph query reaches, keeps the caller
-kind of the invocation that started it. Only an invocation of kind `realm` may wake an agent. A call
-from the owner's page, a call the owner confirmed and a call from an agent, whether a tool call or
-the agent's own run (a woken run included), an owner's on-demand watch check and a channel
-callback are refused with
-`AGENT_WAKE_CALLER`, so a run cannot wake an agent directly. A woken run can still change what a
+`page` for realm code in the owner's page, `person` for a handler call the owner confirmed or
+any other request the owner makes, a watch check the owner starts on demand included, as
+[identity and authority](AGENT_SESSIONS.md#10-identity-and-authority) has it, and `agent` for a
+tool call from an agent or an agent's own run. A channel callback, which a message from outside
+the host starts, is never of kind `realm`. A nested call, such as a sibling handler call or a
+producer a graph query reaches, keeps the caller kind of the invocation that started it.
+
+A host that tells a handler its caller kind answers `ctx.call("invocation_caller")` with
+`{ kind }`, adding the agent's `name` and signed `version` for kind `agent`. It lists
+`"invocation-caller/1"` in `ctx.host.capabilities`, and a realm may not declare an API operation
+whose call name is `invocation_caller`, on the same terms as `agent_wake`.
+
+Only an invocation of kind `realm` may wake an agent. Every other caller is refused with
+`AGENT_WAKE_CALLER`: the owner's page, a call the owner confirmed, an on-demand watch check, a
+channel callback, and an agent, whether through a tool call or its own run (a woken run
+included). So a run cannot wake an agent directly. A woken run can still change what a
 watch sees and so lead to another wake; that is bounded only by the hourly limit and the agent's
 budget. A trigger in `observe` mode refuses `agent_wake` for the whole
 invocation, nested calls included, as it refuses `write_propose`, and this refusal carries no code.

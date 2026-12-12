@@ -211,7 +211,7 @@ export default defineRealm({
 | `exports` | Optional selection of public declarations. Complete wildcard, unknown-name and cross-kind selection semantics are not yet specified; do not rely on SDK-specific expansion for portable behavior. It never expands a grant. |
 | `retry` | Optional retry request. A portable field/default and effect-safety contract is not yet specified. Do not assume automatic retry of an effectful call; captured retries retain the original authority. |
 | `capabilities` | Captured-only list of requested grants. `"model"` asks for [the model call](#the-model-call); the owner may grant none. |
-| `agents` | Captured-only record of the agents the realm proposes, keyed as `agents/<key>.yml` files are. A host reads each entry as the same agent document, so [the agents section](README.md#agents-agents-and-their-routines) applies. It is the `realm.ts` form of `agents/`: [agent sessions](AGENT_SESSIONS.md) actors and [agent wake](HOSTED_EXECUTION.md#agent-wake-profile) resolve against it. |
+| `agents` | Captured-only record of the agents the realm proposes, keyed by each agent's `name`; an entry whose `name` differs from its key is refused as a loading problem naming the key. A host reads each entry as the same agent document as an `agents/<name>.yml` file, so [the agents section](README.md#agents-agents-and-their-routines) applies, and an entry's `prompt` and `spec.module` name files under `agents/` as that file's would. It is the `realm.ts` form of `agents/`: [agent sessions](AGENT_SESSIONS.md) actors and [agent wake](HOSTED_EXECUTION.md#agent-wake-profile) resolve against it. |
 | `skills` | Captured-only list of shipped skill names under `skills/<name>/SKILL.md`. Skill content is captured and remains subject to model-call approval. |
 | `generatedAt` | Optional legacy timestamp metadata; default `1970-01-01T00:00:00Z`. It neither triggers generation nor changes permission or proves freshness. |
 
@@ -310,7 +310,7 @@ the SDK's inferred types say which members each handler gets.
 | `ctx.assistant.chat(text, thread)` | consumers that declared `assistant: true` | Asks the owner's assistant and resolves to its final message. |
 | `ctx.call("ai_complete", request)` | every handler, when the realm declares `capabilities: ["model"]` | Asks the owner's model by role, with skills by name. See [the model call](#the-model-call). |
 | `ctx.call("agent_wake", { agent, routine, reason })` | realm-kind handlers, such as schedules, watches on their schedule and the agent sessions event handler, when the host lists `agent-wake/1`; never a channel callback or an owner's on-demand watch check | Asks for one run of a function routine of one of this realm's own agents. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
-| `ctx.call("invocation_caller")` | every handler, on a host that offers it | Says who caused the current invocation: its caller kind, and for kind `agent` the agent's `name` and signed `version`. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
+| `ctx.call("invocation_caller")` | every handler, when the host lists `invocation-caller/1` | Says who caused the current invocation: its caller kind, and for kind `agent` the agent's `name` and signed `version`. See [agent wake](HOSTED_EXECUTION.md#agent-wake-profile). |
 | `ctx.knowledge.recall(args)`, wire name `knowledge_recall` | every handler | Searches what this installation's knowledge sources added to the owner's world knowledge. See [realm knowledge](REALM_KNOWLEDGE.md#recall). |
 | `ctx.knowledge.forget(args)`, wire name `knowledge_forget` | every handler | Takes back what one source key added. Refused from a method declared read-only, a page dispatch or a consumer in observe mode. See [realm knowledge](REALM_KNOWLEDGE.md#forget). |
 
@@ -383,8 +383,8 @@ const reply = ctx.call("ai_complete", {
   [the model call](HOSTED_EXECUTION.md#the-model-call).
 
 A captured handler has no `gateway.ai`; that surface belongs to the conventional code-mode
-sandbox. `ctx.call` with a tool name other than `ai_complete`, `agent_wake` or, on a host that
-offers it, `invocation_caller` is refused, except the two knowledge wire names that
+sandbox. `ctx.call` with a tool name other than `ai_complete` is refused, except `agent_wake` and
+`invocation_caller` on a host that lists their capability, and the two knowledge wire names that
 [realm knowledge](REALM_KNOWLEDGE.md) defines.
 
 ## Credentials
