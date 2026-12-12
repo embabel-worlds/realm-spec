@@ -1446,9 +1446,9 @@ own names differ.
 
 In `observe` mode the handler receives its narrowed record and runs with every host call that
 would publish an event (`gateway.channel.publish`, `gateway.channel.publishBatch`), propose
-a write (`write_propose`), or invoke any approved write-effect API operation refused for the
-whole invocation; an otherwise-approved API write is refused the same as an unapproved one.
-Reads stay available. That refusal is fixed on the
+a write (`write_propose`), wake an agent (`agent_wake`), or invoke any approved write-effect API
+operation refused for the whole invocation; an otherwise-approved API write is refused the same
+as an unapproved one. Reads stay available. That refusal is fixed on the
 retained target at bind time, so it reaches everything the handler goes on to start as well
 (a query that fetches a producer, or a sibling handler reached through the host), not just the
 handler's own frame. The handler's own returned result is discarded by the delivery path
@@ -1573,6 +1573,112 @@ requires:
 Authority is checked before the write, inside it and just before it commits. A revoke that
 lands mid-write rolls the whole write back. An applied write leaves a private receipt
 recording the proposal, the installation and the kind of write, and changes nothing else.
+
+## Agent wake profile
+
+A captured handler may ask the host to run one function routine of one of its own realm's
+agents now. It calls `ctx.call("agent_wake", { agent, routine, reason })`, which is the
+`agent_wake` host call under a fixed name. A realm may not declare an API operation whose call
+name is `agent_wake`; such a realm fails to load. A host that answers `agent_wake` names the
+capability `agent-wake` in its [support statement](#host-support-statements) and lists
+`"agent-wake/1"` in `ctx.host.capabilities`. A realm checks for it before calling, as
+[agent sessions](AGENT_SESSIONS.md#2-is-the-host-ready) describes, and never calls the name to see
+what happens. The request carries the agent, the routine and
+a reason, and nothing else:
+
+```json
+{"agent":"planner","routine":"check-requests","reason":"A new request was filed"}
+```
+
+`agent` names an agent the calling realm declares in its `realm.ts` `agents` field. Another realm's
+or another installation's agent, or an agent of the world itself, reads as not declared. `routine`
+names a routine with `spec.kind: function` and a `schedule` in that agent's signed version. An
+inline TypeScript routine, a routine with a signal `match` and no `schedule`, a routine that exists
+only in an unsigned change, and any routine of an agent that was never signed all read as not
+declared. `reason` is text of 1 to 200 characters, passed unchanged to the run. A missing, empty or
+extra field, or a longer reason, is a request the host cannot read, and it is refused with no code.
+
+The answer names the run:
+
+```json
+{"run":"run_0f8d6c1e-3a7b-4f2e-9c55-2d1e8b7a4c90","state":"queued","observing":false}
+```
+
+`run` is the run's id. `state` is `queued` when the host admitted a new run, which starts after the
+calling invocation ends, whether it returned or failed. A host restart does not drop an admitted
+wake. It is `already_running` when a run of that agent routine is already queued or open; `run` is
+then that run's id, and nothing new is queued. `observing` reports the stage of the agent and
+routine at the time of the call: it is true when the agent or the routine is on duty observing, so
+the run gets a read-only gateway. A run reads its stage when it starts, so that stage may differ
+from what `observing` said.
+
+The run is made as the agent, under the same rules as a scheduled run of the routine, as
+[routines that call a Realm Function](README.md#routines-that-call-a-realm-function-and-dispatch-scoped-replies)
+describes. Its input is `{trigger: "wake", wokenAt, reason}`. The run record names the trigger
+`wake` and the installation that asked for it. Before any guest code runs, the host checks
+every gate again (the signature and the function's revision, a bound signed agent, a sponsor, the
+stage, the halt and the budget) against the signed version in force when the run starts. A run
+that fails any of them, or whose routine that version no longer has, is recorded under the same
+run id and runs nothing, and the caller is not told. No model prompt is assembled for the run.
+
+A wake is not an [agent session](AGENT_SESSIONS.md). It opens no transcript, workspace or
+subject, and the realm hears nothing about the run beyond the call's own answer. The wake is a
+host effect that stays when the calling invocation fails, so a woken routine reads what the realm
+has committed when it runs and never assumes the caller's changes were saved. A realm that wants
+an agent to work on one of its items, and to hear how that went, asks through agent sessions,
+whose intents take effect only once committed.
+
+The host stamps every invocation with who caused it, its caller kind: `realm` for a handler the
+host dispatches as the realm itself, such as a schedule, a watch on its schedule or the
+[event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt) of agent sessions,
+`page` for realm code in the owner's page, `person` for a handler call the owner confirmed or a
+request the owner makes with a session or the owner's password, a watch check the owner starts on
+demand included, `agent` for a tool call from an agent, a request made with an agent's own key or
+an agent's own run, and `other` for every other starting point: a key or token the owner issued,
+an automation, a channel callback, which a message from outside the host starts, and every
+consumer, whatever source it reads, since what reaches a source does not say who sent it.
+A nested call, such as a sibling handler call or a producer a graph query reaches, keeps the caller kind of the invocation that started it.
+
+A host that tells a handler its caller kind answers `ctx.call("invocation_caller")` with
+`{ kind }`, adding the agent's `name` and signed `version` for kind `agent`. It names the
+capability `invocation-caller` in its [support statement](#host-support-statements) and lists
+`"invocation-caller/1"` in `ctx.host.capabilities`. On every host, a realm may not declare an API
+operation whose call name is `invocation_caller`, on the same terms as `agent_wake`.
+
+Only an invocation of kind `realm` may wake an agent. An invocation of any other kind is refused
+with `AGENT_WAKE_CALLER`, an on-demand watch check, a channel callback, a consumer and an agent's
+own run (a woken run included) among them, so a run cannot wake an agent directly. A woken run can
+still change what a watch sees and so lead to another wake; that is bounded only by the hourly limit and the agent's
+budget. A trigger in `observe` mode refuses `agent_wake` for the whole
+invocation, nested calls included, as it refuses `write_propose`, and this refusal carries no code.
+
+`agent_wake` needs no approval of its own. The owner's adoption of the agent and the sponsor's
+signature on it are the consent.
+
+Each agent routine has at most one queued or open run at a time. A scheduled occurrence that falls
+due while a run of that routine is queued or open is skipped and recorded as skipped; it does not
+queue. An agent takes at most 30 wakes in any 60 minutes, and every wake the host answers counts
+toward that, `already_running` included. A wake that arrives after the earlier run has closed is
+a new run, so a routine a watch wakes should tolerate running again for something it already
+handled.
+
+An admission refusal is thrown as an error whose `code` is one of the six below; the code is never
+part of the message. A call made after the invocation minted an
+[agent sessions](AGENT_SESSIONS.md#5-the-commit-boundary) ticket is refused with that contract's
+`TICKET_HELD`, before any other check. After that, a request the host cannot read and an
+observe-mode refusal come next; both carry no code and come before every code below.
+When more than one applies, the first in table order wins. A refused call queues
+nothing. A wake that passes every check answers `already_running` when a run of that routine is
+already queued or open.
+
+| Code | When |
+| --- | --- |
+| `AGENT_WAKE_CALLER` | The invocation's caller kind is not `realm`. |
+| `AGENT_WAKE_NOT_DECLARED` | The calling realm does not declare the agent, or the agent's signed version has no function routine of that name. |
+| `AGENT_WAKE_STOOD_DOWN` | The agent or the routine is off duty, or the agent has no sponsor. |
+| `AGENT_WAKE_HALTED` | The world is halted. |
+| `AGENT_WAKE_BUDGET` | The agent's budget is spent. |
+| `AGENT_WAKE_LIMIT` | The agent has already taken 30 wakes in the last 60 minutes. |
 
 ## Captured producer paging profile
 
@@ -2046,3 +2152,4 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
 | [Python handlers](#python-handlers) | Not implemented. The reference host runs Python code-mode scripts but binds no executor to installed Python handlers. It places `wasm/handlers.py` on Wasm and leaves it unbound, which it reports as `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` with any runtime and for `host: "docker"` with `runtime: "python"`. A `realm.yml` realm with `wasm/handlers.py`, `host: docker` and no `runtime` is placed as a Node bundle realm, and its Python source never runs. |
+| Function routines of realm.ts agents, [agent wake](#agent-wake-profile) and `invocation_caller` | Not implemented. The reference host does not yet run a function routine of a realm.ts agent or answer `agent_wake` or `invocation_caller`. |

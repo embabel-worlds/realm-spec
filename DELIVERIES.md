@@ -145,7 +145,8 @@ the code host. A closed delivery answers every call except `delivery_status` and
 
 - Every delivery call runs only in an invocation whose caller kind is `realm`: a handler the host
   dispatched as the realm itself, such as the [event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt)
-  or a schedule. An invocation started by a page, a person or an agent is refused with
+  or a schedule. An invocation of any other [caller kind](HOSTED_EXECUTION.md#agent-wake-profile),
+  such as one started by a page, a person, an agent or a consumer, is refused with
   `DELIVERY_CALLER`, whatever the person's or agent's grants.
 - The installation must hold the [address grant](AGENT_SESSIONS.md#what-the-owner-approves) and the
   owner's approval of the project; without either, `NOT_GRANTED`.
@@ -529,7 +530,7 @@ lowercase hex digits; a branch name follows the rule in [workspaces](AGENT_SESSI
 | Code | Meaning |
 | --- | --- |
 | `NOT_GRANTED` | The installation lacks the address grant or the owner's approval of the project. |
-| `DELIVERY_CALLER` | The invocation was started by a page, a person or an agent. Delivery calls run only as the realm. |
+| `DELIVERY_CALLER` | The invocation's caller kind is not `realm`: a page, a person, an agent, a consumer or any other starting point. Delivery calls run only as the realm. |
 | `DELIVERY_INVALID` | A field is missing, unknown, too long or of the wrong form, or a reviewing run's base is not a commit id. The message names it. |
 | `DELIVERY_NOT_OWNED` | The delivery belongs to another installation, to nobody, or does not exist. All read the same. |
 | `DELIVERY_SESSION_UNBOUND` | The run is not this installation's, has no delivery binding, or is bound to another request or station. |
