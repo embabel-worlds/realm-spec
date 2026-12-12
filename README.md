@@ -4341,7 +4341,7 @@ Rules:
   runs for the adoption's principal. Nothing runs unless the signed agent is bound to the run.
   `invocation_caller`, the host call that tells a handler who caused the current invocation,
   answers `kind: "agent"` with the agent's `name` and signed `version` for such a run, on a host
-  that offers it.
+  that lists `invocation-caller/1`.
 - The sponsor's signature covers the installation and the function's revision. A routine whose
   function changed since signing, a change to the function's body included, does not run until the
   sponsor signs again.

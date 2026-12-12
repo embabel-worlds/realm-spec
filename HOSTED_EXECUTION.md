@@ -1631,17 +1631,19 @@ whose intents take effect only once committed.
 The host stamps every invocation with who caused it, its caller kind: `realm` for a handler the
 host dispatches as the realm itself, such as a schedule, a watch on its schedule or the
 [event handler](AGENT_SESSIONS.md#8-lifecycle-delivery-and-the-turn-receipt) of agent sessions,
-`page` for realm code in the owner's page, `person` for a handler call the owner confirmed or
-any other request the owner makes, a watch check the owner starts on demand included, as
-[identity and authority](AGENT_SESSIONS.md#10-identity-and-authority) has it, and `agent` for a
-tool call from an agent or an agent's own run. A channel callback, which a message from outside
-the host starts, is never of kind `realm`. A nested call, such as a sibling handler call or a
+`page` for realm code in the owner's page, `person` for a handler call the owner confirmed or a
+request the owner makes with a session or the owner's password, a watch check the owner starts on
+demand included, `agent` for a tool call from an agent or an agent's own run, and `other` for any
+other starting point [identity and authority](AGENT_SESSIONS.md#10-identity-and-authority) lists:
+a key or token the owner issued, an automation, or a channel callback, which a message from
+outside the host starts. A nested call, such as a sibling handler call or a
 producer a graph query reaches, keeps the caller kind of the invocation that started it.
 
 A host that tells a handler its caller kind answers `ctx.call("invocation_caller")` with
-`{ kind }`, adding the agent's `name` and signed `version` for kind `agent`. It lists
-`"invocation-caller/1"` in `ctx.host.capabilities`, and a realm may not declare an API operation
-whose call name is `invocation_caller`, on the same terms as `agent_wake`.
+`{ kind }`, adding the agent's `name` and signed `version` for kind `agent`. It names the
+capability `invocation-caller` in its [support statement](#host-support-statements) and lists
+`"invocation-caller/1"` in `ctx.host.capabilities`. On every host, a realm may not declare an API
+operation whose call name is `invocation_caller`, on the same terms as `agent_wake`.
 
 Only an invocation of kind `realm` may wake an agent. Every other caller is refused with
 `AGENT_WAKE_CALLER`: the owner's page, a call the owner confirmed, an on-demand watch check, a
