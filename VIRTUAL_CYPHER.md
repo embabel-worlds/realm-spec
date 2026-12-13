@@ -407,7 +407,10 @@ join carry an identity property is judged over the merged type, not each declara
 **Identity-less rows.** A virtual type may declare NO identity property — the natural shape for
 rows unique only as a combination (a per-(petition, constituency) signature count, a
 per-(place, month) tally). Such rows materialize under an engine-minted deterministic id:
-identical rows still merge, distinct rows never collide, re-fetching is idempotent. A type that
+identical rows still merge, distinct rows never collide, re-fetching is idempotent. So a count over
+such a type counts DISTINCT rows: a table holding the same review twice yields one node, and nothing
+warns. Where each stored row is a row to be counted, give the rows something that tells them apart
+(for a `sql` producer, a row number in its `select:`, §5.15.1). A type that
 DOES declare an identity and ships a record without it keeps the old behaviour — the record is
 skipped, because that is a data error, not a modelling choice.
 
@@ -2104,6 +2107,45 @@ Guarantees:
 - **`echoKeyAs` is required**, and is what makes a keyless read joinable — every returned row
   carries the pinned value under that property, which is the join's `recordKeyField`.
 - Exposure, `where:` predicates and masks apply exactly as they do to a keyed fetch.
+
+**A keyed producer filters as its scan does.** `pushdown:` rules on a keyed `sql` producer are
+compiled into the keyed statement beside the key, exactly as a scan's are compiled before its limit.
+Declare the same rules on both producers of a table. A keyed producer with none reads every row of
+the key and leaves the `WHERE` to the graph; past `caps.maxRows` the filter then sees a prefix, and
+the answer carries `PARTIAL_RESULT`.
+
+**A view the realm owns: `select:` beside `table:`.** A `sql` producer may carry one authored
+SELECT. The engine wraps it as a derived table named by `table:` and generates everything around
+it, so `expose`, `where:`, pushed filters, keys, ordering, aggregates and the row cap apply as they
+do to a stored table. It is for a database the realm may not create views in.
+
+```yaml
+- name: ordersRanked
+  kind: sql
+  datasource: sales
+  table: orders
+  select: >
+    SELECT "Order Number" AS "Order_Number", "Order Quantity" AS "Order_Quantity"
+    FROM "orders"
+  echoKeyAs: by
+  scan: { orderBy: Order_Quantity, descending: true, limit: 200 }
+  pushdown:
+    - { property: Order_Quantity, type: integer }
+```
+
+- **One read-only SELECT.** It starts with `SELECT` (or `WITH`, where the dialect's derived tables
+  accept one); no `;`, no comments, balanced parentheses, no bind markers (`:name`, `?`), and no
+  word that writes or changes the session. A producer that breaks a rule is refused, by name, with
+  the rule.
+- **Use it for a column whose name is not an identifier.** A column named `Order Quantity` cannot
+  be named in a generated filter, ordering or total, so it gets none: a `WHERE` on it is applied in
+  the graph, to the scan's capped rows. Alias it in `select:` and declare rules on the alias.
+  Learning a database does this for every such column and records the stored name in the
+  property's description.
+- **Use it for a table with no key whose identical rows are each a row.** Add
+  `ROW_NUMBER() OVER (PARTITION BY <every column> ORDER BY <a column>) AS row_copy`. Two identical
+  rows then differ in `row_copy` and materialize as two nodes (see "Identity-less rows", §5.1).
+  Learning a database does this for every table with no primary, composite or unique key.
 
 **Reading a stored procedure: `procedure:` instead of `table:`.** On PostgreSQL a read-only
 routine is a FUNCTION, and a keyed fetch over `SELECT * FROM fn()` already reaches it. SQL
@@ -5091,8 +5133,9 @@ confident number from whatever the endpoint happened to send back.
 The engine pushes an aggregate only when it is **safe as well as declared**: the target must be
 projected nowhere else (`RETURN c.subject, count(c)` needs the rows whatever else it asks), every
 aggregate over it must be pushable (one `collect` means the records are needed anyway), `count(*)`
-never pushes because it folds rows of the whole pattern, `count(c.property)` never pushes because it
-counts VALUES rather than nodes, and any predicate on the target must be one the source absorbs — a
+pushes as `count(c)` does wherever `c` is bound by a required `MATCH` (every row then holds one `c`,
+so the two are the same number) and not where `c` is optional, `count(c.property)` never pushes
+because it counts VALUES rather than nodes, and any predicate on the target must be one the source absorbs — a
 source can only count what it can also filter. All four measures execute; the engine pushes only
 when EVERY measure in the query is deliverable, and two measures over one property refuse because
 they would want the same slot.
