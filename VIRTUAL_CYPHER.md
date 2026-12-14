@@ -6725,7 +6725,11 @@ Guarantees and limits:
 
 - Requests and runs of goals are kept for the same period as flows that have ended (30 days unless the deployment
   says otherwise). A goal's run that is still waiting expires with them, because it cannot be resumed after a restart.
-- Recording never changes or delays the outcome of a request: a record that cannot be written is missing, and the
+- A deployment can switch the record off (`assistant.planning.record: false`). No request, goal run or
+  action history is then added; requests and runs kept before still expire, and action records stay. `PlanAction`,
+  `PlanGoal` and `PlanCondition` still answer. A `GoalRequest` holds the asker's own words, so a deployment that must not
+  keep those switches it off.
+- Recording never changes the outcome of a request: a record that cannot be written is missing, and the
   request is answered as usual. Treat counts as a floor.
 - A world or realm that declares its own `GoalRequest` or `ActionRecord` type keeps its own; the host's are then
   `(:Embabel:GoalRequest)` and `(:Embabel:ActionRecord)`.
