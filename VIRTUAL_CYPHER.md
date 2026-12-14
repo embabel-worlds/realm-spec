@@ -751,12 +751,13 @@ What holds:
   account and gets no edge. It is still stored.
 - `hubEdge:` on a property that keys no spine is ignored.
 - A type with `hub:` and no `hubEdge:` still keys the spine. Nothing reaches the record from it.
+- A sample record whose key already has a spine node is linked to it and changes nothing on it: no
+  name, field or key. A spine node a sample set creates takes its name from that sample.
 - Removing a sample set removes its records and their edges. A spine node that only that sample
   data keyed is removed with them. One that anything else keyed stays.
 
-Today the host writes this for records loaded from a **sample set** only. A record written through
-the repository (`createEntry`) does not yet key its spine, so a stored realm sees the account only
-for its sample data.
+Today the host writes this for records loaded from a **sample set** only. A record stored any other
+way does not yet key its spine, so a stored realm sees the account only for its sample data.
 
 The `relationship`'s **merge key is the spine's key, not the field text** — `company`'s value is
 only the display name; the `Organization` is keyed by the contact's email **domain**. So two contacts
