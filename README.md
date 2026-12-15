@@ -1989,12 +1989,14 @@ Markdown, and the host finds the pages itself. For a site it tries, in order: `<
 `<site>/llms-full.txt`, one page per top-level heading; then the Markdown pages `<site>/llms.txt` links
 to on the same host; then `<site>/sitemap.xml`, reading each page's Markdown version (its
 `<link rel="alternate" type="text/markdown">`, or `<page>.md` served as `text/markdown`); and last the
-page itself. `<site>` is the address's folder, so `https://example.org/docs/` looks for
+page itself. A place that is missing (404 or 410) passes to the next; any other failure stops the run, so
+nothing lands or is removed while a site is down. `<site>` is the address's folder, so `https://example.org/docs/` looks for
 `https://example.org/docs/docs.zip`. A `.zip` is read for its Markdown and plain-text files only, within
 limits on the number of files and their size; anything else in it is skipped and reported. The pages
 land as one collection under the source, each with a hash of its content as its version token, so an
 unchanged page is never re-embedded and a new release replaces the old one's pages (with `prune: true`,
-pages the release dropped are removed, only after a complete run). `site` is exclusive with `cypher`
+pages the release dropped are removed, only after a complete run). A page another source, or a person, already
+holds at the same address is never replaced. `site` is exclusive with `cypher`
 and `urls`, and a `document:` block is refused beside it: the pages, not templates, decide what lands.
 
 ```yaml
