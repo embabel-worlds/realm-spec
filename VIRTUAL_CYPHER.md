@@ -6670,3 +6670,67 @@ when the world compiles.
 A plan today is one statement and answers a question: it reads, projects and judges, and writes only the run's
 scratch. Plans that pause — for a person's approval, or a step that takes hours — and plans that act through
 gated writes are forthcoming, and will be specified when they are built.
+
+### 16.12 What planning knows, and how it is doing
+
+Three read-only families of labels describe a world's goal planning, queryable like anything else. Nothing has
+to be declared for them, and each person sees only their own.
+
+**What can be planned.** Read from what the planner would use now:
+
+```cypher
+MATCH (me:AssistantUser)-[:CAN_PLAN]->(a:PlanAction) RETURN a.realm, count(a) AS actions
+MATCH (me:AssistantUser)-[:HAS_GOAL]->(g:PlanGoal)-[:WANTS]->(c:PlanCondition)<-[:ESTABLISHES]-(a:PlanAction) RETURN g.name, a.name
+```
+
+A `PlanAction` also `NEEDS` conditions. An action waiting for approval is in no plan, so it is not a `PlanAction`.
+
+**What was asked, and what came of it.** A `GoalRequest` is recorded for each request put to the goal chooser:
+`request`, `askedAt`, `goal`, `confidence`, `choosingMs`, `durationMs` and `outcome`, which is one of
+
+| `outcome` | What the asker was told | Was anything run? |
+|---|---|---|
+| `reached` | the goal was reached | yes |
+| `waiting` | a person has to approve a step | yes |
+| `stopped` | the plan stopped part-way, or a step refused | yes |
+| `failed` | a step failed | yes |
+| `no plan` | nothing this world has establishes what the goal wants | no |
+| `no goal` | no goal states the request | no |
+| `unknown` | the run was not recorded | not known |
+
+`outcome` is the answer the asker was given. A `waiting` request keeps that outcome after it is approved; the run
+it is linked to has the current status.
+
+Each run of a goal, however it was started, is a `Flow` of `kind: 'goal'`, with `status`, `cost`, `modelCalls`,
+`inputTokens` and `outputTokens`, and a `FlowStep` for each action it ran:
+
+```cypher
+MATCH (r:GoalRequest)-[:RAN_AS]->(f:Flow)-[:RAN]->(s:FlowStep)
+RETURN s.source AS action, count(s) AS uses, avg(f.cost) AS avgRunCost ORDER BY uses DESC
+```
+
+A run's cost and tokens are those of the models its steps called. Choosing the goal is not included; it is in
+`choosingMs`. What the asker did after `no goal` or `no plan` is not recorded here.
+
+**What became of each compiled action.** An `ActionRecord` has `name`, `learned` (a run taught it, rather than a
+person writing it), `status` (`waiting`, `in use`, `refused` or `removed`), `savedAt`, `approvedAt` and `removedAt`.
+It is kept after the action is deleted. A step that used the action has its name as `source`:
+
+```cypher
+MATCH (a:ActionRecord {learned: true, status: 'in use'})
+OPTIONAL MATCH (s:FlowStep {source: a.name})
+RETURN a.name, count(s) AS uses ORDER BY uses
+```
+
+Guarantees and limits:
+
+- Requests and runs of goals are kept for the same period as flows that have ended (30 days unless the deployment
+  says otherwise). A goal's run that is still waiting expires with them, because it cannot be resumed after a restart.
+- A deployment can switch the record off (`assistant.planning.record: false`). No request, goal run or
+  action history is then added; requests and runs kept before still expire, and action records stay. `PlanAction`,
+  `PlanGoal` and `PlanCondition` still answer. A `GoalRequest` holds the asker's own words, so a deployment that must not
+  keep those switches it off.
+- Recording never changes the outcome of a request: a record that cannot be written is missing, and the
+  request is answered as usual. Treat counts as a floor.
+- A world or realm that declares its own `GoalRequest` or `ActionRecord` type keeps its own; the host's are then
+  `(:Embabel:GoalRequest)` and `(:Embabel:ActionRecord)`.
