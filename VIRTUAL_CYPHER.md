@@ -6794,7 +6794,9 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 - The model that drives an outside client is not the host's and is not recorded: only what the host itself calls.
 - A call made by an app is recorded with door `rest`. A call answered by a named agent, and the calls a chat turn
   makes for itself, are not recorded.
-- `durationMs` on a `ModelCall` is absent when the platform does not report it.
+- `durationMs` on a `ModelCall` is how long the model took to answer that one request, in milliseconds and at least 1;
+  a prompt that uses tools makes several model calls, each with its own. It is absent only for the rare call that
+  could not be timed.
 - A relationship of this log can be queried once the first one exists: until a script has made a call, a query that
   names `CALLED` is refused as naming a shape the world does not have.
 - Records older than `assistant.tool-calls.retention-days` (default 30) are removed; a session goes once its latest
