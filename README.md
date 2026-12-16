@@ -1436,6 +1436,7 @@ Two consequences follow from the fact that a reference is an INLINE of the body,
 | `materialized` | no | `false` (default) expands the body at query time, always fresh. `true` commits the result and reads the cache until the TTL expires; the interactive query then does no producer calls at all. |
 | `ttl` | no | Cache lifetime for a materialized view (`30m`, `2h`, `1d`). Default `1h`. Ignored when regular. |
 | `returns` | no | Column types, `{column: type}`, for the columns the host cannot infer from the body or infers wrongly. Each entry overrides that column's inferred type. A type is a property type (`string`, `int`, `number`, `boolean`, `date`, `datetime`, …), `list`, `list<T>`, `map` or `unknown`. See [Typed rows](#typed-rows-what-a-views-columns-are). |
+| `synonyms` | no | Other words a caller may use for what the view answers, as a list: `[deal, lead]` on a view whose description says `opportunity`. A view search matches them as it matches the name and description, in singular or plural, and a word matched here counts for more than the same word in the description. They are for the words of a question; they are not a way to rank the view, and repeating a word adds nothing. See [How a view search orders its results](#how-a-view-search-orders-its-results). |
 
 **What is refused, rather than answered wrong:** a tabular view anywhere but the head of a query (see
 below); a node view named
@@ -1448,6 +1449,67 @@ declares (as a type, a parent, a derived label, a join's anchor, a `projected: t
 view's output) is reported on its realm, which reads `degraded`, and a run of it carries an
 `UNOWNED_LABEL` warning: a plain MATCH over such a label can never return a row, and an empty answer
 from it means "not installed", not "no data".
+
+### How a view search orders its results
+
+A host lists a world's views, and searches them by the words of a question (`view_run` with `search`).
+This is what a realm author and a world's owner can rely on about that search.
+
+**What is matched.** Each search word of three letters or more is looked for in a view's `name`, its
+`synonyms`, the names of its `params`, the names of the columns it returns, its `description`, and
+the name of the realm that ships it. A word matches in singular or plural (`opportunity` finds
+`opportunities`), and inside a compound name (`pipeline` finds `OdooOpenPipeline`). A view is listed
+when at least one search word matches it, and never otherwise.
+
+**What orders the list.**
+
+- A search that is exactly a view's name, in any letter case, lists that view first.
+- Otherwise views are ordered by score, highest first. Each search word a view matches counts once,
+  however often the view says it and wherever else it also appears.
+- A word counts for more the better the place it was found: the name most, then a synonym, then a
+  parameter or returned column, then the description, and the realm's name least.
+- A word counts for more the fewer of the searched views match it. A word only one view matches
+  counts in full; a word nearly every view matches counts for little.
+- A longer description earns nothing by its length: it can only match more of the search's words,
+  each at the description's weight.
+- Views that score the same are listed in the order the world loaded them.
+
+One matched word is worth at most 1: a word found in the name of the only view that matches it.
+
+**The best matches.** A search's leading result comes with its whole contract (every parameter, its
+type, default and meaning, and the returned columns), so the next call can run it. Up to two more
+come the same way when they score at least four fifths of the leader's score: a caller is shown
+several views only when the search does not separate them. A search that names a view exactly has
+that one best match. A door that limits the size of a result may shorten this list to its leader.
+
+**A realm cannot rank its own views.** No field of a view declaration sets its priority. `synonyms`
+and `description` say what the view answers; the order is the search's.
+
+**A world can: the promotion.** Each world keeps one signed number per view name, the view's
+*promotion*, `0` unless the world's owner sets it. It is added to the view's score in every search
+that matches the view: a positive number ranks it higher, a negative one lower.
+
+- **Range.** From `-0.5` to `0.5`. A number outside it is refused, not clamped. `0` clears it.
+- **It never lists a view.** A view that matches none of the search's words is not listed, whatever
+  its promotion; and a view that matches is always listed, however far it is demoted.
+- **What it can overturn.** A promotion at the limit is worth half of one best-possible word. It puts
+  a view ahead of another only when that other view's score leads by less than `0.5`; a lead of more
+  than `0.5` stands. With one view promoted to the limit and the other demoted to it, a lead of more
+  than `1` stands. It does not move a view above the one a search names exactly.
+- **It is the world's, not the realm's.** It applies to a realm's views as much as the world's own,
+  is not written into the realm, and is kept by view name: a realm removed and installed again finds
+  its views promoted as they were. Two worlds with the same realm each keep their own.
+- **Setting it.** The owner sets it with `PUT /api/v1/kg/views/{name}/promotion` and a body of
+  `{"delta": 0.25}`; the answer is `{"name", "promotion"}`. A script or a routine sets it with
+  `await gateway.view.promote({name, delta})`, which changes the world and so is subject to the
+  routine's authority like any other change, under the verb `view_promote`: an observing routine is
+  refused it, and a routine granted only `request` raises a request that a person approves before
+  anything is set.
+- **Reading it.** Each view's row in the world's catalog carries it:
+  `MATCH (:AssistantUser)-[:HAS_CONFIG]->(v:ConfigView) RETURN v.name, v.promotion`.
+
+A host may replace how a matched view is scored. What is listed, the exact-name rule, the order of
+equal scores and the promotion's range hold whatever scores the views.
 
 ### Typed rows: what a view's columns are
 
