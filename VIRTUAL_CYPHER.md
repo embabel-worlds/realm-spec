@@ -14,7 +14,8 @@
 > everything the [openCypher](https://opencypher.org/) specification says about pattern matching,
 > `WHERE`, `WITH`, aggregation and ordering holds unchanged. This document specifies only the
 > additions: labels whose rows are fetched on demand rather than stored, the declarations that make
-> such a label reachable, the functions that reduce or judge rows with a model, and the conditions
+> such a label reachable, the functions that reduce or judge rows with a model, the function that
+> reads a value out of JSON text (§18), and the conditions
 > under which a query is rejected before it runs. Anything not stated here behaves as plain Cypher.
 >
 > **Companions.** Teaching material and worked examples are in
@@ -6786,7 +6787,7 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
   is itself shaped like a credential, whatever its field is called. A field that is merely named as a key of the
   data (`key`, `keys`, `accountKey`) and counts such as `inputTokens` are kept as they were sent.
 - **`arguments` and `resultPreview` are previews**: evidence of what was sent and returned, never the whole value.
-  A query's statement is in `arguments`.
+  A query's statement is in `arguments`; read into either with `embabel.json.get` (§18).
 - **Recording never changes a call.** It does not delay or fail one; under load a record may be missing. Treat
   counts as a floor.
 

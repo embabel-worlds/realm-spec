@@ -753,6 +753,42 @@ and it asks nothing. See [§7.10 of the spec](VIRTUAL_CYPHER.md).
 
 ---
 
+### 3.21 Reading inside JSON text — `embabel.json.get`
+
+Some properties hold JSON as text: a payload a source returned whole, or the arguments of a recorded tool call
+([§17](VIRTUAL_CYPHER.md#17-the-activity-log--what-was-called-and-what-it-cost)). A query can read into it.
+
+Which statements were run, and how often:
+
+```cypher
+MATCH (c:ToolCall)
+WITH embabel.json.get(c.arguments, '$.cypher') AS statement, count(c) AS calls
+WHERE statement IS NOT NULL
+RETURN statement, calls ORDER BY calls DESC
+```
+
+**What to notice.**
+
+- The path starts at `$` and steps by `.key`, `[0]` and `['any key']`. It names one value; there are no wildcards.
+  To take one field from every item of a list, read the list and finish in Cypher:
+  `[x IN embabel.json.get(t, '$.items') | x.id]`.
+- **Bad text is `null`, not an error.** Stored text is often cut at a size cap, and a cut document is not JSON.
+  Such a row reads `null` and the rest of the query still answers, which is why the example filters on
+  `IS NOT NULL`: without it the unreadable rows are counted together under `null`.
+- **Read the text once.** Each call reads its text again. When several fields are wanted, read the whole document
+  into a map and step into it:
+
+  ```cypher
+  MATCH (c:ToolCall)
+  WITH c, embabel.json.get(c.arguments, '$') AS args
+  RETURN c.tool AS tool, args.cypher AS statement, args.params AS params
+  ```
+
+- A path the function cannot read is refused with the path to write instead: `'cypher'` is answered with
+  `'$.cypher'`.
+
+The full contract is [§18 of the spec](VIRTUAL_CYPHER.md#18-reading-json-text--embabeljsongettext-path).
+
 ## Where to go next
 
 - Something you wrote was rejected? [§4 of the spec](VIRTUAL_CYPHER.md#4-what-is-not-possible--and-why)
