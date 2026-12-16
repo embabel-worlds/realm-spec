@@ -5330,6 +5330,48 @@ Default realms are listed in the world's `config/realms.yml`:
 
 These are cloned automatically on first world provisioning.
 
+### Pinned entries
+
+An entry names where a realm comes from. Once a host has installed it, the host records on the same
+entry what it installed, and from then on the world runs that content and no other:
+
+```yaml
+# config/realms.yml
+- name: research
+  repo: https://github.com/embabel/realm-research.git
+  ref: main
+  digest: 4f2a9c0e7b1d3e5f8a6c2b9d0e4f1a7c3b5d8e2f6a9c0b1d4e7f2a5c8b3d6e9f
+  commit: 9f2c1e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e
+```
+
+| Field | Meaning |
+|---|---|
+| `ref` | The branch, tag or commit to install from. Defaults to `main`; `version` is read as an older spelling of it. |
+| `digest` | The identity of the installed content: 64 lowercase hex digits, written by the host. An entry with a digest is pinned. |
+| `commit` | The full id of the commit the digest was installed from, written by the host with the digest. Optional. |
+
+A pinned entry does not follow its `ref`. A branch that moves on changes nothing in the world until
+the owner updates the realm, and an update writes the new `digest` and `commit` together.
+
+The digest says what the content is, and the commit says where to fetch it again. A host that no
+longer holds the installed content of a pinned entry fetches the recorded commit, installs it, and
+loads the realm only when the result has the pinned digest. Otherwise the realm is not loaded, the
+entry is left as it is, and the world reports `REALM_PIN_UNAVAILABLE` with the reason:
+
+| Reason | What the owner can do |
+|---|---|
+| No commit is recorded and the `ref` now holds other content. | Add the `commit` the realm was installed from, or update the realm. |
+| The recorded commit is no longer in the repository. | Restore the commit to the repository, or update the realm. |
+| The recorded commit installs as a different digest. | Update the realm. |
+| The repository could not be read. | Fix the address, the credentials or the network, and reload. |
+
+The [realms lock](REALM_REQUIREMENTS.md#the-lock) may name the same commit. It is a record, and a
+host recovers a pinned entry from the entry's own `commit` alone.
+
+A host never loads newer content in place of a pinned digest. An entry with a digest and no commit,
+as hosts wrote before commits were recorded, stays valid: it loads from the installed content as
+any pinned entry does, and can be fetched again only while its `ref` still holds that content.
+
 ## Realm Discovery
 
 Realms are discoverable via the host's directory system:
