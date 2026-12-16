@@ -6734,3 +6734,105 @@ Guarantees and limits:
   request is answered as usual. Treat counts as a floor.
 - A world or realm that declares its own `GoalRequest` or `ActionRecord` type keeps its own; the host's are then
   `(:Embabel:GoalRequest)` and `(:Embabel:ActionRecord)`.
+
+---
+
+## 17. The activity log — what was called, and what it cost
+
+Every call of a tool and every model call the host makes is kept as data, queryable like anything else. Nothing
+has to be declared for it, and each person sees only their own: another person's query reads none of it.
+
+### 17.1 The labels
+
+**`ToolSession`** is one caller's run of calls: an MCP session, one REST request's correlation, or one run of a
+routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
+
+**`ToolCall`** is one call of a tool.
+
+| Property | What it holds |
+|---|---|
+| `callId`, `sessionId`, `parentCallId` | its own id, its session's, and the call it was made inside |
+| `seq` | its place among its session's calls, by when each started |
+| `at`, `durationMs` | when it started and how long it took |
+| `tool` | the tool's name |
+| `door` | how it arrived: `mcp`, `rest`, `script` (a code-mode script's call), `routine`, `realm` (a realm's own verb) or `host` |
+| `outcome` | `ok`, `error` or `refused` |
+| `error` | what the caller was told, at most 800 characters |
+| `arguments` | the arguments as JSON text, at most 4 KB |
+| `resultChars`, `rowCount` | the answer's full length, and how many rows it carried when it said |
+| `resultPreview` | the start of the answer, at most 4 KB |
+| `correlationId` | the request's correlation id, when it had one |
+| `runId` | the script run it started, for a call that ran a script |
+
+**`ModelCall`** is one call of a language model made by the host: `id`, `at`, `model`, `provider`, `inputTokens`,
+`outputTokens`, `cost` (USD), `durationMs`, `promptId`, `agentName`, `callId`.
+
+**Relationships.**
+
+```
+(:ToolSession)-[:MADE]->(:ToolCall)
+(:ToolCall)-[:CALLED]->(:ToolCall)      a call made while another ran, such as a script's
+(:ToolCall)-[:USED]->(:ModelCall)       a model call made for that tool call
+(:ToolCall)-[:ASKED]->(:GoalRequest)    the request a goal call put (§16.12)
+```
+
+### 17.2 Guarantees
+
+- **One call is one node**, however many layers it passed through.
+- **`seq` orders a session's calls** by when they started, a script's calls among them.
+- **No held secret is kept.** A key the installation holds, and any argument or answer field whose name marks it as a
+  secret, never appears in `arguments`, `resultPreview` or `error`; the field's value reads `[redacted]`.
+- **`arguments` and `resultPreview` are previews**: evidence of what was sent and returned, never the whole value.
+  A query's statement is in `arguments`.
+- **Recording never changes a call.** It does not delay or fail one; under load a record may be missing. Treat
+  counts as a floor.
+
+### 17.3 Limits
+
+- A model call is linked to its tool call when the host can tell which call it was made for; otherwise it is kept
+  unlinked, still its owner's. Embedding calls are not recorded, nor is a model call whose provider reports no usage.
+- The model that drives an outside client is not the host's and is not recorded: only what the host itself calls.
+- A call made by an app is recorded with door `rest`. A call answered by a named agent, and the calls a chat turn
+  makes for itself, are not recorded.
+- `durationMs` on a `ModelCall` is absent when the platform does not report it.
+- A relationship of this log can be queried once the first one exists: until a script has made a call, a query that
+  names `CALLED` is refused as naming a shape the world does not have.
+- Records older than `assistant.tool-calls.retention-days` (default 30) are removed; a session goes once its latest
+  call does. `assistant.tool-calls.record: false` turns recording off, and the labels then hold nothing new. The
+  log holds the caller's own arguments and answers, so a deployment that must not keep those switches it off.
+- A world or realm that declares its own `ToolSession`, `ToolCall` or `ModelCall` type keeps its own; the host's are
+  then `(:Embabel:ToolCall)` and so on.
+
+### 17.4 Worked examples
+
+What each session did, in order:
+
+```cypher
+MATCH (s:ToolSession)-[:MADE]->(c:ToolCall)
+RETURN s.sessionId AS session, c.seq AS seq, c.tool AS tool, c.outcome AS outcome, c.durationMs AS ms
+ORDER BY session, seq
+```
+
+What each tool costs in model calls:
+
+```cypher
+MATCH (c:ToolCall)-[:USED]->(m:ModelCall)
+RETURN c.tool AS tool, m.model AS model, count(m) AS modelCalls,
+       sum(m.inputTokens) AS inputTokens, sum(m.outputTokens) AS outputTokens, sum(m.cost) AS cost
+ORDER BY cost DESC
+```
+
+What was refused or failed, and why:
+
+```cypher
+MATCH (c:ToolCall) WHERE c.outcome <> 'ok'
+RETURN c.tool AS tool, c.outcome AS outcome, count(c) AS calls, collect(c.error)[0] AS example
+ORDER BY calls DESC
+```
+
+What a script called:
+
+```cypher
+MATCH (p:ToolCall)-[:CALLED]->(c:ToolCall)
+RETURN p.runId AS run, c.seq AS seq, c.tool AS tool, c.outcome AS outcome ORDER BY run, seq
+```
