@@ -14,7 +14,8 @@
 > everything the [openCypher](https://opencypher.org/) specification says about pattern matching,
 > `WHERE`, `WITH`, aggregation and ordering holds unchanged. This document specifies only the
 > additions: labels whose rows are fetched on demand rather than stored, the declarations that make
-> such a label reachable, the functions that reduce or judge rows with a model, and the conditions
+> such a label reachable, the functions that reduce or judge rows with a model, the function that
+> reads a value out of JSON text (§18), and the conditions
 > under which a query is rejected before it runs. Anything not stated here behaves as plain Cypher.
 >
 > **Companions.** Teaching material and worked examples are in
@@ -6786,7 +6787,7 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
   is itself shaped like a credential, whatever its field is called. A field that is merely named as a key of the
   data (`key`, `keys`, `accountKey`) and counts such as `inputTokens` are kept as they were sent.
 - **`arguments` and `resultPreview` are previews**: evidence of what was sent and returned, never the whole value.
-  A query's statement is in `arguments`.
+  A query's statement is in `arguments`; read into either with `embabel.json.get` (§18).
 - **Recording never changes a call.** It does not delay or fail one; under load a record may be missing. Treat
   counts as a floor.
 
@@ -6841,3 +6842,58 @@ What a script called:
 MATCH (p:ToolCall)-[:CALLED]->(c:ToolCall)
 RETURN p.runId AS run, c.seq AS seq, c.tool AS tool, c.outcome AS outcome ORDER BY run, seq
 ```
+
+---
+
+## 18. Reading JSON text — `embabel.json.get(text, path)`
+
+A property that holds JSON as text can be read into. `embabel.json.get(text, path)` returns the value at `path` as an
+ordinary value: a JSON string is a STRING, a whole number an INTEGER, any other number a FLOAT, `true`/`false` a
+BOOLEAN, an array a LIST, an object a MAP. The result filters, groups, sorts and unwinds like any other value, and a
+MAP read once can be stepped into: `args.params.limit`, `args['any key']`.
+
+**The path** names one value. It starts at `$`, the whole document, and steps by `.key`, `['any key']` (or
+`["any key"]`) and `[0]`, an index counted from 0: `'$.cypher'`, `'$.params.limit'`, `'$.items[0].id'`,
+`"$['content-type']"`. A `.key` is a letter or `_` followed by letters, digits and `_`; any other key is written in
+brackets and quotes.
+
+**Guarantees.**
+
+- **Text that cannot be read is `null`, never a failed query.** A missing value, text that is not valid JSON
+  (including text cut short by a size cap), a path with nothing at it, and a JSON `null` all read `null`. One bad
+  record never costs the rows beside it.
+- **The same text and path always give the same value.** It reads nothing else and calls no model.
+- **Strict JSON, the whole text.** Single-quoted keys, comments, a trailing comma, or anything after the document
+  make the text not JSON.
+- A whole number too large for an INTEGER reads as the nearest FLOAT.
+
+**Bounds.** Text longer than 1,048,576 characters, or nested more than 128 levels deep, is not read: `null`.
+`size(text) > 1048576` tells that case apart.
+
+**Refused**, as an invalid query, when a row reaches the call:
+
+- A path the grammar does not have. A misspelt path is answered with the path to write (`'cypher'` → `'$.cypher'`,
+  `'$.my-key'` → `"$['my-key']"`). A wildcard, `..`, a filter, a slice, several keys at once or an index from the end
+  is answered with the part of the path that does read, to finish in Cypher:
+  `[x IN embabel.json.get(t, '$.items') | x.id]`, `last(…)`, `…[0..3]`.
+- A `text` that is not a STRING (a MAP or LIST is already a value), or a `path` that is not a STRING.
+
+**Cost.** Each call reads its text once, charged to the query's work budget in proportion to the text's length, as
+building a string that long is. Two calls on the same text read it twice; read it once and step into the result:
+`WITH c, embabel.json.get(c.arguments, '$') AS args`.
+
+**Where it runs.** On the built-in graph engine. A world whose graph is kept in another graph store refuses a query
+that calls it, naming the function; return the text itself there and read it where the rows are used. A column
+computed by it has no declared type.
+
+**Worked example**: which statements were run, and how often (§17):
+
+```cypher
+MATCH (c:ToolCall)
+WITH embabel.json.get(c.arguments, '$.cypher') AS statement, count(c) AS calls
+WHERE statement IS NOT NULL
+RETURN statement, calls ORDER BY calls DESC
+```
+
+A call whose `arguments` were cut at the cap, or that carried no statement, reads `null` and is left out by the
+`WHERE`; without it they are counted together under `null`.
