@@ -645,6 +645,25 @@ A type whose `parents:` includes `Signal` (the host-defined signal base type) is
     customerId: "Stripe customer id"
 ```
 
+### `visibility:` — who a type is offered to
+
+```yaml
+- name: SyncCursor
+  visibility: infrastructure      # public (default) | internal | infrastructure
+  properties:
+    position: "Where the last sync stopped"
+```
+
+- `public`, the default: a repository type a user can browse and write, in the schema and queryable.
+- `internal`: machinery. Kept off the repository tool, still in the schema and still queryable.
+- `infrastructure`: the realm's own working data. Kept off the repository tool AND not listed for an
+  ordinary caller on any surface, and a query of theirs that names it is refused as withheld by policy.
+  An administrator, and the realm's own routines, read it as before.
+
+The types the host brings to every world — the activity log, its readings, flows and trails, its agents'
+records — are infrastructure without anybody declaring it. The full contract, including what a view
+over such a type becomes, is [VIRTUAL_CYPHER.md §15.6](VIRTUAL_CYPHER.md).
+
 ### Persistence (graph-backed)
 
 Every entry created via `create_entry` for a type defined here lands as a node in the world graph (the same graph the host's Cypher / schema-projector / proposition-recall tools talk to). Two consequences worth knowing when writing a realm:
@@ -1449,6 +1468,29 @@ declares (as a type, a parent, a derived label, a join's anchor, a `projected: t
 view's output) is reported on its realm, which reads `degraded`, and a run of it carries an
 `UNOWNED_LABEL` warning: a plain MATCH over such a label can never return a row, and an empty answer
 from it means "not installed", not "no data".
+
+### Who a view is offered to: `audience:` and `visibility:`
+
+Two fields decide whether a caller is offered a view, and a view a caller is not offered is absent for
+them everywhere: the Views list, a view search, the views an answer is chosen from, its `ConfigView`
+row, a run by name, and its name written as a label.
+
+```yaml
+- name: PipelinePreview
+  audience: [experimental]        # only callers on this channel
+  cypher: MATCH (d:Deal) RETURN d.name AS deal
+- name: SyncBacklog
+  visibility: infrastructure      # the realm's own working data
+  cypher: MATCH (c:SyncCursor) RETURN c.position AS position
+```
+
+- `audience:` names the channels a view is for. A caller on none of them does not have the view, whoever
+  they are.
+- `visibility: infrastructure` keeps a view to administrators and routines. A view is infrastructure
+  without saying so whenever it reads an infrastructure type or view, so `SyncBacklog` above would be
+  one even without the line. A caller it is withheld from who names it is told it is withheld by policy.
+
+See [VIRTUAL_CYPHER.md §15.6](VIRTUAL_CYPHER.md).
 
 ### How a view search orders its results
 

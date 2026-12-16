@@ -40,7 +40,13 @@ is shorthand for a property's description; an object can declare `description`, 
 `values`, `metadata`, `annotatable`, `annotationVersion`, `unit`, `currency` and `format`
 (see [Property measures](#property-measures--unit-currency-format)). `parents` names ancestor labels.
 `visibility: 'internal'` corresponds to legacy `internal: true`; absent visibility is public.
-Internal types are omitted from public discovery, not exempt from authorization.
+Internal types are kept off the repository tool — a user does not browse or write them as entries —
+and are still part of the schema and still queryable; they are not exempt from authorization.
+
+A third value, `infrastructure`, marks a type as the realm's own working data, which is not listed for
+an ordinary caller and is refused to one who names it
+([VIRTUAL_CYPHER.md §15.6](VIRTUAL_CYPHER.md)). Today it is declared in a YAML type file
+(`types/*.yml`); a TypeScript declaration takes `'public'` or `'internal'`.
 
 `cardinality` names `OPTIONAL`, `ONE`, `LIST` or `SET`. It describes value multiplicity;
 it does not grant write access. Complete precedence with `required` and `identity`, and
