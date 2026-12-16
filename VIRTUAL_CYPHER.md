@@ -6780,8 +6780,11 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 
 - **One call is one node**, however many layers it passed through.
 - **`seq` orders a session's calls** by when they started, a script's calls among them.
-- **No held secret is kept.** A key the installation holds, and any argument or answer field whose name marks it as a
-  secret, never appears in `arguments`, `resultPreview` or `error`; the field's value reads `[redacted]`.
+- **No credential is kept.** A key the installation holds never appears in `arguments`, `resultPreview` or `error`.
+  Neither does the value of a field whose name says it is a credential (a password, secret, token, authorization,
+  cookie, or a key qualified as one, such as `apiKey` or `private_key`), which reads `[redacted]`; nor a value that
+  is itself shaped like a credential, whatever its field is called. A field that is merely named as a key of the
+  data (`key`, `keys`, `accountKey`) and counts such as `inputTokens` are kept as they were sent.
 - **`arguments` and `resultPreview` are previews**: evidence of what was sent and returned, never the whole value.
   A query's statement is in `arguments`.
 - **Recording never changes a call.** It does not delay or fail one; under load a record may be missing. Treat
