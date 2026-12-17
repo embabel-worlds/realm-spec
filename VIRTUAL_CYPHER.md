@@ -4861,7 +4861,8 @@ written in the view's Cypher.
 - **Nothing has to be said about what the declaration already shows:** the slots keys and filters are bound
   into; the arguments `paging:` names; a page size (a page that comes back full is reported); and a list of
   field names that holds the type's identity, or every field the producer's `project:` and `compute:` read, or
-  every property the type declares.
+  every property the type declares; a condition that asks for both `true` and `false` of a field
+  (`["active", "in", [true, false]]`); and, in an aggregate's own arguments, what it measures and groups by.
 - **A source that leaves records out by default** sends nothing the engine could find. Declare it under the
   name of the parameter that would change it, or a name of your own: `restricts: { state: "…" }` on a producer
   that does not send `state`. An entry with no value (`state:`) is the question, not yet answered: a learned
@@ -4916,7 +4917,8 @@ Compare the source's own unfiltered count with the producer's to check.
     # This source hides archived records unless the domain names `active`. Both values: no record is left out.
     domain: ["|", ["active", "=", true], ["active", "=", false]]
     fields: [name, partner_id, stage, status, active, probability, value, currency]
-  restricts: { domain.1: nothing, domain.2: nothing }   # either value of `active` is asked for, so both together
+  restricts: { domain.1: nothing, domain.2: nothing }   # either value of `active` is asked for, so both together;
+                                                        # written `["active", "in", [true, false]]` it needs no entry
   paging: { style: offset, param: offset, sizeParam: limit, size: 1000, maxPages: 50 }
   pushdown:
     - { property: active, op: EQUALS, argPath: domain.-, clause: ["active", "=", "{value}"] }
