@@ -5480,6 +5480,20 @@ answered from the keys it could pay for.
   outer-join form — `OPTIONAL MATCH (a)-[:R]->(n) … WHERE n IS NULL` — which carries no `NOT` at
   all. A test on a *property* (`WHERE n.status IS NULL`) is not one of them: a property may be null
   on a record that did arrive, which says nothing about whether the record arrived.
+- **Absence made a value is the same question.** An `OPTIONAL MATCH` whose target is counted or
+  collected, in a statement that tests a value for none — `count(n) = 0`, `size(found) > 0`, an
+  `IS NULL`, a comparison with `0` or `1` — turns a key the source did not answer into a row that
+  says it has none: `CASE WHEN size(found) > 0 THEN … ELSE 'no such customer' END`. Over a fetch
+  that did not settle it is refused the same way, and its refusal offers the same plain `MATCH`.
+  Which value the test reads is not traced through the statement, so a statement that counts the
+  optional target and tests something else for none is refused too. Listing what was found, with
+  no test for none (`RETURN a.code, count(n)`), is short rather than wrong, and answers under the
+  warning that says so.
+
+  For a realm author this means a view may write its "none" row in Cypher: `NO CUSTOMER NAMED x`
+  computed from an empty `collect` is returned only when the read behind it settled, and otherwise
+  the caller gets the refusal, which names the producer and quotes its failure. The view needs no
+  "only if this result is marked partial" caveat, and should not rely on one.
 - **"Did not settle" means absence is unproven for some key**: a fetch that failed or was refused
   (`FETCH_FAILURE`, `AUTH_EXPIRED`, `RATE_LIMITED`, `FILTER_REJECTED`), a read cut short
   (`TRUNCATED`, `INCOMPLETE_TRAVERSAL`), a key never asked (`NEEDS_FILTER`, `UNPUSHED_FILTER`, a
