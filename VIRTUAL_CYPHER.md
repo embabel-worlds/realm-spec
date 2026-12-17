@@ -5102,7 +5102,10 @@ share one producer call are not pushed, since the call sends only the filters th
 not exact: the source compares instants, while the graph orders two spellings of one moment by offset,
 so a row stored at exactly a bound's instant in another offset can differ by one from a record read. A filter on a masked or secret-looking column is never pushed, so a count
 cannot report what a mask withholds. Grouping the count by a column of the counted rows
-(`RETURN x.at.month, count(x)`) is not pushed either: ask one count per period.
+(`RETURN x.at.month, count(x)`) is not pushed either: ask one count per period. Nor is a measure over
+a node the query also joins to another node — `MATCH (b:BillingCustomer) OPTIONAL MATCH
+(a:CustomerAccount)-[:BILLED_AS]->(b) RETURN count(b), count(a)` — since a number brings no record for
+the join to reach: the customers are read, and both counts are the records' own.
 
 Four `sql` shapes are REFUSED when they declare an aggregate, each for its own reason: a `scan:`
 declaring any measure but `count` (a total over the table is a keyed producer's to declare);
