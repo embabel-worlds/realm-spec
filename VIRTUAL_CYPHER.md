@@ -295,7 +295,9 @@ These are **rejected at plan time** (fail-closed), with a message:
 with its own pins, joins and filters — nothing carries over from the first. In
 `MATCH (r:Repo {name:'widgets'})-[:HAS_ISSUE]->(x) WITH x MATCH (r)-[:HAS_PR]->(p) RETURN count(p)`
 the second `r` is every repository, so it is an unbound anchor: the answer is flagged
-`NEEDS_FILTER` naming `r`, never widgets' pull requests counted as if they were all of them. A name
+`NEEDS_FILTER` naming `r`, never widgets' pull requests counted as if they were all of them. The flag
+stands whatever the rows hold: where the graph has no repository of its own, the second `r` reaches
+only the one the query named, and the count is widgets' alone, under the flag. A name
 the `WITH` carries — bare, `WITH g AS h`, or `WITH *` — stays the same variable, and `UNWIND list AS
 x` is not a re-binding.
 
