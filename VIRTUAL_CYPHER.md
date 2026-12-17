@@ -4827,10 +4827,76 @@ caller asking a wider question gets the narrower answer as if it were the one as
 | Could a client want to know? | Restrictions | Where it goes |
 |---|---|---|
 | **Yes**, and when unsure | Archived or deleted; won or lost; draft or void; unpaid; a time window; a top N or a cap written into the request; records dropped because a key is missing | The view's Cypher. A view that relies on one fixed in the request is rejected by validation. |
-| **Never** | The argument that only selects the record type the label already names: `is:issue` on a search that mixes issues and pull requests, behind the label `Issue` | It may stay fixed, with the reason written beside it. |
+| **Never** | The argument that only selects the record type the label already names: `is:issue` on a search that mixes issues and pull requests, behind the label `Issue` | It may stay fixed, with the reason in the producer's `restricts:` (below). |
 
-<!-- LINK HERE: how a producer declares a fixed restriction and its reason, and what validation rejects
-     (branch feat/reject-opaque-filters). This is the one place in this spec that should point to it. -->
+**A producer says what each value it fixes does: `restricts:`.** The engine cannot know what an argument
+means to its source, so the author says, and silence is not an answer. `restricts:` is a map from the
+fixed value to one of two things:
+
+```yaml
+- name: issuesByRepo
+  kind: remote
+  operation: search/issues-and-pull-requests
+  keyTemplate: "repo:{key}"
+  args: { q: "is:issue {keys} {filters}", sort: updated, per_page: 100 }
+  restricts:
+    q: "is:issue leaves out pull requests, which are not what the label Issue names"   # a reason
+    sort: nothing                                                                      # leaves no record out
+```
+
+| `restricts:` says | It means |
+|---|---|
+| `nothing` | Every record of the type that the source holds for the key can still come back. |
+| a reason, in a phrase (three words or more) | It leaves records out, and no client would ever want to know. The words say why. |
+| anything else, or no entry | The question has not been answered. |
+
+There is no way to say "it leaves records out that a client might want, and that is fine". Such a filter is
+written in the view's Cypher.
+
+- **The key is the value's place in the producer**, as a dotted path in the form `keyArg` uses: `state`,
+  `box.kind`, `domain.1` for the second condition of a list of conditions (each is answered for on its own,
+  so a condition added later is asked about). An aggregate's own argument is `aggregates.0.domain.1`; one the
+  listing fixes too, with the same value, is covered by the listing's entry. A validation message prints the
+  key to use.
+- **Nothing has to be said about what the declaration already shows:** the slots keys and filters are bound
+  into; the arguments `paging:` names; a page size (a page that comes back full is reported); and a list of
+  field names that holds the type's identity, or every field the producer's `project:` and `compute:` read, or
+  every property the type declares.
+- **A source that leaves records out by default** sends nothing the engine could find. Declare it under the
+  name of the parameter that would change it, or a name of your own: `restricts: { state: "…" }` on a producer
+  that does not send `state`. An entry with no value (`state:`) is the question, not yet answered: a learned
+  API producer carries one for each optional parameter whose documentation states a default or lists its
+  values.
+- **What the query itself sets needs no answer.** A request input given on the edge
+  (`{realm: {state: 'all'}}`), or a `WHERE` on a property whose `pushdown:` rule writes over that argument, is
+  in the Cypher for a reader to see.
+
+| Kind | What may need an entry |
+|---|---|
+| `remote`, `remote-search` | each value in `args`, `keyTemplate` when it holds more than the key, a `records:` path with a filter, a slice or a final index, an aggregate's own `args` |
+| `sql` | `select.N`, each constant condition and row cap of an authored `select:`; a governed table's `where`; a procedure's constant arguments |
+| `cypher`, `sparql` | `query.N`, each constant condition, constant pattern and row cap |
+| `graphql` | `query.<argument>`, each argument given a literal |
+| `elasticsearch` | `aggregate.filter.N` |
+| `tabular`, `feed` | `url.<parameter>`, each constant parameter of the URL |
+| `files` | `include` other than everything, `exclude`, `require.<field>` |
+| `aggregate`, `extract` | `collect.where`, and `collect.cypher.N` |
+| `git`, `maven`, `source-tree` | `sinceDays` (its default too), `scopes`, `languages` |
+
+**What is rejected.** A view is refused when its statement reaches a producer with an unanswered value: by
+an edge, a bare label, a parent label, a rule set's conclusion, a spine, an aggregate edge's gathering, or
+through another view. The refusal names the view, the edge, the producer and the value, and gives the
+condition to write, the rule that sends it and the entry that answers.
+
+| Where | What happens |
+|---|---|
+| A realm being written, validated, published or promoted from a learned source | The view is an error. A producer with an unanswered value that no view reads is a warning. |
+| A realm already installed | The view still answers. The realm's status carries a note, and each result carries `RESTRICTED_AT_SOURCE`. A host may be set to leave such views out instead. |
+| An ad hoc query over such a producer | The rows, with `RESTRICTED_AT_SOURCE`: the answer covers only what the request asks for. |
+
+**What cannot be seen.** A wrong entry is believed. A handler's own code, an operation that only ever lists
+open records, a database view, an index alias and an undocumented default send nothing to find: declare them.
+Compare the source's own unfiltered count with the producer's to check.
 
 - **One relationship reaches all the records, and a property tells them apart.** A relationship whose
   name is the only statement of a filter (`HAS_OPEN_DEAL` beside `HAS_DEAL`) MUST NOT be declared:
@@ -4850,6 +4916,7 @@ caller asking a wider question gets the narrower answer as if it were the one as
     # This source hides archived records unless the domain names `active`. Both values: no record is left out.
     domain: ["|", ["active", "=", true], ["active", "=", false]]
     fields: [name, partner_id, stage, status, active, probability, value, currency]
+  restricts: { domain.1: nothing, domain.2: nothing }   # either value of `active` is asked for, so both together
   paging: { style: offset, param: offset, sizeParam: limit, size: 1000, maxPages: 50 }
   pushdown:
     - { property: active, op: EQUALS, argPath: domain.-, clause: ["active", "=", "{value}"] }
@@ -5307,6 +5374,7 @@ is classified and surfaced as a warning on the result:
 | `PRODUCER_ERROR` (`RATE_LIMITED`) | the source throttled the call (an HTTP 429) | the source is up and the credentials are fine — the result is **unanswered, not empty**. Ask again shortly, or pin a specific entity so fewer calls are needed. Never "reconnect". |
 | `PRODUCER_ERROR` (`AUTH_EXPIRED`) | a 401 / "token expired" / `EXPIRED_AUTHENTICATION` | the OAuth token has **expired** — reconnect to refresh. The empty result is because the source rejected the call. |
 | `PARTIAL_RESULT` (`TRUNCATED`) | pagination hit its page cap (`maxPages`, or up to twice that when page one reported the total) with a still-full last page; a call budget ran out mid-fan-out; a join's `maxFanoutTotal` held part of what a fetch answered out of the graph; a declared floor or gate dropped records | the fetch **succeeded but is incomplete** — the source has more. *Not* a failure. The detail says which cause, because the fixes differ: raise the cap, narrow the anchor set, or simply ask again (a budgeted run keeps its completed work and resumes rather than restarting). |
+| `RESTRICTED_AT_SOURCE` | the producer's request fixes a value its author has not answered for in `restricts:`, and the query does not set it | the rows are real and **may not be all there is**: a list, a count or an empty result covers only what that request asks for. A query that sets that value itself lifts it; otherwise the realm's author answers for it, or moves it into Cypher. |
 | `PARTIAL_RESULT` (`TRUNCATED`) | a `singlePage` producer (one whose listing declares paging it cannot walk) returned any records | the source **may have more**: the producer cannot tell the API's default first page from the whole listing, so the warning appears even when nothing is missing. Raising `maxPages` or asking again cannot change it; declare `paging:` so the listing can be walked, or read a listing that returns its whole collection. |
 | `PARTIAL_RESULT` (`NOT_FOUND`) | the source answered a definitive 404 for one key of a fan-out | that key **does not exist** — as opposed to "we could not find out", which is `FETCH_FAILURE`. The answer is short by exactly the named keys; the source is not down, and the other keys' rows are good. |
 | `PARTIAL_RESULT` (`DERIVED_LOWER_BOUND`) | a DERIVE rule set concluded while the facts its rules read were themselves incomplete (another diagnostic fired, or a demand went unmet) | membership and any aggregate over it are a **lower bound, not a total**. The fixpoint is correct over what was materialized and says nothing about what was not — a rule body cannot fetch (§13.6). Not a failure, and not "nothing was derived". |

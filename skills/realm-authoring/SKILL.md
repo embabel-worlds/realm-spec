@@ -121,7 +121,8 @@ asks for everything except lost deals is given the open ones as the answer.
 - **Yes: it goes in the view's Cypher**, and a view that relies on one fixed in the request is rejected by
   validation. Archived, won or lost, draft or void, unpaid, a time window, a top N, a cap, and records
   dropped because a key is missing are all yes. When unsure, the answer is yes.
-- **Never: it may stay fixed, with the reason in a comment beside it.** The example is the argument that
+- **Never: it may stay fixed, with the reason in the producer's `restricts:`**
+  (`restricts: { q: "is:issue leaves out pull requests, which are not Issues" }`). The example is the argument that
   only selects the record type the label already names: `is:issue` on a search that mixes issues and pull
   requests, behind the label `Issue`.
 
@@ -129,6 +130,8 @@ How to follow it:
 
 - **Write the restriction in the view's `WHERE`** (or an inline property) on a declared property, and
   declare the `pushdown:` rule that sends it. The source gets the same request either way.
+- **Answer for every other fixed value**: `restricts: { sort: nothing }`. Validation names each one it wants
+  answered and prints the key. Never write `nothing` to clear the message: check it against the source.
 - **`args` hold only what leaves the set of records alone:** field selection, order, paging to the end, an
   API version, the slots keys are bound into. The same holds for an aggregate's `args`, an authored
   query's own `WHERE` and a handler's code.
@@ -713,7 +716,7 @@ Run these in order. Each catches a failure the next one cannot see.
    check what is declared, not what the source offers.
 4. **No filter outside Cypher.** Read every producer's `args`, every aggregate's `args`, every authored
    query and every handler, and ask of each value: could a client ever want to know that these records were
-   left out? If yes or unsure, move it to the view's `WHERE`; if never, write the reason beside it. *Why:*
+   left out? If yes or unsure, move it to the view's `WHERE`; if never, write the reason in `restricts:`. *Why:*
    no result shows a filter it was not told about. Check also that:
    - the source was asked for the records it hides by default, and their state is a property;
    - no relationship is named for a filter, and none sends callers to a narrower view;
