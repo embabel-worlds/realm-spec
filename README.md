@@ -1657,6 +1657,37 @@ condition inside one column's own expression, or of a filter that is not in the 
 by the name of a relationship, is invisible here, and a caller is told nothing of it. Write `WHERE d.status =
 'open'` and let `pushdown:` send it to the source.
 
+### Totals: the rows added up, where they add up
+
+A result of several rows carries `totals` when its columns can be shown to add up: on a view run by name, on
+`kg_query` and on `kg_ask`. A reader who adds the rows up by hand gets it wrong beside rows that are right.
+
+```cypher
+MATCH (b:Book)-[:HAS_DEAL]->(d:Deal) WHERE d.status <> 'lost'
+RETURN d.stage AS stage, count(d) AS deals, sum(d.value) AS value
+```
+
+```json
+"totals": { "rows": 6, "counts": { "deals": 42 }, "amounts": { "value": { "GBP": 1234500.5 } } }
+```
+
+A column has a total only when all of this holds:
+
+- it is `count(x)`, `count(x.p)` or `sum(...)` of one record `x`. An average, a minimum, a distinct count,
+  `count(*)` and a rounded sum have none;
+- **every grouping key is computed from that same record.** A deal has one stage, so it is in one row. Grouped by
+  the name of a linked customer, a deal with two customers is in two rows and a total would count it twice, so
+  there is none;
+- the rows are all the groups: no `LIMIT` was reached, no `SKIP`, no `WHERE` on the aggregate, no `LIMIT` on the
+  way, and no warning that the read was short or that the rows mix several records of a similar name;
+- for a `sum`, the unit is known. The record must have exactly one property naming its unit (`currency`, `unit`,
+  and names built from them), and either the rows are grouped by it or every record of that type the query read has
+  the same one. Amounts are given per unit and never added across units. An amount whose currency is on another
+  record, or on none, has no total.
+
+A column that is not listed has no total known to be right. To have one, group by the record's own properties, and
+return the currency beside the amount. The check costs no source call.
+
 ### A tabular view leads a query
 
 A tabular view may be the FIRST clause of a query, alone in its `MATCH`. Its body runs as it would by
