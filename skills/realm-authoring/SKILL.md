@@ -110,10 +110,55 @@ Work through it in order. Each step has its reason; skip one and the next step's
     *Why:* pushdown changes cost and never rows, so no row-level test can see a rule that does
     nothing.
 
+### Filter in Cypher, never in `args`
+
+**The filtering is done in Cypher. No view passes through anything the engine cannot see.** A filter
+fixed in a producer's `args` is invisible: the read is complete, no warning is raised, and a caller who
+asks for everything except lost deals is given the open ones as the answer.
+
+**The test for every fixed value: could a client ever want to know that these records were left out?**
+
+- **Yes: it goes in the view's Cypher**, and a view that relies on one fixed in the request is rejected by
+  validation. Archived, won or lost, draft or void, unpaid, a time window, a top N, a cap, and records
+  dropped because a key is missing are all yes. When unsure, the answer is yes.
+- **Never: it may stay fixed, with the reason in a comment beside it.** The example is the argument that
+  only selects the record type the label already names: `is:issue` on a search that mixes issues and pull
+  requests, behind the label `Issue`.
+
+How to follow it:
+
+- **Write the restriction in the view's `WHERE`** (or an inline property) on a declared property, and
+  declare the `pushdown:` rule that sends it. The source gets the same request either way.
+- **`args` hold only what leaves the set of records alone:** field selection, order, paging to the end, an
+  API version, the slots keys are bound into. The same holds for an aggregate's `args`, an authored
+  query's own `WHERE` and a handler's code.
+- **One relationship to all the records, plus a property.** `HAS_DEAL` and `d.status`, not
+  `HAS_OPEN_DEAL` beside `HAS_DEAL`.
+- **Ask for what the source hides.** Many listings leave out archived, closed, cancelled or test-mode
+  records unless told otherwise. Find the default in the documentation, ask for all of them in `args`
+  (`status: all`; for Odoo's archived records `"|", ["active", "=", true], ["active", "=", false]`), and
+  expose the state as a property.
+- **Some conditions are not sent yet:** `<>`, `NOT x IN [...]`, `IS NULL`, `IS NOT NULL`, a bare boolean
+  (`WHERE d.active`). The graph applies them, so the rows are right, but every record is read and a count is
+  not asked of the source. Write `d.active = true`, list the other values with `IN`, or declare a computed
+  property with a rule per value:
+
+```yaml
+compute:
+  hasPartner: "r.partner_id <> false"
+pushdown:
+  - { property: hasPartner, op: EQUALS, argPath: "domain.-", clause: ["partner_id", "!=", false], valuePattern: '^(true)$' }
+  - { property: hasPartner, op: EQUALS, argPath: "domain.-", clause: ["partner_id", "=", false], valuePattern: '^(false)$' }
+```
+
+- **Where the source cannot take the filter,** let the graph apply it over all the records, or report the
+  gap. A sentence in a description does not make a fixed filter acceptable. If the endpoint only ever
+  returns a subset, ship no view that appears to answer the whole question, and tell the owner what is missing.
+
 ### Patterns, each with a correct declaration
 
-The examples are from realm-lago, realm-chatwoot and realm-odoo, the reference realms for this
-standard. Every key is the same key in `realm.ts`, where `producers` is an object keyed by the
+The examples are from realm-lago, realm-chatwoot and realm-odoo, the reference realms for pushdown.
+Some of their producers still fix a filter in `args`; do not copy those. Every key is the same key in `realm.ts`, where `producers` is an object keyed by the
 producer's name (see the end of this section).
 
 **An equality, with its `op`.** Lago's `external_id` is exact (verified: 1 of 3,356).
@@ -172,6 +217,22 @@ email and external id as substrings, so `name = 'Acme'` is NOT pushed through it
 superset is exact, confident and wrong. A name lookup goes through a search door whose join says
 it is a search, and the query filters `c.name = …` on what it returns.
 
+**A lookup by name: the exact match is the answer.** "Acme Holdings" is not "Acme", and a caller given
+only the near match uses it as the company asked about. Return near matches only as clearly different
+records, flagged on every row, and say when no record has the exact name:
+
+```cypher
+MATCH (:CompanySearch {q: $name})-[:MATCHES]->(c:Company)
+WITH collect(c) AS found
+WITH found, any(f IN found WHERE f.name = $name) AS exactMatchExists
+UNWIND found AS c
+RETURN c.id AS id, c.name AS name, c.name = $name AS exactMatch, exactMatchExists
+ORDER BY exactMatch DESC, name
+```
+
+The view's description says what the flags mean: "exactMatch false is a different company with a similar
+name, never the one asked about; exactMatchExists false means no company has that name."
+
 **A single record by key, not by listing.** Where the source has `GET /plans/{code}` beside
 `GET /plans`, declare a producer over the by-key endpoint. `keyArgs` hands each key over as a
 scalar path parameter (`keyArg` would send a one-element list); `keySplit` splits a composite key
@@ -197,15 +258,18 @@ silently: declare `keyType: int`. When each record carries the key it belongs to
 from the record rather than echoing it, because an echo costs one call per key.
 
 ```yaml
-- name: unpaidInvoicesByPartner
+- name: invoicesByPartner
   kind: api
   keyType: int
   operation: invoicesSearchRead
   records: "$[*]"
   keyArg: "domain.0.2"
   args:
-    domain: [["partner_id", "in", []], ["state", "=", "posted"]]
-    fields: [name, partner_id, amount_residual, invoice_date_due, currency_id]
+    domain: [["partner_id", "in", []]]     # the key's slot, and no filter
+    fields: [name, partner_id, state, amount_residual, invoice_date_due, currency_id]
+  pushdown:
+    - { property: state, op: EQUALS, argPath: "domain.-", clause: ["state", "=", "{value}"] }
+    - { property: state, op: IN, argPath: "domain.-", clause: ["state", "in", "{values}"] }
   maxKeysPerCall: 200
   paging: { style: offset, param: offset, sizeParam: limit, size: 1000, maxPages: 50 }
   compute:
@@ -241,7 +305,7 @@ aggregates:
     of: amount_residual
     operation: invoicesReadGroup
     args:
-      domain: [["partner_id", "in", []], ["state", "=", "posted"]]
+      domain: [["partner_id", "in", []]]
       fields: ["amount_residual:sum"]
       groupby: [partner_id]
     records: "$[*]"
@@ -252,14 +316,15 @@ aggregates:
 aggregates:
   - measure: count
     operation: invoicesSearchCount
-    args: { domain: [["state", "=", "posted"]] }
+    args: { domain: [] }
     valueField: "$"
     keyField: scopeKey
 ```
 
 An aggregate endpoint handed the listing's page arguments answers a different question: Odoo's
-`search_count` reads the page `limit` as an upper bound. So declare its own `args:`, restating the
-fixed conjuncts; the keys and every pushed filter are still added to it. `count`, `sum`, `min` and
+`search_count` reads the page `limit` as an upper bound. So declare its own `args:`, with the key's slot and
+no filter: the keys and every pushed filter are added to it, so `WHERE i.state = 'posted'` in the query
+is what makes it a total of posted invoices. `count`, `sum`, `min` and
 `max` are delivered; `avg` is not supported, because an average cannot be recombined.
 
 **When NOT to declare a count.** Lago caches its invoice `total_count` for up to 30 minutes under a
@@ -303,10 +368,13 @@ producers: {
     records: "$.invoices[*]",
     keyTemplate: "{key}",
     echoKeyAs: "scopeKey",
-    args: { per_page: 200, status: "finalized" },
-    paging: { style: "page", param: "page", size: 200, maxPages: 250, total: "meta.total_count" },
+    args: { per_page: 200 },     // no status here: a view of finalized invoices says so in its WHERE
+    paging: { style: "page", param: "page", size: 200, maxPages: 250,
+              total: "meta.total_count", totalIgnores: ["status[]"] },
     orderedBy: [{ property: "issuedOn", descending: true }],
     pushdown: [
+      { property: "status", op: "EQUALS", argPath: "status[]", clause: ["{value}"] },
+      { property: "status", op: "IN", argPath: "status[]", clause: "{values}" },
       { property: "customerExternalId", op: "EQUALS", argPath: "external_customer_id", clause: "{value}" },
       { property: "issuedOn", op: "GREATER_THAN_OR_EQUAL", argPath: "issuing_date_from",
         clause: "{value}", valuePattern: "^(\\d{4}-\\d{2}-\\d{2})$" },
@@ -574,7 +642,7 @@ export class OdooCustomer extends Entity<CrmGateway> {
 ## The quality bar: metadata a model can act on
 
 A realm is finished when it meets [REALM_QUALITY.md](https://github.com/embabel-worlds/realm-spec/blob/main/REALM_QUALITY.md):
-46 rules, each with its reason and a good and bad example. `embabel realm audit <dir>` scores the
+43 rules, each with its reason and a good and bad example. `embabel realm audit <dir>` scores the
 checked ones from the files; aim for 100, and document every remaining finding as a deliberate
 exception in a comment beside the declaration. What a model is shown is cut short, so the words
 that matter go first:
@@ -583,8 +651,8 @@ that matter go first:
 |---|---|---|
 | type `description` | first 320 characters, cut at a sentence | Open with what ONE node is, the system, and the property that identifies it. |
 | property `description` | 160 characters | Unit or currency, every status value and its meaning, which moment a date is and its format, what empty means. |
-| view `description` | first sentence, 80 characters, in the list a model picks from | Say what it answers in the first sentence; then what it leaves out. |
-| join `description` | whole | Write it for the question that traverses it, with its cost. |
+| view `description` | first sentence, 80 characters, in the list a model picks from | Say what it answers, with its restriction ("Open deals by stage"), in the first sentence; then what it leaves out. |
+| join `description` | whole | Write it for the question that traverses it, with its cost. Say it reaches every record and which property filters them; never send callers to a narrower view. |
 | `realm.yml` `description` | first sentence, 120 characters, in the realm index | Name the system and the kind of record. |
 | type `examples:` | in the query generator's prompt | Worked `q`/`cypher` pairs over the main joins. Keep each one true. |
 
@@ -602,8 +670,16 @@ Checklist, with the reason for each:
 - **Say which clock a date is.** `createdAt` may be when the row was written (system clock) or when
   the customer raised the case (business date). Name the moment and the format in the description,
   and give the business date its own property when both exist.
+- **A view claims no more than it covers.** Never "THE answer for …" on a view with any restriction. Put
+  every condition of its `WHERE` into words, with the exclusions a reader would not expect.
+  Bad: `THE answer for "pipeline by stage".` Good: `Open deals by stage: count and value per currency.
+  Leaves out won and lost deals, and deals with no customer; for those pass status.`
+- **Offer the obvious variation as a param**, its default stated: `status: { type: string, default: open,
+  description: "open (the default), won, lost, or all for every deal." }` with
+  `WHERE $status = 'all' OR d.status = $status`, which is still sent to the source. A param holds one
+  value, so return `status` as a column too: `all` then answers "everything except lost".
 - **Name params match exactly by default.** "Acme" must not return "Acme Holdings". Partial or
-  case-insensitive matching is a separate, documented param.
+  case-insensitive matching is a separate, documented param, with each near match flagged (above).
 - **Near-named entities are distinct; join on keys.** Two customers can share a name, and two
   invoices a name and an amount. Views return ids beside names, and joins and dedupes key on ids.
 - **Honest names.** A view or column counting `urgent` and `high` is `UrgentOrHigh…`, not
@@ -635,11 +711,20 @@ Run these in order. Each catches a failure the next one cannot see.
    paging at the source maximum, a cache with `negativeTtlSeconds` on every remote producer,
    `pushdown: []` with a comment where the source filters nothing. *Why:* the audit can only
    check what is declared, not what the source offers.
-4. **`requires:` names every realm whose labels you read.** *Why:* the realm installs and then
+4. **No filter outside Cypher.** Read every producer's `args`, every aggregate's `args`, every authored
+   query and every handler, and ask of each value: could a client ever want to know that these records were
+   left out? If yes or unsure, move it to the view's `WHERE`; if never, write the reason beside it. *Why:*
+   no result shows a filter it was not told about. Check also that:
+   - the source was asked for the records it hides by default, and their state is a property;
+   - no relationship is named for a filter, and none sends callers to a narrower view;
+   - each view's description states every restriction, and no restricted view claims the whole question;
+   - the obvious variation (status, dates) is a param with its default stated;
+   - a name lookup flags near matches per row, and says when there is no exact match.
+5. **`requires:` names every realm whose labels you read.** *Why:* the realm installs and then
    reports itself degraded.
-5. **The battery exists and passes** (below). *Why:* a realm whose files are perfect and whose every
+6. **The battery exists and passes** (below). *Why:* a realm whose files are perfect and whose every
    join matches nothing looks the same as an empty source.
-6. **A version bump is installed with an update or a reinstall, not a refresh.** *Why:* a realm
+7. **A version bump is installed with an update or a reinstall, not a refresh.** *Why:* a realm
    installed from git is pinned; a refresh reloads the pinned version.
 
 ## Build, test, ship
@@ -711,7 +796,10 @@ realm's battery the same way:
   view nobody has run is a view that does not work.
 - **L2: ground truth from the source.** Read the counts and figures directly from the source's own
   API and require the realm's to be EQUAL. A count off by one is a bug; a sum off by anything is a
-  money bug. Include one non-zero cross-realm count for every spine you key.
+  money bug. Include one non-zero cross-realm count for every spine you key. For each view with a
+  restriction, also count what it leaves out: the source's unrestricted count must equal the view's
+  records plus those left out, by reason. Comparing with the source's own filtered figure proves only
+  that both applied the same filter.
 - **L3: cost.** Every pushdown you declared is checked: a single-entity read makes O(1) source calls,
   a filtered count is one call, a one-day window is one page. Read `apiCalls` from a query result
   and `metrics.externalCalls` from a view result. Run L3 on a cold cache (the edge directive
@@ -750,6 +838,8 @@ Two halves, and the second is the one that finds fabrication:
    realm checks itself and the test survives data changes. `nonEmpty` is a floor, not an
    assertion: it once passed 72 rows of unrelated config as an answer to "how many places am I
    watching".
+   Include one question wider than each restricted view ("pipeline by stage, everything except lost"
+   against a view of open deals): an answer covering only the view's records fails.
 2. **What it CANNOT.** Questions whose answer the sources do not carry: a measure nobody
    publishes, the wrong granularity, a population the data never describes. Ask each one
    SEVERAL times: generation is stochastic, a fabrication that shows one run in five is still a
@@ -926,6 +1016,9 @@ reads the records.
 - **An identity is a spine; a record is a parent label.** Never `parents:` a spine; never
   normalize a shared key on your own side; always assert a non-zero cross-realm count in
   `tests/verify.sh`. A broken cross-realm join is an empty result, not an error.
+- **The filtering is done in Cypher.** No producer's `args`, aggregate, authored query or handler leaves
+  out records a client could want to know about, and no relationship is named for a filter. See
+  [Filter in Cypher, never in `args`](#filter-in-cypher-never-in-args).
 - **Pushdown is designed first, from the source's documentation.** Every verified filter is a rule
   with an explicit `op`, paging is at the source's maximum, single records are read by key, keys are
   batched, and every remote producer declares a cache with `negativeTtlSeconds`. See
@@ -1008,6 +1101,8 @@ producers: {
   so nothing tells you. Read the source's own parameter list and map each one. Where the host shows a
   query's `apiCallLog`, it names the arguments that reached the handler, so a filter missing
   there is the next rule to write.
+- **The handler applies no filter of its own.** "Unresolved only" in its code is invisible to every query.
+  Return every record for the keys, with its status, and let the query filter.
 - Only `=` and `IN` push. `>`, `CONTAINS` and a function over the value are applied by the graph
   after the fetch. Say so in the target type's description, so nobody assumes they are cheap.
 - If the handler's input schema has `additionalProperties: false`, list the page and pushdown

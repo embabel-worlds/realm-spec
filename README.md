@@ -852,6 +852,7 @@ Producers are the source-specific fetchers a `virtualJoins.producer` references,
   kind: remote
   operation: search/issues-and-pull-requests
   records: "$.items[*]"
+  # is:issue only selects the record type the label names: this search mixes issues and pull requests.
   args: { q: "is:issue {keys} {filters}" }     # {filters} ← predicate pushdown (below)
   keyTemplate: "author:{key}"     # each key → author:<k>, joined by keyJoin, into the {keys} placeholder
   paging: { style: page, size: 100, maxPages: 10 }
@@ -1025,7 +1026,7 @@ host ships no domain prompt and no model (the aggregation uses the ops-controlle
     via: RATED
     targetLabel: MovieRating
     text: "{{ title }}, rated {{ rating }}/10"   # Jinja per neighbor node → one text item for the reducer
-    where: "t.rating >= 1"       # optional extra predicate on the neighbor alias `t`
+    where: "t.rating >= 1"       # optional extra predicate on the neighbor alias `t`; no query shows it, so only what no client would want to know was left out
   reduce:
     using: synthesize            # a registered LLM aggregation
     into: summary                # the record field the reduced value lands in (a declared property on the type)
@@ -1096,6 +1097,8 @@ pushdown:
 ```
 
 So `WHERE i.html_url CONTAINS 'acme-corp/widgets'` turns `is:issue author:X {filters}` into `is:issue author:X repo:acme-corp/widgets`: one scoped search instead of fetching the author's thousands and intersecting in the graph. The mapping is declarative and source-specific; the engine knows nothing of `repo:`.
+
+**Fixed `args` make no restriction a client could want to know about.** A filter written into `args` (`status: open`, a `["state", "=", "posted"]` in a domain) is invisible to the engine and to whoever reads the query, so a wider question gets the narrower answer with nothing to say so. Write the restriction in the Cypher on a declared property and declare the rule that sends it. `args` hold field selection, order, paging, an API version, key slots, and what makes the source return everything (`state: all`, archived records included). One relationship reaches all the records; none is named for a filter. The one filter that may stay fixed is one no client would ever want to know about, such as the argument that only selects the record type the label already names, with the reason beside it; when unsure, it goes in the Cypher. The normative rule, a worked producer and what cannot be sent yet are in [Virtual Cypher §9](VIRTUAL_CYPHER.md#9-caps-cost-and-diagnostics).
 
 **Only a LITERAL is pushed.** `run.created_at >= '2026-09-16T00:00:00Z'` renders into the source's filter; `run.created_at >= toString(datetime() - duration({days: 7}))` does not: the value is not known when the fetch is planned, so the fetch is broad and the comparison is applied in the graph. A view's declared params become literals before the query is read (VIRTUAL_CYPHER §7.6.1), which is how a windowed view gets a pushed-down window: take `since` as a parameter and let the app or the asker supply the date. A relative window ("the last 7 days") cannot be pushed by any spelling; say so in the view's description and bound the fetch with `paging.maxPages`.
 
@@ -1449,7 +1452,7 @@ Two consequences follow from the fact that a reference is an INLINE of the body,
 | `name` | yes | What it is run and matched by. A node view may NOT be named like a label the world already holds: matching that label anywhere, including inside other views, would silently come to mean "the nodes this view selects". |
 | `cypher` | yes, unless `goal` | The body. Standard Cypher, parsed by the real parser; there is no `DEFINE VIEW` statement and no subquery form. |
 | `goal` | no | In place of `cypher`: the final read query only. The world plans the views and rules that reach it, and pins the compiled statement per world. A realm ships `goal:` alone; a shipped `compiled:` or `plan:` is a validation error. See [Virtual Cypher §16.10](VIRTUAL_CYPHER.md#1610-goal-views--a-saved-answer-whose-steps-are-planned). |
-| `description` | no | What it answers, for the Views list and for a model choosing between views. |
+| `description` | no | What it answers and which records it leaves out, for the Views list and for a model choosing between views. A view with any restriction never claims to be the answer to the whole question ([REALM_QUALITY V8](REALM_QUALITY.md#7-views)). |
 | `params` | no | Declared bind values, each with a `type` (`string`, `int`, `number`, `float`, `double`, `boolean`, `date`), a `description`, and ideally a `default` so the view stays runnable bare. A param with no default must be supplied, unless it declares `required: false`: then an invocation may omit it and it is bound to `null` (so `WHERE $p IS NULL OR x.k = $p` skips the filter). An explicit `null` argument is accepted for any param: it takes the default when one is declared, and is bound as `null` otherwise. `default: null` alone does not make a param optional; declare `required: false`. One value each: a view needing a list reads it inside its own body rather than taking `IN $p`. |
 | `outputLabel` | inferred | The type a node view's rows are. **Inferred** when the body returns a single bare node variable, which is why most views never declare it. On a `materialized` view it chooses what is cached ([Virtual Cypher §8.4](VIRTUAL_CYPHER.md#84-what-a-materialized-view-caches)): with one, the member nodes, so the body must return a node of that type, and a label over a body that returns columns is an error; without one, the rows, which is right for a tabular view such as a table of judgements. A host may still require it on every materialized view; `realm-validate --host` judges a realm for such a host. |
 | `materialized` | no | `false` (default) expands the body at query time, always fresh. `true` commits the result and reads the cache until the TTL expires; the interactive query then does no producer calls at all. |
@@ -5249,6 +5252,12 @@ directly where reachable, invoke every view with every parameter, replay the bat
 run the adversarial questions N times each, exit nonzero on any drift. Run it after every change
 to producers, views or types; run money questions more than once. A harness that lives in the
 author's head re-verifies nothing.
+
+**Count what each view leaves out.** For every view with a restriction, read the source's unrestricted
+count as well, and assert that the view's records plus the records it leaves out, by reason, equal it. A
+view that matches the source's own filtered figure proves only that both applied the same filter. Add a
+question to `questions.yml` whose scope is wider than the view's ("all deals except lost" against a view of
+open deals): the answer must cover the wider set, or say that it does not.
 
 Scope the view sweep to THIS realm's own views: a world carries other realms' and the host's
 too, and a harness that fails on a neighbour's defect is a harness people learn to ignore.
