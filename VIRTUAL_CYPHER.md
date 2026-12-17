@@ -4805,6 +4805,13 @@ introduced — a renamed node (`WITH t AS u WHERE u.status = 'open'`) or a proje
 pushed exactly as `WHERE t.status = 'open'` is. Splitting a query into a pipeline for legibility
 therefore costs what the one-line spelling costs.
 
+**Two reads of one door in one query share a request, and it carries the filters both require.** A total
+and a list over the same invoices is the usual case. The filter is sent when the two state the same
+condition, whatever variable each is written on and whatever order a list's members are in:
+`t.status IN ['open', 'pending']` and `i.status IN ['pending', 'open']` are one condition, for every
+operator a rule can absorb. A condition only one of them states is not sent, because it would take the
+other's records out of the answer, and the graph applies it to that read alone.
+
 A projection that **computes** holds a different value from the property, so it is not pushed:
 `toLower(t.status) AS st`, an arithmetic, an aggregate, a `coalesce`. Pushing such a comparison as
 the property's would drop rows the query keeps, which is a wrong answer and not a cheaper fetch. It
