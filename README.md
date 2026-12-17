@@ -1614,6 +1614,49 @@ silently shortens the rows, so the documentation always shows it. `view_run`'s d
 view carries the same column types as `returns`. `gateway.view.run({name, params})` still works and
 returns untyped rows.
 
+### A view's result says what it leaves out
+
+A view run by name states on its result which records its rows are limited to. A caller asked for open and won
+deals who runs a view of open deals gets rows that are all right, and would report them as the whole answer.
+
+| field | present when | what it holds |
+|---|---|---|
+| `covers` | the view's query, or its author, restricts the rows | the query's own conditions in plain words, then the author's restricting sentences, then: these rows answer only that, get the rest from another view or a query |
+| `defaultsApplied` | a parameter with a default that says something was not passed | each one and the value it took. The final `LIMIT`'s parameter is not listed; `limitReached` reports it when it cut the rows |
+| `noExactMatch` | the view is a `finder`, it returns a column comparing a property with the text searched (`c.name = $name AS exactName`), and that column is true on no row | that nothing returned has exactly that name, and that the rows are other records |
+
+```yaml
+- name: OpenDealsByStage
+  description: The pipeline by stage. Open deals only, not won or lost.
+  cypher: |
+    MATCH (b:Book)-[:HAS_DEAL]->(d:Deal) WHERE d.status = 'open'
+    RETURN d.stage AS stage, count(d) AS deals
+```
+
+> `covers`: Only records where status is 'open'. The view's author says: Open deals only, not won or lost. These
+> rows answer only that: for anything else the question asks, run another view or a query before answering.
+
+The fields come before the rows, on an empty result too, and a door that shortens a result does not shorten
+them. A script gets them on the envelope `gateway.views.<Name>()` returns, and what the views it ran are limited
+to is said again after the script's answer. A view that restricts nothing, and whose description says so nowhere,
+has none of them.
+
+**What is read from the query.** Each condition of a `WHERE` or a property map that compares a property with a
+value, with the run's parameters filled in and the conditions of any view it is built on. `AND`, `OR`, `NOT`,
+`IN`, `CONTAINS`, `IS NULL`, `coalesce(p, value)`, case folding and dates relative to today are put in words, and
+a record with no value is accounted for: `d.status <> 'lost'` reads "status is recorded and not 'lost'". The
+conditions of an `OPTIONAL MATCH` are said of the linked records, not of the rows. A `LIMIT` before the last one
+is reported as the number of rows it keeps. Labels, relationship types and the query itself are not shown.
+
+**What is not.** A condition that cannot be put exactly (an `EXISTS`, a regular expression, a comparison with a
+computed value, a `WHERE` on an aggregate) is never approximated: the result says that the view restricts its
+rows in a way not described. Nothing is said of a record left out because a relationship reaches nothing, of a
+condition inside one column's own expression, or of a filter that is not in the query at all.
+
+**So put the filter in the Cypher.** A restriction written into a producer's fixed request arguments, or implied
+by the name of a relationship, is invisible here, and a caller is told nothing of it. Write `WHERE d.status =
+'open'` and let `pushdown:` send it to the source.
+
 ### A tabular view leads a query
 
 A tabular view may be the FIRST clause of a query, alone in its `MATCH`. Its body runs as it would by
