@@ -4944,6 +4944,16 @@ a subquery or one arm of a `UNION`, a `RETURN SKIP` beside a `LIMIT` written in 
 or a sum too large to hold — never under-counts: it releases the bound, and the fetch reads the
 source whole and still answers right.
 
+**A tie-break costs the pages the tie spans.** `ORDER BY r.v DESC, r.id DESC LIMIT n` over a paged remote
+source declaring only `orderedBy: v desc` reads until a record falls below the n-th row's `v`, whatever the
+later keys are, and returns the rows the whole read would. It can tell one `v` from the next where `v` is a
+number (by its whole part) or an ISO date or date-time (by more than a day); over any other value, text
+included, the source is read whole. A source that itself breaks ties says so, and then the bound is exact for
+any type: declare every key it sorts by, `orderedBy: [{property: v}, {property: id}]`, ask the source for
+that order in `args`, and write the query's `ORDER BY` with the same properties and directions. A key
+written as an expression (`toInteger(r.id)`) matches no declaration. A walk that meets its page cap inside
+the tie is reported short, and the ranking is refused as any short ranking is.
+
 **An existence test is capped at one record per key, and asked per key only where a page walk
 could starve a key.** `EXISTS { (a)-[:R]->(:T) }` needs one record per anchor key to answer, so the
 fetch behind it is capped at one. Where the source **pages**, the keys are asked one per call: a
