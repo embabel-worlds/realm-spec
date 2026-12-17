@@ -280,6 +280,7 @@ These are **rejected at plan time** (fail-closed), with a message:
 | `COUNT { MATCH (s:Bill) RETURN s UNION MATCH (s:Meeting) RETURN s }` | **Two `UNION` branches inside a subquery binding the same new name** — inside a `CALL { }`, `COUNT { }`, `EXISTS { }` or `COLLECT { }` body the branches share one scope, so a name bound afresh in two of them would be one variable read two ways. Refused naming it, with the rename that answers: `MATCH (s:Bill) RETURN s AS item UNION MATCH (s2:Meeting) RETURN s2 AS item`. A name may be shared across branches when it is imported or bound before the subquery, or when it is the returned column written as an alias (`RETURN t AS s`) in every branch but at most one. A statement-level `UNION` has no such limit: its branches are independent queries. |
 | `MATCH (s:Shop) CALL { MATCH (s)-[:TAGGED]->(t) RETURN t.tag AS tag } RETURN tag` | **A `CALL { }` body sharing a name with the statement around it without the two being one variable** — an outer name the body does not import (including under `CALL ()`), or a name the body binds and does not return that the outer query uses again after it. The body's `s` would be a second, unbound variable read as the caller's. Refused naming it, with the import (`CALL (s) { … }`) or the rename (`s2`) that answers. `CALL (*)` is refused with the explicit import list the body needs. `OPTIONAL CALL` is refused as a form this engine cannot read. Every other read-only `CALL { }` is answered on every engine, its body scoped like the statement around it — uncorrelated, side by side, nested, importing (`CALL (s) { … }` or a leading `WITH s`), returning rows or an aggregate, or feeding a hop outside it; a fetched hop inside a body is fetched for the rows that reach it. |
 | `MATCH (n) RETURN n.name`, or a node left unnamed: `MATCH (p:Person)-[:ABOUT]->()` | **Unscopable node** — a node is reached by the labels it names, so one that names none cannot be held to the asking principal. The lever is per node: a named node is told to take a label; a node the query left unnamed is told to take a name AND a label, because a label alone on `(:Label)` leaves nothing for the scope to be attached to and is refused in turn. |
+| `MATCH (c:ToolCall) RETURN c.tool`, or a view over such a label named as one, from an ordinary caller | **Withheld by policy** — the label is infrastructure data (§15.6). Refused naming it, in the same words each time; the way out is to drop it from the query, or to ask an administrator to run it. No rewording answers. |
 | Anything the Cypher parser can't parse | **Fail closed** — an unparseable query is rejected, never run unscoped. |
 | `MATCH (n:!Topic)`, `n IS !Topic`, `WHERE n:!Person` | **Single-label negation** — refused before it runs, naming the spellings that work: `WHERE NOT n:Topic`, or a combined label expression such as `:Topic&!Person`. A `!` inside a string or comment is data. |
 | `RETURN apoc.text.capitalize(p.name)`, `CALL db.labels()` | **A procedure or function library the engine does not provide** — refused as an unknown function, naming it, not as a write. The refusal points at the built-in functions to use instead, and for schema questions at the schema the query guide shows. |
@@ -4406,6 +4407,9 @@ system; a *view* is a view over the graph (real + virtual) itself. Two kinds, by
   ephemeral `keep(queryId)` option: the expensive fan-out (map) + agentic reduce runs on a **refresh
   schedule**, in the background under a big budget; the interactive query just reads the precomputed result.
 
+A view a caller is not offered cannot be reached through its name either: one outside their `audience:` is an
+unknown label to them, and one that is infrastructure (§15.6) is refused as withheld by policy.
+
 ### 8.1 No new grammar — usage is a label, definition is metadata
 
 A client that speaks only Cypher cannot tell a view's name from a label by looking, and a list of
@@ -6338,6 +6342,100 @@ node bound OUTSIDE it, and a position no relationship reaches
 (`EXISTS { MATCH (s)-[:R]->(:T) MATCH (y) }`) must name a label. Each of those is a scan of the
 whole graph rather than a constraint, and holding one position states no scope over a scan.
 
+### 15.6 Infrastructure data — what an ordinary caller is not shown
+
+Scope decides WHOSE records a query reads. This section is about a different question: which KINDS of
+data a caller is shown at all.
+
+Every type and every view is one of two kinds:
+
+- **business** — the estate itself: what a realm declares about the systems it reaches, and the views over it.
+- **infrastructure** — the appliance's own working data: the activity log (§17), the readings, flows and
+  trails it keeps about its own operation, the records of its agents and routines, and anything a realm
+  marks as its own machinery.
+
+And every caller is one of two kinds:
+
+- **ordinary** — a person, or a client acting for one, through any door: MCP, REST, chat, an app.
+- **privileged** — an administrator of the appliance, or a routine the appliance itself is running (a
+  scheduled job, a handler reacting to an event). Developer mode is not privilege.
+
+**What is infrastructure.** A type the host itself brings to a world is infrastructure. A type a realm
+declares is business unless the realm says otherwise:
+
+```yaml
+# types/audit.yml
+- name: AuditEntry
+  description: "One change this realm made, kept for its own reconciliation"
+  visibility: infrastructure
+  properties:
+    at: "When"
+    change: "What changed"
+```
+
+A view is infrastructure when it says so, and ALSO whenever it reads anything that is — an infrastructure
+type, a view that is infrastructure, or a derived label (§13) whose rule reads one. That second half is
+not a declaration and cannot be declared away: a view over infrastructure is infrastructure.
+
+```yaml
+# views/audit.yml
+- name: RecentChanges            # infrastructure, because it reads AuditEntry
+  cypher: MATCH (a:AuditEntry) WHERE a.at > $since RETURN a.at AS at, a.change AS change
+- name: Housekeeping             # infrastructure, because it says so
+  visibility: infrastructure
+  cypher: MATCH (o:Order) WHERE o.stale RETURN count(o) AS stale
+```
+
+On a view, `visibility:` takes `infrastructure` or `business` (the default). Any other word hides the
+view: a misspelling must not publish what its author meant to keep back.
+
+**What an ordinary caller sees.** Nothing that is infrastructure is LISTED for them, on any surface: not
+in the schema a client or a query-writing model is shown, not in a view listing or search, not in the
+choices an answer is selected from, not as a `ConfigView` or `ConfigType` row, not as a type a script is
+typed against. And nothing that is infrastructure can be READ by them:
+
+- A query that names an infrastructure label, or names an infrastructure view as a label, is refused
+  before it runs. So is a run of such a view by name.
+- A pattern that names no label (`MATCH (n)`, the far end of `(a)--(x)`) does not return a node of an
+  infrastructure label.
+
+The refusal says the data is withheld by policy, names what was asked for exactly as the caller wrote
+it, and gives the two ways out: remove it from the query, or ask an administrator to run it. The same
+statement is refused in the same words every time, and it is a different refusal from the one for a
+label that does not exist: a caller who asks for a withheld label by name is told it is withheld, not
+that they misspelled it. A label they misspell is never corrected TO a withheld one.
+
+**What a privileged caller sees.** Everything, as before: infrastructure is listed and read like any
+other data, each person's own records still theirs alone (§15.1 is unchanged by any of this).
+
+**The exception today: the configuration catalog.** The `Config*` types — the world's own description of
+its views, types, realms, routines, settings and problems — and `Realm` are infrastructure by nature and
+stay VISIBLE to every caller. Their rows are still filtered: a `ConfigView` row exists only for a view the
+caller is offered, a `ConfigType` row only for a type they are listed. This is current behaviour, stated
+so that nobody relies on it as a guarantee.
+
+**A view's `audience:`** is separate and applies to everyone, privileged callers included: a view gated
+to a channel the caller is not on does not exist for them. It is not listed, not chosen, has no
+`ConfigView` row, cannot be run by name, and its name written as a label is an unknown label.
+
+**Worked example.** With the two views above installed, an ordinary caller:
+
+```cypher
+MATCH (o:Order) RETURN count(o) AS orders              -- answers
+MATCH (a:AuditEntry) RETURN a.change                   -- refused: `AuditEntry` is withheld by policy
+MATCH (c:RecentChanges) RETURN c.change                -- refused: `RecentChanges` is withheld by policy
+MATCH (v:ConfigView) RETURN v.name                     -- answers, with no row for RecentChanges or Housekeeping
+MATCH (o:Order)--(x) RETURN labels(x)                  -- answers, and no row is an AuditEntry
+```
+
+The same five statements from an administrator, or from the realm's own scheduled routine, all answer,
+and `ConfigView` lists both views.
+
+**What to do about it as a realm author.** A query a person runs by hand — pasted into a console, typed
+into a client — runs as that person. If it reads the activity log or any other infrastructure, it
+answers for an administrator and is refused for everybody else. Put such reads in a routine, which
+reads them as the appliance, and have the routine write the business-facing result the person then reads.
+
 ---
 
 ## 16. Planning: ask for the result, not the steps
@@ -6742,6 +6840,9 @@ Guarantees and limits:
 
 Every call of a tool and every model call the host makes is kept as data, queryable like anything else. Nothing
 has to be declared for it, and each person sees only their own: another person's query reads none of it.
+
+The log is **infrastructure data** (§15.6): a routine the appliance runs and an administrator read it as described
+here; an ordinary caller is not listed these labels and is refused a query that names one.
 
 ### 17.1 The labels
 
