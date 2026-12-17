@@ -6932,7 +6932,7 @@ calls ran under, so two calls joined to the same one ran under the same build, r
   unlinked, still its owner's. A model call whose provider reports no usage is not recorded.
 - An embedding call is recorded when it returns: one that fails is not. One made for nobody in particular, such as the
   appliance indexing documents in the background, is not recorded. `tokens` is usually an estimate; `tokensEstimated`
-  says when. The sample the appliance embeds to estimate a re-embedding is not recorded.
+  says when.
 - `switches` lists what differs from the default the appliance ships with. A world's own configuration is not in it.
   A realm changed in place without a commit or a new version does not change `realms`.
 - A `HostConfiguration` is removed once it is older than the retention period and no remaining call ran under it.
@@ -7033,11 +7033,12 @@ declared for this, and it works with recording switched off.
 
 - **Refusals do not count**, and neither do the failures of one session alone, however many.
 - **"The same way" is the failure's kind** (`errorKind`), never its wording.
-- **It is said once**, to administrators only, naming the tool, the kind of failure, when it began (at the earliest
+- **It is said once**, to administrators only (where an appliance has none: to whoever set it up, or its only user), naming the tool, the kind of failure, when it began (at the earliest
   the appliance can vouch for) and how many calls and sessions are affected. The same is in the details of the
   appliance's health for an administrator, under `toolAlarms`.
 - **It never marks the appliance unhealthy.** The health status is unchanged, so nothing that watches it restarts
   the appliance over a failing tool.
+- **It is never filtered.** A notification policy that judges notices by their content does not apply to it.
 - **The first successful call ends it.** It also ends when nobody has called the tool for a day.
 - `assistant.tool-calls.alarm.enabled: false` turns it off; `.calls`, `.sessions` and `.window` set the thresholds.
 
