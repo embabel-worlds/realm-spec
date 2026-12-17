@@ -6963,7 +6963,8 @@ caller was sent. The rest of the log is the same either way.
 **`TextUse`** is one use of a text, kept with the record: `role` (`system`, `user`, `assistant`, `tool`,
 `tool-definitions`, `arguments` or `result`), `position` (its place in a prompt, from 0; the tool definitions offered
 to the model come after the messages), `chars`, `preview` (the first 300 characters), `template` and `templateVersion`
-(the prompt template that produced the text, when known), `day`, `at`, `textKey`, `state` and `capturedFrom`.
+(the prompt template that produced the text, when known), `day`, `at`, `textKey`, `state`, `capturedFrom` and
+`traceId` (the trace id of the call it belongs to).
 
 **`LoggedText`** is the whole text: `textKey`, `text`. It is fetched when a query reaches it, and only its owner reads
 it.
