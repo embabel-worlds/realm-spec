@@ -4805,6 +4805,14 @@ introduced — a renamed node (`WITH t AS u WHERE u.status = 'open'`) or a proje
 pushed exactly as `WHERE t.status = 'open'` is. Splitting a query into a pipeline for legibility
 therefore costs what the one-line spelling costs.
 
+**A constant is its value.** A term a query folds before comparing is the folded text: with a view's
+`$term` spliced as `'Acme'`, `toLower(c.name) CONTAINS toLower('Acme')` asks the source what
+`toLower(c.name) CONTAINS 'acme'` asks it, under a rule declaring `match: ci`. This holds for `toLower`,
+`trim`, `ltrim` and `rtrim` of one string, nested or over strings joined by `+`. It does not hold where a
+source that ignores case may read the folded text otherwise than Cypher does, and then the door is read
+and the graph filters: `toUpper` (Cypher makes `STRASSE` of `Straße`; write `toLower` on both sides), a
+term holding `İ` or a word-final `ς`, and a term that is blank.
+
 **Two reads of one door in one query share a request, and it carries the filters both require.** A total
 and a list over the same invoices is the usual case. The filter is sent when the two state the same
 condition, whatever variable each is written on and whatever order a list's members are in:
