@@ -1688,6 +1688,24 @@ A column has a total only when all of this holds:
 A column that is not listed has no total known to be right. To have one, group by the record's own properties, and
 return the currency beside the amount. The check costs no source call.
 
+### A figure across several similarly named records
+
+A statement that compares a name loosely (`CONTAINS`, `STARTS WITH`, `ENDS WITH`, a regular expression, with or
+without `toLower`, `toUpper`, `trim` or `coalesce(name, '')`, or an `OR` of such tests on one node) and met more than
+one record says so in `warnings`, with each record's key. Where the result is a figure that does not show the name,
+the warning leads with how many records the figure is across:
+
+> These figures are across 4 different `:Customer` records whose `name` values start with 'Acme', not for one. Do NOT
+> report them as one record's: return `name` beside them to split them, or match one name exactly.
+
+It counts the records the filter met, including one with nothing to add. A column that folds the names
+(`min(c.name) AS customer`) or that the query wrote itself (`'Acme' AS customer`) does not count as showing them. In a
+script, `kg.queryForInt` and its siblings still return the bare value, and the warning follows the script's answer.
+
+Nothing is said where the filter need not have held (`paid = false OR name CONTAINS 'Acme'`), for a node the statement
+gives no label, for a name tested inside `any(...)`, or for a figure the source computed itself, whose names were never
+read.
+
 ### A tabular view leads a query
 
 A tabular view may be the FIRST clause of a query, alone in its `MATCH`. Its body runs as it would by
