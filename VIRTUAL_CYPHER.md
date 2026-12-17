@@ -4813,6 +4813,13 @@ source that ignores case may read the folded text otherwise than Cypher does, an
 and the graph filters: `toUpper` (Cypher makes `STRASSE` of `Straße`; write `toLower` on both sides), a
 term holding `İ` or a word-final `ς`, and a term that is blank.
 
+**Any filter on a node narrows the hop after it.** A comparison the source cannot be asked — through
+`split`, a `reduce`, a list comprehension — is still applied to the node before the next hop is read,
+when it reads nothing but that node: a lookup that keeps the customer whose name, punctuation folded
+away by a `reduce`, equals the one asked, reads the subscriptions of that customer and not of every
+customer its search found. A comparison through such a function that also reads another variable of the query is
+applied by the graph after the hop, so the hop is read for every node the earlier filters kept.
+
 **Two reads of one door in one query share a request, and it carries the filters both require.** A total
 and a list over the same invoices is the usual case. The filter is sent when the two state the same
 condition, whatever variable each is written on and whatever order a list's members are in:
