@@ -4750,6 +4750,15 @@ observed by issuing a query and reading what comes back:
   call cheaper and leaves the NUMBER of calls exactly as it was; only narrowing the anchor set — or
   reaching the target through a different door — changes whether the query is refused.
 
+  The keys counted are those the rows before the hop reach, whatever else the graph holds. In
+  `WITH l ORDER BY l.revenue DESC LIMIT 3 OPTIONAL MATCH (l)-[:LEAD_OF]->(c) OPTIONAL MATCH
+  (c)-[:HAS_ORG]->(d)`, the second hop is asked about the companies those three deals reach. It is not
+  asked about every company an earlier question, or an earlier `MATCH` of the same query, left in the
+  graph. So a `LIMIT` before the hop bounds its calls, and a book larger than `maxAnchors` is answered
+  rather than refused. A node an `OPTIONAL MATCH` binds is null wherever that clause does not match, so
+  its keys are what that clause's own edges reach. A node a required `MATCH` bound is counted as that
+  `MATCH` binds it: a later optional edge never narrows it.
+
   **Declare a second door where your source offers one.** A join is one call per anchor, so a realm
   that also declares the same target keyed on something else gives a query a way in that does not
   fan out at all:
