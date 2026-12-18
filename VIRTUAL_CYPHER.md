@@ -4893,7 +4893,10 @@ written in the view's Cypher.
   listing fixes too, with the same value, is covered by the listing's entry. A validation message prints the
   key to use.
 - **Nothing has to be said about what the declaration already shows:** the slots keys and filters are bound
-  into; the arguments `paging:` names; a page size (a page that comes back full is reported); and a list of
+  into; the arguments `paging:` names; a page size (a page that comes back full is reported); the argument asking for the order
+  `orderedBy:` declares (`order: "owed desc"` beside `orderedBy: [owed DESC]`), when it is named as an order
+  (`order`, `sort`, `orderBy`, …) and names only declared order keys and directions, since an order decides
+  which records come first, never which come back, and a cap that then cuts the read is reported; a list of
   field names that holds the type's identity, or every field the producer's `project:` and `compute:` read, or
   every property the type declares; a condition that asks for both `true` and `false` of a field
   (`["active", "in", [true, false]]`); and, in an aggregate's own arguments, what it measures and groups by.
