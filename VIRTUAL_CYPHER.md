@@ -2041,7 +2041,8 @@ The `sql` kind (see §5.3) is the first source where every governance rule is en
 the statement is generated, so `expose` decides what is SELECTed (an unexposed column never
 leaves the database), `where:` predicates are part of every query, and the caps are a limit
 clause. The key column is implicitly exposed — it is the identity echo, and the caller
-already holds every key value.
+already holds every key value. A `where:` states which rows this caller may see. It is not a way to
+narrow a question: that restriction belongs in the query (§9).
 
 ```yaml
 - name: ordersByCustomerEmail
@@ -4487,7 +4488,8 @@ single rule — does it preserve node identity?
 Every view's rows are typed, whatever its shape. The host reads each `RETURN` column's type off the body
 (an aggregate, a function, an operator, a literal, or a property the world's types declare) and leaves
 `unknown` whatever the body does not settle, never a guess. A view's optional `returns: {column: type}`
-overrides inference column by column. Callers see the result as `gateway.views.<Name>(params?)`, a typed
+overrides inference column by column. A result also says which records its rows are limited to
+([README, A view's result says what it leaves out](README.md#a-views-result-says-what-it-leaves-out)). Callers see the result as `gateway.views.<Name>(params?)`, a typed
 function per view. The rules are in [README, Typed rows](README.md#typed-rows-what-a-views-columns-are).
 
 ### 8.3 Composing views
@@ -4757,7 +4759,7 @@ observed by issuing a query and reading what comes back:
     # One account's cases — one call per account.
     - { anchorLabel: CustomerAccount, relationship: HAS_CASE, keyField: accountKey,
         recordKeyField: accountKeyAsked, producer: casesByAccount }
-    # Every open case — one call for the whole desk.
+    # Every case in one status — one call for the whole desk. The status is the key, so the query states it.
     - { anchorLabel: ChatwootDesk, relationship: HAS_CASE, keyField: status,
         recordKeyField: deskStatus, producer: casesByStatus }
   ```
@@ -4811,6 +4813,70 @@ the property's would drop rows the query keeps, which is a wrong answer and not 
 is applied to the materialized graph instead, and SAID so — on `EXPLAIN`'s residual line and in the
 cost note of a read that filtered after fetching — because a filter applied after a wide fetch that
 no surface reports is the one cost a realm author cannot find.
+
+**Which records an answer covers is decided in the query, not in a producer's fixed request.** One test
+decides where a restriction goes: **could a client ever want to know that these records were left out?**
+If yes, it MUST be written in the Cypher that reads them, as a `WHERE` or an inline
+property on a declared property, and the producer declares the `pushdown:` rule that lets the source
+apply it. What a producer fixes (`args`, an aggregate's `args`, an authored query's own `WHERE`, a
+handler's own code) MUST NOT make such a restriction. It carries what leaves the set of records alone: field
+selection, order, paging to the end, an API version, the slots keys are bound into, and whatever makes
+the source return all its records. A fixed restriction is invisible: every record the request asked for
+arrived, so the read is complete, and nothing on the result says that others were never asked for. A
+caller asking a wider question gets the narrower answer as if it were the one asked for.
+
+| Could a client want to know? | Restrictions | Where it goes |
+|---|---|---|
+| **Yes**, and when unsure | Archived or deleted; won or lost; draft or void; unpaid; a time window; a top N or a cap written into the request; records dropped because a key is missing | The view's Cypher. A view that relies on one fixed in the request is rejected by validation. |
+| **Never** | The argument that only selects the record type the label already names: `is:issue` on a search that mixes issues and pull requests, behind the label `Issue` | It may stay fixed, with the reason written beside it. |
+
+<!-- LINK HERE: how a producer declares a fixed restriction and its reason, and what validation rejects
+     (branch feat/reject-opaque-filters). This is the one place in this spec that should point to it. -->
+
+- **One relationship reaches all the records, and a property tells them apart.** A relationship whose
+  name is the only statement of a filter (`HAS_OPEN_DEAL` beside `HAS_DEAL`) MUST NOT be declared:
+  declare `HAS_DEAL` and a `status` property.
+- **A source that hides records by default is asked for all of them.** Archived, deleted, closed or
+  test-mode records that a listing leaves out unless told otherwise are asked for in the fixed request,
+  and the state that hid them is a declared property.
+
+```yaml
+- name: dealsAll
+  kind: remote
+  operation: dealsSearchRead
+  records: "$[*]"
+  keyArg: context.scope
+  echoKeyAs: scopeKey
+  args:
+    # This source hides archived records unless the domain names `active`. Both values: no record is left out.
+    domain: ["|", ["active", "=", true], ["active", "=", false]]
+    fields: [name, partner_id, stage, status, active, probability, value, currency]
+  paging: { style: offset, param: offset, sizeParam: limit, size: 1000, maxPages: 50 }
+  pushdown:
+    - { property: active, op: EQUALS, argPath: domain.-, clause: ["active", "=", "{value}"] }
+    - { property: status, op: EQUALS, argPath: domain.-, clause: ["status", "=", "{value}"] }
+    - { property: status, op: IN, argPath: domain.-, clause: ["status", "in", "{values}"] }
+    - { property: probability, op: LESS_THAN, argPath: domain.-, clause: ["probability", "<", "{value}"] }
+    # A condition no operator can send, as a computed property with a rule per value.
+    - { property: hasPartner, op: EQUALS, argPath: domain.-, clause: ["partner_id", "!=", false], valuePattern: '^(true)$' }
+    - { property: hasPartner, op: EQUALS, argPath: domain.-, clause: ["partner_id", "=", false], valuePattern: '^(false)$' }
+  compute:
+    hasPartner: "r.partner_id <> false"
+```
+
+`WHERE d.active = true AND d.probability < 100 AND d.hasPartner = true` then sends all three conditions,
+and a reader of the query sees what was left out.
+
+**What cannot be sent yet.** `<>`, `NOT x IN [...]`, `IS NULL`, `IS NOT NULL` and a bare boolean
+(`WHERE d.active`) are applied by the graph after the fetch. The rows are right; the read is of every
+record, so it meets the caps above, and a count over it is not asked of the source. Write `d.active = true`,
+write the other values as an `IN`, or declare a computed property as `hasPartner` above. Moving the
+condition into `args` is not a remedy: it trades a slow right answer for a fast wrong one.
+
+**Where the source cannot take the filter, the graph applies it over all the records, or the gap is
+reported.** Saying in a description that a fixed filter is there does not make it acceptable. Where an
+endpoint only ever returns a subset, or every record cannot be read and the filter cannot be sent, the
+realm does not answer that question yet: ship no view that appears to, and report what is missing.
 
 **A producer whose source applies no filters declares `pushdown: []`.** The empty list is a
 statement and an absent key is not: without the key the engine treats every residual as a rule not
@@ -4868,7 +4934,8 @@ pushdown:
 the rule knowing how many are already present — and without moving an index an existing `keyArg`
 addresses, which inserting at the front would silently do.
 
-Inside `clause`, `{value}` is substituted into a string, and a node that **is** exactly `"{values}"`
+Inside `clause`, `{value}` is substituted into a string, a node that **is** exactly `"{value}"` takes
+the value's own type (`100` a number, `true` a boolean), and a node that **is** exactly `"{values}"`
 is replaced by the predicate's member list. The distinction matters: a set must reach the source as
 real JSON (`["status", "in", ["open", "pending"]]`), not as text that happens to look like it.
 
@@ -4975,20 +5042,23 @@ order — and an aggregate endpoint handed them answers a different question. Od
 reads the page `limit` as an upper bound and counts at most a page; its `read_group` needs a
 `groupby` that no `search_read` call may carry. Both return a plausible number. What still reaches
 the aggregate call is what scopes the QUESTION: the keys (at the capability's `keyArg`, else the
-listing's), every pushed filter at its `argPath`, and the request inputs the edge supplied. So write
-the static part of the scope — the domain's fixed conjuncts — again in `args:`, where it may differ
-from the listing's. Omit `args:` to inherit the listing's call, which is right only for an envelope
-total.
+listing's), every pushed filter at its `argPath`, and the request inputs the edge supplied. So `args:`
+repeats only the key's slot and whatever makes the source count all its records, and it restates no
+filter: the query's own `WHERE` reaches the aggregate call through the same `pushdown:` rules, and a
+condition no rule sends means the records are read instead. Omit `args:` to inherit the listing's call,
+which is right only for an envelope total.
 
 ```yaml
-- name: unpaidInvoicesByPartner
+- name: invoicesByPartner
   kind: api
   operation: invoicesSearchRead
   keyArg: "domain.0.2"
   args:
-    domain: [["partner_id", "in", []], ["state", "=", "posted"]]
-    fields: [name, partner_id, amount_residual]
+    domain: [["partner_id", "in", []]]     # the key's slot, and no filter
+    fields: [name, partner_id, state, amount_residual]
     limit: 1000
+  pushdown:
+    - { property: state, op: EQUALS, argPath: domain.-, clause: ["state", "=", "{value}"] }
   paging: { style: offset, param: offset, sizeParam: limit, size: 1000, maxPages: 50 }
   compute:
     partner_id: "CASE r.partner_id WHEN false THEN null ELSE r.partner_id[0] END"
@@ -4997,13 +5067,16 @@ total.
       of: amount_residual
       operation: invoicesReadGroup     # POST /json/2/account.move/read_group
       args:                            # no limit, no offset, no field list of the listing's
-        domain: [["partner_id", "in", []], ["state", "=", "posted"]]
+        domain: [["partner_id", "in", []]]
         fields: ["amount_residual:sum"]
         groupby: [partner_id]
       records: "$[*]"
       valueField: amount_residual
       keyField: partner_id             # the producer's compute: has already made the pair an id
 ```
+
+`WHERE i.state = 'posted' RETURN c.name, sum(i.amount_residual)` is one `read_group` call whose domain
+ends in `["state", "=", "posted"]`, appended by the rule.
 
 The aggregate's rows pass through the producer's `compute:` like its records, so a key the source
 echoes as a pair — Odoo's `[id, name]` — is attributed by the same expression that keys the records.
@@ -5250,8 +5323,8 @@ is classified and surfaced as a warning on the result:
 | `COMPARED_PROPERTY_ABSENT` | the query filters or joins on a property, and **none** of the records read for that node has a value for it. Said of a comparison in a `WHERE`, an inline pin, or a name carried through a `WITH`; not of `IS NULL`, `IS NOT NULL`, `coalesce`, or one branch of an `OR`, and not when fewer than 10 records were read | the comparison is never true, so an empty result or a **zero is not "none"**. Either the source never sends the property or none of these records has one; the query cannot tell which. Reach the same thing through a relationship or another property. An author whose source never fills a property should not declare it. |
 | `MATERIALIZATION_FAILED` | the source returned data the graph could not store | the records **exist** but are missing from the result, so an answer of "none" is definitely wrong. The fix is the engine's, not the caller's. |
 | `REDUCTION_FAILED` | an `aggregate` reduction or an `extract` call failed | the anchor's reduced or extracted records are **absent**, not empty. Retried on the next traversal. |
-| `EMPTY_NOT_KEPT` | keys of a `ttl`-cached fetch answered **empty**, and the policy declares no `negativeTtlSeconds` | a **cost note over a correct answer**, not a data warning: the empty is the real answer for those keys, and the only thing it costs is the NEXT run's call. The note names how many of how many keys, and prints the declaration that would keep them. Nothing about the rows is in doubt, so an answer carrying it is never caveated. |
-| `PUSHDOWN_VALUE_UNMATCHED` | the query's filter is named by a declared `pushdown:` rule (same property, same operator) and **no** rule sends its **value** — it fails every such rule's `valuePattern` as written and in its canonical temporal spelling. The producer's rules are judged together: a property whose values are split between rules (`'won'`/`'lost'` to one, `'open'` to another) raises nothing for a value one of them sends | a **cost note over a correct answer**: the filter was not sent, the source was read without it, and the graph applied it afterwards. The note quotes the value and the pattern, which is the form to write. Rows are right within what the read reached; a `PARTIAL_RESULT` beside it is this filter's doing, not the cap's — rewrite the value and the fetch narrows instead of the result. |
+| `EMPTY_NOT_KEPT` | keys of a `ttl`-cached fetch answered **empty**, and the policy declares no `negativeTtlSeconds` | a **cost note**, not a data warning: the source was asked for those keys and answered with nothing, and the only thing it costs is the NEXT run's call. The note names how many of how many keys, and prints the declaration that would keep them. No row is in doubt because of it. Like every cost note it speaks of what was read, and never of whether the result answers the question. |
+| `PUSHDOWN_VALUE_UNMATCHED` | the query's filter is named by a declared `pushdown:` rule (same property, same operator) and **no** rule sends its **value** — it fails every such rule's `valuePattern` as written and in its canonical temporal spelling. The producer's rules are judged together: a property whose values are split between rules (`'won'`/`'lost'` to one, `'open'` to another) raises nothing for a value one of them sends | a **cost note**: the filter was not sent, the source was read without it, and the graph applied it afterwards. The note quotes the value and the pattern, which is the form to write. The filter was applied to every record the read reached; a `PARTIAL_RESULT` beside it is this filter's doing, not the cap's — rewrite the value and the fetch narrows instead of the result. |
 
 A row is not proof of a complete answer. Rows and totals from an incomplete read are retained as
 `PARTIAL` and accompanied by an `incomplete` explanation; they are not presented as complete
