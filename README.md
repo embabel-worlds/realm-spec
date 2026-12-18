@@ -2158,6 +2158,7 @@ sources:
         WITH b, p, v ORDER BY v.verse
         RETURN p.osis AS osis, p.name AS title, collect({n: v.verse, text: v.text}) AS verses
       # urls: [https://…, https://…]     #   pages the host fetches
+      # site: https://docs.example.org/  #   a docs site, or a docs .zip URL; see "A docs site" below
     document:                            # Jinja; each record's columns are the model
       uri: "bible://kjv/{{ osis }}"      # the replace key: a stable `<scheme>://<id>`
       title: "{{ title }} (KJV)"
@@ -2181,6 +2182,28 @@ sources:
 **Records.** `from.cypher` is read on behalf of the installing user, through the same scoping as that
 user's own queries; a read the host cannot scope is a failed sync, never an unscoped one.
 `from.urls` gives one record per URL, exposed to the templates as `url`.
+
+**A docs site.** `from.site` names a project's documentation by its address, a site or a `.zip` of
+Markdown, and the host finds the pages itself. For a site it tries, in order: `<site>/docs.zip`; then
+`<site>/llms-full.txt`, one page per top-level heading; then the Markdown pages `<site>/llms.txt` links
+to on the same host; then `<site>/sitemap.xml`, reading each page's Markdown version (its
+`<link rel="alternate" type="text/markdown">`, or `<page>.md` served as `text/markdown`); and last the
+page itself. A place that is missing (404 or 410) passes to the next; any other failure stops the run, so
+nothing lands or is removed while a site is down. `<site>` is the address's folder, so `https://example.org/docs/` looks for
+`https://example.org/docs/docs.zip`. A `.zip` is read for its Markdown and plain-text files only, within
+limits on the number of files and their size; anything else in it is skipped and reported. The pages
+land as one collection under the source, each with a hash of its content as its version token, so an
+unchanged page is never re-embedded and a new release replaces the old one's pages (with `prune: true`,
+pages the release dropped are removed, only after a complete run). A page another source, or a person, already
+holds at the same address is never replaced. `site` is exclusive with `cypher`
+and `urls`, and a `document:` block is refused beside it: the pages, not templates, decide what lands.
+
+```yaml
+  - name: fornax4j-docs
+    lane: documents
+    from: { site: https://fornax4j.org }
+    sync: { trigger: scheduled, schedule: "0 0 4 * * *", prune: true }
+```
 
 **Two kinds of document.** A record renders either **text** (`document.uri` + `document.content`: the
 realm renders the content itself, under a locator in its own scheme, the same `uri` contract as
