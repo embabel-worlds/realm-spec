@@ -1614,6 +1614,98 @@ silently shortens the rows, so the documentation always shows it. `view_run`'s d
 view carries the same column types as `returns`. `gateway.view.run({name, params})` still works and
 returns untyped rows.
 
+### A view's result says what it leaves out
+
+A view run by name states on its result which records its rows are limited to. A caller asked for open and won
+deals who runs a view of open deals gets rows that are all right, and would report them as the whole answer.
+
+| field | present when | what it holds |
+|---|---|---|
+| `covers` | the view's query, or its author, restricts the rows | the query's own conditions in plain words, then the author's restricting sentences, then: these rows answer only that, get the rest from another view or a query |
+| `defaultsApplied` | a parameter with a default that says something was not passed | each one and the value it took. The final `LIMIT`'s parameter is not listed; `limitReached` reports it when it cut the rows |
+| `noExactMatch` | the view is a `finder`, it returns a column comparing a property with the text searched (`c.name = $name AS exactName`), and that column is true on no row | that nothing returned has exactly that name, and that the rows are other records |
+
+```yaml
+- name: OpenDealsByStage
+  description: The pipeline by stage. Open deals only, not won or lost.
+  cypher: |
+    MATCH (b:Book)-[:HAS_DEAL]->(d:Deal) WHERE d.status = 'open'
+    RETURN d.stage AS stage, count(d) AS deals
+```
+
+> `covers`: Only records where status is 'open'. The view's author says: Open deals only, not won or lost. These
+> rows answer only that: for anything else the question asks, run another view or a query before answering.
+
+The fields come before the rows, on an empty result too, and a door that shortens a result does not shorten
+them. A script gets them on the envelope `gateway.views.<Name>()` returns, and what the views it ran are limited
+to is said again after the script's answer. A view that restricts nothing, and whose description says so nowhere,
+has none of them.
+
+**What is read from the query.** Each condition of a `WHERE` or a property map that compares a property with a
+value, with the run's parameters filled in and the conditions of any view it is built on. `AND`, `OR`, `NOT`,
+`IN`, `CONTAINS`, `IS NULL`, `coalesce(p, value)`, case folding and dates relative to today are put in words, and
+a record with no value is accounted for: `d.status <> 'lost'` reads "status is recorded and not 'lost'". The
+conditions of an `OPTIONAL MATCH` are said of the linked records, not of the rows. A `LIMIT` before the last one
+is reported as the number of rows it keeps. Labels, relationship types and the query itself are not shown.
+
+**What is not.** A condition that cannot be put exactly (an `EXISTS`, a regular expression, a comparison with a
+computed value, a `WHERE` on an aggregate) is never approximated: the result says that the view restricts its
+rows in a way not described. Nothing is said of a record left out because a relationship reaches nothing, of a
+condition inside one column's own expression, or of a filter that is not in the query at all.
+
+**So put the filter in the Cypher.** A restriction written into a producer's fixed request arguments, or implied
+by the name of a relationship, is invisible here, and a caller is told nothing of it. Write `WHERE d.status =
+'open'` and let `pushdown:` send it to the source.
+
+### Totals: the rows added up, where they add up
+
+A result of several rows carries `totals` when its columns can be shown to add up: on a view run by name, on
+`kg_query` and on `kg_ask`. A reader who adds the rows up by hand gets it wrong beside rows that are right.
+
+```cypher
+MATCH (b:Book)-[:HAS_DEAL]->(d:Deal) WHERE d.status <> 'lost'
+RETURN d.stage AS stage, count(d) AS deals, sum(d.value) AS value
+```
+
+```json
+"totals": { "rows": 6, "counts": { "deals": 42 }, "amounts": { "value": { "GBP": 1234500.5 } } }
+```
+
+A column has a total only when all of this holds:
+
+- it is `count(x)`, `count(x.p)` or `sum(...)` of one record `x`. An average, a minimum, a distinct count,
+  `count(*)` and a rounded sum have none;
+- **every grouping key is computed from that same record.** A deal has one stage, so it is in one row. Grouped by
+  the name of a linked customer, a deal with two customers is in two rows and a total would count it twice, so
+  there is none;
+- the rows are all the groups: no `LIMIT` was reached, no `SKIP`, no `WHERE` on the aggregate, no `LIMIT` on the
+  way, and no warning that the read was short or that the rows mix several records of a similar name;
+- for a `sum`, the unit is known. The record must have exactly one property naming its unit (`currency`, `unit`,
+  and names built from them), and either the rows are grouped by it or every record of that type the query read has
+  the same one. Amounts are given per unit and never added across units. An amount whose currency is on another
+  record, or on none, has no total.
+
+A column that is not listed has no total known to be right. To have one, group by the record's own properties, and
+return the currency beside the amount. The check costs no source call.
+
+### A figure across several similarly named records
+
+A statement that compares a name loosely (`CONTAINS`, `STARTS WITH`, `ENDS WITH`, a regular expression, with or
+without `toLower`, `toUpper`, `trim` or `coalesce(name, '')`, or an `OR` of such tests on one node) and met more than
+one record says so in `warnings`, with each record's key. Where the result is a figure that does not show the name,
+the warning leads with how many records the figure is across:
+
+> These figures are across 4 different `:Customer` records whose `name` values start with 'Acme', not for one. Do NOT
+> report them as one record's: return `name` beside them to split them, or match one name exactly.
+
+It counts the records the filter met, including one with nothing to add. A column that folds the names
+(`min(c.name) AS customer`) or that the query wrote itself (`'Acme' AS customer`) does not count as showing them. In a
+script, `kg.queryForInt` and its siblings still return the bare value, and the warning follows the script's answer.
+
+Nothing is said where the filter need not have held (`paid = false OR name CONTAINS 'Acme'`), for a node the statement
+gives no label, for a name tested inside `any(...)`, or for a figure the source computed itself, whose names were never
+read.
+
 ### A tabular view leads a query
 
 A tabular view may be the FIRST clause of a query, alone in its `MATCH`. Its body runs as it would by
