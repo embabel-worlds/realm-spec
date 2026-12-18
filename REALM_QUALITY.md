@@ -321,12 +321,14 @@ status, date range, owner, company or contact, text search) and declare each one
 narrows: call it with and without the filter and see the counts differ. A source that ignores an
 unknown filter returns everything with a 200.
 
-### R12 — MUST: a producer's fixed request makes no restriction a client could want to know about. *Review.*
+### R12 — MUST: a producer's fixed request makes no restriction a client could want to know about. *Checked; the answer is for review.*
 
 Ask of every fixed value: **could a client ever want to know that these records were left out?** Archived,
 won or lost, draft or void, unpaid, a time window, a top N, a cap, records dropped for a missing key: yes.
 When unsure: yes. Never: the argument that only selects the record type the label already names; it may
-stay fixed, with the reason in a comment beside it.
+stay fixed, with the reason in the producer's
+[`restricts:`](VIRTUAL_CYPHER.md#9-caps-cost-and-diagnostics), where every other fixed value that leaves nothing out
+says `nothing`. Validation checks that each is answered, not that the answer is true: read them.
 
 *Why:* a filter in `args` is invisible. The read is complete, no warning is raised, and "all except lost"
 is answered with the open ones. Write the filter in the view's Cypher on a declared property, and declare
