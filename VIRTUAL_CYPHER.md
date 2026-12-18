@@ -5727,6 +5727,18 @@ type with no instances yet, or a derived label nothing satisfies, answers no row
 name a statement creates (`CREATE`, `MERGE`) is never judged, and property names are not judged
 this way, because a type's declared properties are not a closed list.
 
+**A name a related record holds is pointed out.** When a filter on a record's name matches no record
+named exactly the text it gives (an equality that finds nothing, or a `STARTS WITH` or `CONTAINS`
+that meets only longer names), and a type those records reach by a declared relationship has
+records with names, the answer carries a warning naming that type and relationship and the query
+that reads the name there: `MATCH (x:<Label>)-[:<REL>]->(p:<Type> {name: '<text>'})`. The question
+may name the related record (a plan, a stage) rather than the record itself. Where the related
+type's records are stored, the warning appears only when one of them is named exactly that text,
+ignoring case, and quotes it as spelled. Where they come from a source the query did not reach,
+the engine does not call the source to check, and the warning gives the same query as a
+possibility ("if '<text>' names one of those"). Either way the rows are unchanged, no source is
+called for the warning, and the query it prints runs as written.
+
 **When an answer takes longer than the asker will wait.** A cold traversal can legitimately run for
 minutes, which is longer than many callers will hold a connection open. A caller may therefore give
 a **patience budget** with its query. If the answer arrives inside that budget it is returned
