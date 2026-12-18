@@ -731,6 +731,36 @@ Several properties may carry the same `hub:` (a website and a billing email, say
 value is normalized by the spine and contributes a key. A type attaches to ONE spine this way — the
 first `hub:` names it.
 
+**A stored record names its edge from the spine with `hubEdge:`.** A fetched type is reached from the
+spine by its join, and the join names the relationship. A record stored in the world has no join, so
+the property that carries `hub:` may also carry `hubEdge: <EDGE_TYPE>`. When the host keys the spine
+from a stored record of that type, it also writes `(:<Spine>)-[:<EDGE_TYPE>]->(record)`:
+
+```yaml
+- name: CrmCompany
+  parents: [CrmAccount]
+  properties:
+    accountKey: { identity: true, hub: CustomerAccount, hubEdge: TRACKED_AS }
+```
+
+```cypher
+MATCH (a:CustomerAccount {accountKey: 'acme.com'})-[:TRACKED_AS]->(k:CrmAccount) RETURN k.name
+```
+
+What holds:
+- Each stored record gets at most one such edge to its spine node, however often it is written again.
+- A record whose `hub:` value the spine refuses (a public mail domain, an empty value) keys no
+  account and gets no edge. It is still stored.
+- `hubEdge:` on a property that keys no spine is ignored.
+- A type with `hub:` and no `hubEdge:` still keys the spine. Nothing reaches the record from it.
+- A sample record whose key already has a spine node is linked to it and changes nothing on it: no
+  name, field or key. A spine node a sample set creates takes its name from that sample.
+- Removing a sample set removes its records and their edges. A spine node that only that sample
+  data keyed is removed with them. One that anything else keyed stays.
+
+Today the host writes this for records loaded from a **sample set** only. A record stored any other
+way does not yet key its spine, so a stored realm sees the account only for its sample data.
+
 The `relationship`'s **merge key is the spine's key, not the field text** — `company`'s value is
 only the display name; the `Organization` is keyed by the contact's email **domain**. So two contacts
 on `@acme.com` share one `Organization` however they spelled "Acme", and a freemail/no-domain contact
