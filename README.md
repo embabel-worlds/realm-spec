@@ -852,6 +852,7 @@ Producers are the source-specific fetchers a `virtualJoins.producer` references,
   kind: remote
   operation: search/issues-and-pull-requests
   records: "$.items[*]"
+  # is:issue only selects the record type the label names: this search mixes issues and pull requests.
   args: { q: "is:issue {keys} {filters}" }     # {filters} ← predicate pushdown (below)
   keyTemplate: "author:{key}"     # each key → author:<k>, joined by keyJoin, into the {keys} placeholder
   paging: { style: page, size: 100, maxPages: 10 }
@@ -1025,7 +1026,7 @@ host ships no domain prompt and no model (the aggregation uses the ops-controlle
     via: RATED
     targetLabel: MovieRating
     text: "{{ title }}, rated {{ rating }}/10"   # Jinja per neighbor node → one text item for the reducer
-    where: "t.rating >= 1"       # optional extra predicate on the neighbor alias `t`
+    where: "t.rating >= 1"       # optional extra predicate on the neighbor alias `t`; no query shows it, so only what no client would want to know was left out
   reduce:
     using: synthesize            # a registered LLM aggregation
     into: summary                # the record field the reduced value lands in (a declared property on the type)
@@ -1096,6 +1097,8 @@ pushdown:
 ```
 
 So `WHERE i.html_url CONTAINS 'acme-corp/widgets'` turns `is:issue author:X {filters}` into `is:issue author:X repo:acme-corp/widgets`: one scoped search instead of fetching the author's thousands and intersecting in the graph. The mapping is declarative and source-specific; the engine knows nothing of `repo:`.
+
+**Fixed `args` make no restriction a client could want to know about.** A filter written into `args` (`status: open`, a `["state", "=", "posted"]` in a domain) is invisible to the engine and to whoever reads the query, so a wider question gets the narrower answer with nothing to say so. Write the restriction in the Cypher on a declared property and declare the rule that sends it. `args` hold field selection, order, paging, an API version, key slots, and what makes the source return everything (`state: all`, archived records included). One relationship reaches all the records; none is named for a filter. The one filter that may stay fixed is one no client would ever want to know about, such as the argument that only selects the record type the label already names, with the reason in the producer's `restricts:`, where every other fixed value is answered for too; when unsure, it goes in the Cypher. The normative rule, a worked producer and what cannot be sent yet are in [Virtual Cypher §9](VIRTUAL_CYPHER.md#9-caps-cost-and-diagnostics).
 
 **Only a LITERAL is pushed.** `run.created_at >= '2026-09-16T00:00:00Z'` renders into the source's filter; `run.created_at >= toString(datetime() - duration({days: 7}))` does not: the value is not known when the fetch is planned, so the fetch is broad and the comparison is applied in the graph. A view's declared params become literals before the query is read (VIRTUAL_CYPHER §7.6.1), which is how a windowed view gets a pushed-down window: take `since` as a parameter and let the app or the asker supply the date. A relative window ("the last 7 days") cannot be pushed by any spelling; say so in the view's description and bound the fetch with `paging.maxPages`.
 
@@ -1449,7 +1452,7 @@ Two consequences follow from the fact that a reference is an INLINE of the body,
 | `name` | yes | What it is run and matched by. A node view may NOT be named like a label the world already holds: matching that label anywhere, including inside other views, would silently come to mean "the nodes this view selects". |
 | `cypher` | yes, unless `goal` | The body. Standard Cypher, parsed by the real parser; there is no `DEFINE VIEW` statement and no subquery form. |
 | `goal` | no | In place of `cypher`: the final read query only. The world plans the views and rules that reach it, and pins the compiled statement per world. A realm ships `goal:` alone; a shipped `compiled:` or `plan:` is a validation error. See [Virtual Cypher §16.10](VIRTUAL_CYPHER.md#1610-goal-views--a-saved-answer-whose-steps-are-planned). |
-| `description` | no | What it answers, for the Views list and for a model choosing between views. |
+| `description` | no | What it answers and which records it leaves out, for the Views list and for a model choosing between views. A view with any restriction never claims to be the answer to the whole question ([REALM_QUALITY V8](REALM_QUALITY.md#7-views)). |
 | `params` | no | Declared bind values, each with a `type` (`string`, `int`, `number`, `float`, `double`, `boolean`, `date`), a `description`, and ideally a `default` so the view stays runnable bare. A param with no default must be supplied, unless it declares `required: false`: then an invocation may omit it and it is bound to `null` (so `WHERE $p IS NULL OR x.k = $p` skips the filter). An explicit `null` argument is accepted for any param: it takes the default when one is declared, and is bound as `null` otherwise. `default: null` alone does not make a param optional; declare `required: false`. One value each: a view needing a list reads it inside its own body rather than taking `IN $p`. |
 | `outputLabel` | inferred | The type a node view's rows are. **Inferred** when the body returns a single bare node variable, which is why most views never declare it. On a `materialized` view it chooses what is cached ([Virtual Cypher §8.4](VIRTUAL_CYPHER.md#84-what-a-materialized-view-caches)): with one, the member nodes, so the body must return a node of that type, and a label over a body that returns columns is an error; without one, the rows, which is right for a tabular view such as a table of judgements. A host may still require it on every materialized view; `realm-validate --host` judges a realm for such a host. |
 | `materialized` | no | `false` (default) expands the body at query time, always fresh. `true` commits the result and reads the cache until the TTL expires; the interactive query then does no producer calls at all. |
@@ -1613,6 +1616,98 @@ A view's description becomes the function's documentation, with its defaults. A 
 silently shortens the rows, so the documentation always shows it. `view_run`'s description of a
 view carries the same column types as `returns`. `gateway.view.run({name, params})` still works and
 returns untyped rows.
+
+### A view's result says what it leaves out
+
+A view run by name states on its result which records its rows are limited to. A caller asked for open and won
+deals who runs a view of open deals gets rows that are all right, and would report them as the whole answer.
+
+| field | present when | what it holds |
+|---|---|---|
+| `covers` | the view's query, or its author, restricts the rows | the query's own conditions in plain words, then the author's restricting sentences, then: these rows answer only that, get the rest from another view or a query |
+| `defaultsApplied` | a parameter with a default that says something was not passed | each one and the value it took. The final `LIMIT`'s parameter is not listed; `limitReached` reports it when it cut the rows |
+| `noExactMatch` | the view is a `finder`, it returns a column comparing a property with the text searched (`c.name = $name AS exactName`), and that column is true on no row | that nothing returned has exactly that name, and that the rows are other records |
+
+```yaml
+- name: OpenDealsByStage
+  description: The pipeline by stage. Open deals only, not won or lost.
+  cypher: |
+    MATCH (b:Book)-[:HAS_DEAL]->(d:Deal) WHERE d.status = 'open'
+    RETURN d.stage AS stage, count(d) AS deals
+```
+
+> `covers`: Only records where status is 'open'. The view's author says: Open deals only, not won or lost. These
+> rows answer only that: for anything else the question asks, run another view or a query before answering.
+
+The fields come before the rows, on an empty result too, and a door that shortens a result does not shorten
+them. A script gets them on the envelope `gateway.views.<Name>()` returns, and what the views it ran are limited
+to is said again after the script's answer. A view that restricts nothing, and whose description says so nowhere,
+has none of them.
+
+**What is read from the query.** Each condition of a `WHERE` or a property map that compares a property with a
+value, with the run's parameters filled in and the conditions of any view it is built on. `AND`, `OR`, `NOT`,
+`IN`, `CONTAINS`, `IS NULL`, `coalesce(p, value)`, case folding and dates relative to today are put in words, and
+a record with no value is accounted for: `d.status <> 'lost'` reads "status is recorded and not 'lost'". The
+conditions of an `OPTIONAL MATCH` are said of the linked records, not of the rows. A `LIMIT` before the last one
+is reported as the number of rows it keeps. Labels, relationship types and the query itself are not shown.
+
+**What is not.** A condition that cannot be put exactly (an `EXISTS`, a regular expression, a comparison with a
+computed value, a `WHERE` on an aggregate) is never approximated: the result says that the view restricts its
+rows in a way not described. Nothing is said of a record left out because a relationship reaches nothing, of a
+condition inside one column's own expression, or of a filter that is not in the query at all.
+
+**So put the filter in the Cypher.** A restriction written into a producer's fixed request arguments, or implied
+by the name of a relationship, is invisible here, and a caller is told nothing of it. Write `WHERE d.status =
+'open'` and let `pushdown:` send it to the source.
+
+### Totals: the rows added up, where they add up
+
+A result of several rows carries `totals` when its columns can be shown to add up: on a view run by name, on
+`kg_query` and on `kg_ask`. A reader who adds the rows up by hand gets it wrong beside rows that are right.
+
+```cypher
+MATCH (b:Book)-[:HAS_DEAL]->(d:Deal) WHERE d.status <> 'lost'
+RETURN d.stage AS stage, count(d) AS deals, sum(d.value) AS value
+```
+
+```json
+"totals": { "rows": 6, "counts": { "deals": 42 }, "amounts": { "value": { "GBP": 1234500.5 } } }
+```
+
+A column has a total only when all of this holds:
+
+- it is `count(x)`, `count(x.p)` or `sum(...)` of one record `x`. An average, a minimum, a distinct count,
+  `count(*)` and a rounded sum have none;
+- **every grouping key is computed from that same record.** A deal has one stage, so it is in one row. Grouped by
+  the name of a linked customer, a deal with two customers is in two rows and a total would count it twice, so
+  there is none;
+- the rows are all the groups: no `LIMIT` was reached, no `SKIP`, no `WHERE` on the aggregate, no `LIMIT` on the
+  way, and no warning that the read was short or that the rows mix several records of a similar name;
+- for a `sum`, the unit is known. The record must have exactly one property naming its unit (`currency`, `unit`,
+  and names built from them), and either the rows are grouped by it or every record of that type the query read has
+  the same one. Amounts are given per unit and never added across units. An amount whose currency is on another
+  record, or on none, has no total.
+
+A column that is not listed has no total known to be right. To have one, group by the record's own properties, and
+return the currency beside the amount. The check costs no source call.
+
+### A figure across several similarly named records
+
+A statement that compares a name loosely (`CONTAINS`, `STARTS WITH`, `ENDS WITH`, a regular expression, with or
+without `toLower`, `toUpper`, `trim` or `coalesce(name, '')`, or an `OR` of such tests on one node) and met more than
+one record says so in `warnings`, with each record's key. Where the result is a figure that does not show the name,
+the warning leads with how many records the figure is across:
+
+> These figures are across 4 different `:Customer` records whose `name` values start with 'Acme', not for one. Do NOT
+> report them as one record's: return `name` beside them to split them, or match one name exactly.
+
+It counts the records the filter met, including one with nothing to add. A column that folds the names
+(`min(c.name) AS customer`) or that the query wrote itself (`'Acme' AS customer`) does not count as showing them. In a
+script, `kg.queryForInt` and its siblings still return the bare value, and the warning follows the script's answer.
+
+Nothing is said where the filter need not have held (`paid = false OR name CONTAINS 'Acme'`), for a node the statement
+gives no label, for a name tested inside `any(...)`, or for a figure the source computed itself, whose names were never
+read.
 
 ### A tabular view leads a query
 
@@ -5249,6 +5344,12 @@ directly where reachable, invoke every view with every parameter, replay the bat
 run the adversarial questions N times each, exit nonzero on any drift. Run it after every change
 to producers, views or types; run money questions more than once. A harness that lives in the
 author's head re-verifies nothing.
+
+**Count what each view leaves out.** For every view with a restriction, read the source's unrestricted
+count as well, and assert that the view's records plus the records it leaves out, by reason, equal it. A
+view that matches the source's own filtered figure proves only that both applied the same filter. Add a
+question to `questions.yml` whose scope is wider than the view's ("all deals except lost" against a view of
+open deals): the answer must cover the wider set, or say that it does not.
 
 Scope the view sweep to THIS realm's own views: a world carries other realms' and the host's
 too, and a harness that fails on a neighbour's defect is a harness people learn to ignore.

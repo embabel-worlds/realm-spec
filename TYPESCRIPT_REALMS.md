@@ -239,7 +239,7 @@ A handler is a named verb in a namespace. Every other part of the realm names it
 handlers: {
   incidents: {
     namespace: "oncall",
-    description: "Unresolved incidents for a batch of services, a page at a time.",
+    description: "Incidents in every status for a batch of services, a page at a time.",
     input: {
       type: "object",
       properties: {
@@ -1204,6 +1204,9 @@ filter on.** A filter left undeclared makes the handler fetch every record the k
 the answer is identical, so nothing tells you it happened. Where the host shows query
 diagnostics, they name the arguments that reached the handler on each call; a filter missing
 from that list is the next rule to declare. See the [pushdown profile](HOSTED_EXECUTION.md#captured-producer-pushdown-profile).
+A handler MUST NOT apply a filter the query did not ask for: "unresolved only" in the handler is
+invisible to every query over the edge. Return every record for the keys, with `status` on each, and
+let the query state the filter ([Virtual Cypher §9](VIRTUAL_CYPHER.md#9-caps-cost-and-diagnostics)).
 
 **Names and arguments.** The producer's key is `[a-z][a-z0-9._-]{0,63}`. `keyArgument`, every
 join field and every pushdown `property` are identifiers, `[A-Za-z_][A-Za-z0-9_]{0,63}`.

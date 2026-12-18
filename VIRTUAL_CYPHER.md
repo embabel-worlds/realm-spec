@@ -2043,7 +2043,8 @@ The `sql` kind (see §5.3) is the first source where every governance rule is en
 the statement is generated, so `expose` decides what is SELECTed (an unexposed column never
 leaves the database), `where:` predicates are part of every query, and the caps are a limit
 clause. The key column is implicitly exposed — it is the identity echo, and the caller
-already holds every key value.
+already holds every key value. A `where:` states which rows this caller may see. It is not a way to
+narrow a question: that restriction belongs in the query (§9).
 
 ```yaml
 - name: ordersByCustomerEmail
@@ -4489,7 +4490,8 @@ single rule — does it preserve node identity?
 Every view's rows are typed, whatever its shape. The host reads each `RETURN` column's type off the body
 (an aggregate, a function, an operator, a literal, or a property the world's types declare) and leaves
 `unknown` whatever the body does not settle, never a guess. A view's optional `returns: {column: type}`
-overrides inference column by column. Callers see the result as `gateway.views.<Name>(params?)`, a typed
+overrides inference column by column. A result also says which records its rows are limited to
+([README, A view's result says what it leaves out](README.md#a-views-result-says-what-it-leaves-out)). Callers see the result as `gateway.views.<Name>(params?)`, a typed
 function per view. The rules are in [README, Typed rows](README.md#typed-rows-what-a-views-columns-are).
 
 ### 8.3 Composing views
@@ -4768,7 +4770,7 @@ observed by issuing a query and reading what comes back:
     # One account's cases — one call per account.
     - { anchorLabel: CustomerAccount, relationship: HAS_CASE, keyField: accountKey,
         recordKeyField: accountKeyAsked, producer: casesByAccount }
-    # Every open case — one call for the whole desk.
+    # Every case in one status — one call for the whole desk. The status is the key, so the query states it.
     - { anchorLabel: ChatwootDesk, relationship: HAS_CASE, keyField: status,
         recordKeyField: deskStatus, producer: casesByStatus }
   ```
@@ -4845,6 +4847,139 @@ is applied to the materialized graph instead, and SAID so — on `EXPLAIN`'s res
 cost note of a read that filtered after fetching — because a filter applied after a wide fetch that
 no surface reports is the one cost a realm author cannot find.
 
+**Which records an answer covers is decided in the query, not in a producer's fixed request.** One test
+decides where a restriction goes: **could a client ever want to know that these records were left out?**
+If yes, it MUST be written in the Cypher that reads them, as a `WHERE` or an inline
+property on a declared property, and the producer declares the `pushdown:` rule that lets the source
+apply it. What a producer fixes (`args`, an aggregate's `args`, an authored query's own `WHERE`, a
+handler's own code) MUST NOT make such a restriction. It carries what leaves the set of records alone: field
+selection, order, paging to the end, an API version, the slots keys are bound into, and whatever makes
+the source return all its records. A fixed restriction is invisible: every record the request asked for
+arrived, so the read is complete, and nothing on the result says that others were never asked for. A
+caller asking a wider question gets the narrower answer as if it were the one asked for.
+
+| Could a client want to know? | Restrictions | Where it goes |
+|---|---|---|
+| **Yes**, and when unsure | Archived or deleted; won or lost; draft or void; unpaid; a time window; a top N or a cap written into the request; records dropped because a key is missing | The view's Cypher. A view that relies on one fixed in the request is rejected by validation. |
+| **Never** | The argument that only selects the record type the label already names: `is:issue` on a search that mixes issues and pull requests, behind the label `Issue` | It may stay fixed, with the reason in the producer's `restricts:` (below). |
+
+**A producer says what each value it fixes does: `restricts:`.** The engine cannot know what an argument
+means to its source, so the author says, and silence is not an answer. `restricts:` is a map from the
+fixed value to one of two things:
+
+```yaml
+- name: issuesByRepo
+  kind: remote
+  operation: search/issues-and-pull-requests
+  keyTemplate: "repo:{key}"
+  args: { q: "is:issue {keys} {filters}", sort: updated, per_page: 100 }
+  restricts:
+    q: "is:issue leaves out pull requests, which are not what the label Issue names"   # a reason
+    sort: nothing                                                                      # leaves no record out
+```
+
+| `restricts:` says | It means |
+|---|---|
+| `nothing` | Every record of the type that the source holds for the key can still come back. |
+| a reason, in a phrase (three words or more) | It leaves records out, and no client would ever want to know. The words say why. |
+| anything else, or no entry | The question has not been answered. |
+
+There is no way to say "it leaves records out that a client might want, and that is fine". Such a filter is
+written in the view's Cypher.
+
+- **The key is the value's place in the producer**, as a dotted path in the form `keyArg` uses: `state`,
+  `box.kind`, `domain.1` for the second condition of a list of conditions (each is answered for on its own,
+  so a condition added later is asked about). An aggregate's own argument is `aggregates.0.domain.1`; one the
+  listing fixes too, with the same value, is covered by the listing's entry. A validation message prints the
+  key to use.
+- **Nothing has to be said about what the declaration already shows:** the slots keys and filters are bound
+  into; the arguments `paging:` names; a page size (a page that comes back full is reported); and a list of
+  field names that holds the type's identity, or every field the producer's `project:` and `compute:` read, or
+  every property the type declares; a condition that asks for both `true` and `false` of a field
+  (`["active", "in", [true, false]]`); and, in an aggregate's own arguments, what it measures and groups by.
+- **A source that leaves records out by default** sends nothing the engine could find. Declare it under the
+  name of the parameter that would change it, or a name of your own: `restricts: { state: "…" }` on a producer
+  that does not send `state`. An entry with no value (`state:`) is the question, not yet answered: a learned
+  API producer carries one for each optional parameter whose documentation states a default or lists its
+  values.
+- **What the query itself sets needs no answer.** A request input given on the edge
+  (`{realm: {state: 'all'}}`), or a `WHERE` on a property whose `pushdown:` rule writes over that argument, is
+  in the Cypher for a reader to see.
+
+| Kind | What may need an entry |
+|---|---|
+| `remote`, `remote-search` | each value in `args`, `keyTemplate` when it holds more than the key, a `records:` path with a filter, a slice or a final index, an aggregate's own `args` |
+| `sql` | `select.N`, each constant condition and row cap of an authored `select:`; a governed table's `where`; a procedure's constant arguments |
+| `cypher`, `sparql` | `query.N`, each constant condition, constant pattern and row cap |
+| `graphql` | `query.<argument>`, each argument given a literal |
+| `elasticsearch` | `aggregate.filter.N` |
+| `tabular`, `feed` | `url.<parameter>`, each constant parameter of the URL |
+| `files` | `include` other than everything, `exclude`, `require.<field>` |
+| `aggregate`, `extract` | `collect.where`, and `collect.cypher.N` |
+| `git`, `maven`, `source-tree` | `sinceDays` (its default too), `scopes`, `languages` |
+
+**What is rejected.** A view is refused when its statement reaches a producer with an unanswered value: by
+an edge, a bare label, a parent label, a rule set's conclusion, a spine, an aggregate edge's gathering, or
+through another view. The refusal names the view, the edge, the producer and the value, and gives the
+condition to write, the rule that sends it and the entry that answers.
+
+| Where | What happens |
+|---|---|
+| A realm being written, validated, published or promoted from a learned source | The view is an error. A producer with an unanswered value that no view reads is a warning. |
+| A realm already installed | The view still answers. The realm's status carries a note, and each result carries `RESTRICTED_AT_SOURCE`. A host may be set to leave such views out instead. |
+| An ad hoc query over such a producer | The rows, with `RESTRICTED_AT_SOURCE`: the answer covers only what the request asks for. |
+
+**What cannot be seen.** A wrong entry is believed. A handler's own code, an operation that only ever lists
+open records, a database view, an index alias and an undocumented default send nothing to find: declare them.
+Compare the source's own unfiltered count with the producer's to check.
+
+- **One relationship reaches all the records, and a property tells them apart.** A relationship whose
+  name is the only statement of a filter (`HAS_OPEN_DEAL` beside `HAS_DEAL`) MUST NOT be declared:
+  declare `HAS_DEAL` and a `status` property.
+- **A source that hides records by default is asked for all of them.** Archived, deleted, closed or
+  test-mode records that a listing leaves out unless told otherwise are asked for in the fixed request,
+  and the state that hid them is a declared property.
+
+```yaml
+- name: dealsAll
+  kind: remote
+  operation: dealsSearchRead
+  records: "$[*]"
+  keyArg: context.scope
+  echoKeyAs: scopeKey
+  args:
+    # This source hides archived records unless the domain names `active`. Both values: no record is left out.
+    domain: ["|", ["active", "=", true], ["active", "=", false]]
+    fields: [name, partner_id, stage, status, active, probability, value, currency]
+  restricts: { domain.1: nothing, domain.2: nothing }   # either value of `active` is asked for, so both together;
+                                                        # written `["active", "in", [true, false]]` it needs no entry
+  paging: { style: offset, param: offset, sizeParam: limit, size: 1000, maxPages: 50 }
+  pushdown:
+    - { property: active, op: EQUALS, argPath: domain.-, clause: ["active", "=", "{value}"] }
+    - { property: status, op: EQUALS, argPath: domain.-, clause: ["status", "=", "{value}"] }
+    - { property: status, op: IN, argPath: domain.-, clause: ["status", "in", "{values}"] }
+    - { property: probability, op: LESS_THAN, argPath: domain.-, clause: ["probability", "<", "{value}"] }
+    # A condition no operator can send, as a computed property with a rule per value.
+    - { property: hasPartner, op: EQUALS, argPath: domain.-, clause: ["partner_id", "!=", false], valuePattern: '^(true)$' }
+    - { property: hasPartner, op: EQUALS, argPath: domain.-, clause: ["partner_id", "=", false], valuePattern: '^(false)$' }
+  compute:
+    hasPartner: "r.partner_id <> false"
+```
+
+`WHERE d.active = true AND d.probability < 100 AND d.hasPartner = true` then sends all three conditions,
+and a reader of the query sees what was left out.
+
+**What cannot be sent yet.** `<>`, `NOT x IN [...]`, `IS NULL`, `IS NOT NULL` and a bare boolean
+(`WHERE d.active`) are applied by the graph after the fetch. The rows are right; the read is of every
+record, so it meets the caps above, and a count over it is not asked of the source. Write `d.active = true`,
+write the other values as an `IN`, or declare a computed property as `hasPartner` above. Moving the
+condition into `args` is not a remedy: it trades a slow right answer for a fast wrong one.
+
+**Where the source cannot take the filter, the graph applies it over all the records, or the gap is
+reported.** Saying in a description that a fixed filter is there does not make it acceptable. Where an
+endpoint only ever returns a subset, or every record cannot be read and the filter cannot be sent, the
+realm does not answer that question yet: ship no view that appears to, and report what is missing.
+
 **A producer whose source applies no filters declares `pushdown: []`.** The empty list is a
 statement and an absent key is not: without the key the engine treats every residual as a rule not
 yet written — a load warning, a cost note with advice on each read of 25 records or more, and an
@@ -4901,7 +5036,8 @@ pushdown:
 the rule knowing how many are already present — and without moving an index an existing `keyArg`
 addresses, which inserting at the front would silently do.
 
-Inside `clause`, `{value}` is substituted into a string, and a node that **is** exactly `"{values}"`
+Inside `clause`, `{value}` is substituted into a string, a node that **is** exactly `"{value}"` takes
+the value's own type (`100` a number, `true` a boolean), and a node that **is** exactly `"{values}"`
 is replaced by the predicate's member list. The distinction matters: a set must reach the source as
 real JSON (`["status", "in", ["open", "pending"]]`), not as text that happens to look like it.
 
@@ -5018,20 +5154,23 @@ order — and an aggregate endpoint handed them answers a different question. Od
 reads the page `limit` as an upper bound and counts at most a page; its `read_group` needs a
 `groupby` that no `search_read` call may carry. Both return a plausible number. What still reaches
 the aggregate call is what scopes the QUESTION: the keys (at the capability's `keyArg`, else the
-listing's), every pushed filter at its `argPath`, and the request inputs the edge supplied. So write
-the static part of the scope — the domain's fixed conjuncts — again in `args:`, where it may differ
-from the listing's. Omit `args:` to inherit the listing's call, which is right only for an envelope
-total.
+listing's), every pushed filter at its `argPath`, and the request inputs the edge supplied. So `args:`
+repeats only the key's slot and whatever makes the source count all its records, and it restates no
+filter: the query's own `WHERE` reaches the aggregate call through the same `pushdown:` rules, and a
+condition no rule sends means the records are read instead. Omit `args:` to inherit the listing's call,
+which is right only for an envelope total.
 
 ```yaml
-- name: unpaidInvoicesByPartner
+- name: invoicesByPartner
   kind: api
   operation: invoicesSearchRead
   keyArg: "domain.0.2"
   args:
-    domain: [["partner_id", "in", []], ["state", "=", "posted"]]
-    fields: [name, partner_id, amount_residual]
+    domain: [["partner_id", "in", []]]     # the key's slot, and no filter
+    fields: [name, partner_id, state, amount_residual]
     limit: 1000
+  pushdown:
+    - { property: state, op: EQUALS, argPath: domain.-, clause: ["state", "=", "{value}"] }
   paging: { style: offset, param: offset, sizeParam: limit, size: 1000, maxPages: 50 }
   compute:
     partner_id: "CASE r.partner_id WHEN false THEN null ELSE r.partner_id[0] END"
@@ -5040,13 +5179,16 @@ total.
       of: amount_residual
       operation: invoicesReadGroup     # POST /json/2/account.move/read_group
       args:                            # no limit, no offset, no field list of the listing's
-        domain: [["partner_id", "in", []], ["state", "=", "posted"]]
+        domain: [["partner_id", "in", []]]
         fields: ["amount_residual:sum"]
         groupby: [partner_id]
       records: "$[*]"
       valueField: amount_residual
       keyField: partner_id             # the producer's compute: has already made the pair an id
 ```
+
+`WHERE i.state = 'posted' RETURN c.name, sum(i.amount_residual)` is one `read_group` call whose domain
+ends in `["state", "=", "posted"]`, appended by the rule.
 
 The aggregate's rows pass through the producer's `compute:` like its records, so a key the source
 echoes as a pair — Odoo's `[id, name]` — is attributed by the same expression that keys the records.
@@ -5281,6 +5423,7 @@ is classified and surfaced as a warning on the result:
 | `PRODUCER_ERROR` (`RATE_LIMITED`) | the source throttled the call (an HTTP 429) | the source is up and the credentials are fine — the result is **unanswered, not empty**. Ask again shortly, or pin a specific entity so fewer calls are needed. Never "reconnect". |
 | `PRODUCER_ERROR` (`AUTH_EXPIRED`) | a 401 / "token expired" / `EXPIRED_AUTHENTICATION` | the OAuth token has **expired** — reconnect to refresh. The empty result is because the source rejected the call. |
 | `PARTIAL_RESULT` (`TRUNCATED`) | pagination hit its page cap (`maxPages`, or up to twice that when page one reported the total) with a still-full last page; a call budget ran out mid-fan-out; a join's `maxFanoutTotal` held part of what a fetch answered out of the graph; a declared floor or gate dropped records | the fetch **succeeded but is incomplete** — the source has more. *Not* a failure. The detail says which cause, because the fixes differ: raise the cap, narrow the anchor set, or simply ask again (a budgeted run keeps its completed work and resumes rather than restarting). |
+| `RESTRICTED_AT_SOURCE` | the producer's request fixes a value its author has not answered for in `restricts:`, and the query does not set it | the rows are real and **may not be all there is**: a list, a count or an empty result covers only what that request asks for. A query that sets that value itself lifts it; otherwise the realm's author answers for it, or moves it into Cypher. |
 | `PARTIAL_RESULT` (`TRUNCATED`) | a `singlePage` producer (one whose listing declares paging it cannot walk) returned any records | the source **may have more**: the producer cannot tell the API's default first page from the whole listing, so the warning appears even when nothing is missing. Raising `maxPages` or asking again cannot change it; declare `paging:` so the listing can be walked, or read a listing that returns its whole collection. |
 | `PARTIAL_RESULT` (`NOT_FOUND`) | the source answered a definitive 404 for one key of a fan-out | that key **does not exist** — as opposed to "we could not find out", which is `FETCH_FAILURE`. The answer is short by exactly the named keys; the source is not down, and the other keys' rows are good. |
 | `PARTIAL_RESULT` (`DERIVED_LOWER_BOUND`) | a DERIVE rule set concluded while the facts its rules read were themselves incomplete (another diagnostic fired, or a demand went unmet) | membership and any aggregate over it are a **lower bound, not a total**. The fixpoint is correct over what was materialized and says nothing about what was not — a rule body cannot fetch (§13.6). Not a failure, and not "nothing was derived". |
@@ -5296,8 +5439,8 @@ is classified and surfaced as a warning on the result:
 | `COMPARED_PROPERTY_ABSENT` | the query filters or joins on a property, and **none** of the records read for that node has a value for it. Said of a comparison in a `WHERE`, an inline pin, or a name carried through a `WITH`; not of `IS NULL`, `IS NOT NULL`, `coalesce`, or one branch of an `OR`, and not when fewer than 10 records were read | the comparison is never true, so an empty result or a **zero is not "none"**. Either the source never sends the property or none of these records has one; the query cannot tell which. Reach the same thing through a relationship or another property. An author whose source never fills a property should not declare it. |
 | `MATERIALIZATION_FAILED` | the source returned data the graph could not store | the records **exist** but are missing from the result, so an answer of "none" is definitely wrong. The fix is the engine's, not the caller's. |
 | `REDUCTION_FAILED` | an `aggregate` reduction or an `extract` call failed | the anchor's reduced or extracted records are **absent**, not empty. Retried on the next traversal. |
-| `EMPTY_NOT_KEPT` | keys of a `ttl`-cached fetch answered **empty**, and the policy declares no `negativeTtlSeconds` | a **cost note over a correct answer**, not a data warning: the empty is the real answer for those keys, and the only thing it costs is the NEXT run's call. The note names how many of how many keys, and prints the declaration that would keep them. Nothing about the rows is in doubt, so an answer carrying it is never caveated. |
-| `PUSHDOWN_VALUE_UNMATCHED` | the query's filter is named by a declared `pushdown:` rule (same property, same operator) and **no** rule sends its **value** — it fails every such rule's `valuePattern` as written and in its canonical temporal spelling. The producer's rules are judged together: a property whose values are split between rules (`'won'`/`'lost'` to one, `'open'` to another) raises nothing for a value one of them sends | a **cost note over a correct answer**: the filter was not sent, the source was read without it, and the graph applied it afterwards. The note quotes the value and the pattern, which is the form to write. Rows are right within what the read reached; a `PARTIAL_RESULT` beside it is this filter's doing, not the cap's — rewrite the value and the fetch narrows instead of the result. |
+| `EMPTY_NOT_KEPT` | keys of a `ttl`-cached fetch answered **empty**, and the policy declares no `negativeTtlSeconds` | a **cost note**, not a data warning: the source was asked for those keys and answered with nothing, and the only thing it costs is the NEXT run's call. The note names how many of how many keys, and prints the declaration that would keep them. No row is in doubt because of it. Like every cost note it speaks of what was read, and never of whether the result answers the question. |
+| `PUSHDOWN_VALUE_UNMATCHED` | the query's filter is named by a declared `pushdown:` rule (same property, same operator) and **no** rule sends its **value** — it fails every such rule's `valuePattern` as written and in its canonical temporal spelling. The producer's rules are judged together: a property whose values are split between rules (`'won'`/`'lost'` to one, `'open'` to another) raises nothing for a value one of them sends | a **cost note**: the filter was not sent, the source was read without it, and the graph applied it afterwards. The note quotes the value and the pattern, which is the form to write. The filter was applied to every record the read reached; a `PARTIAL_RESULT` beside it is this filter's doing, not the cap's — rewrite the value and the fetch narrows instead of the result. |
 
 A row is not proof of a complete answer. Rows and totals from an incomplete read are retained as
 `PARTIAL` and accompanied by an `incomplete` explanation; they are not presented as complete
@@ -6901,7 +7044,8 @@ Guarantees and limits:
 
 ## 17. The activity log — what was called, and what it cost
 
-Every call of a tool and every model call the host makes is kept as data, queryable like anything else. Nothing
+Every call of a tool, every model call and every embedding call the host makes is kept as data, with the build,
+realms and settings it ran under, queryable like anything else. Nothing
 has to be declared for it, and each person sees only their own: another person's query reads none of it.
 
 The log is **infrastructure data** (§15.6): a routine the appliance runs and an administrator read it as described
@@ -6923,14 +7067,40 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 | `door` | how it arrived: `mcp`, `rest`, `script` (a code-mode script's call), `routine`, `realm` (a realm's own verb) or `host` |
 | `outcome` | `ok`, `error` or `refused` |
 | `error` | what the caller was told, at most 800 characters |
+| `errorKind` | what kind of failure it was, when that is known apart from its text: the type of fault, or `status-` and the status the call was answered with. Absent for `ok` and for a failure known only by what it said |
 | `arguments` | the arguments as JSON text, at most 4 KB |
 | `resultChars`, `rowCount` | the answer's full length, and how many rows it carried when it said |
 | `resultPreview` | the start of the answer, at most 4 KB |
 | `correlationId` | the request's correlation id, when it had one |
 | `runId` | the script run it started, for a call that ran a script |
+| `traceId`, `spanId`, `parentSpanId` | the trace the call was part of, its own step in it, and the step it was made inside (§17.5) |
 
 **`ModelCall`** is one call of a language model made by the host: `id`, `at`, `model`, `provider`, `inputTokens`,
-`outputTokens`, `cost` (USD), `durationMs`, `promptId`, `agentName`, `callId`.
+`outputTokens`, `cost` (USD), `durationMs`, `promptId`, `agentName`, `callId`, `traceId`, `outcome` (`ok`, or `error` for a call
+that failed after its prompt was sent, with no tokens and no cost) and `error` (what a failed call said, at most 800
+characters).
+
+**`EmbeddingCall`** is one call of an embedding model made by the host. It says how much was embedded and never what.
+
+| Property | What it holds |
+|---|---|
+| `id`, `at`, `model`, `provider` | its id, when it was made, and which model |
+| `texts`, `chars` | how many texts were embedded, and their total length in characters |
+| `tokens`, `tokensEstimated` | the tokens they came to; `tokensEstimated` is true when that is an estimate from their length and not the provider's count |
+| `durationMs` | how long the call took, any wait for a turn at the model included |
+| `callId`, `traceId` | the tool call it was made for, and the trace it was part of |
+
+**`HostConfiguration`** is what the host was when a call ran. There is one for each distinct configuration a person's
+calls ran under, so two calls joined to the same one ran under the same build, realms and switches.
+
+| Property | What it holds |
+|---|---|
+| `fingerprint` | equal for the same build, realms, planner and switches, and different when any of them differs |
+| `firstSeenAt` | when a call first ran under it |
+| `commit`, `version` | the running build |
+| `planner` | which query planner is in force: `full` or `simple` |
+| `realms` | the realms in force in the caller's world, each `name@version`, with `+commit` for a realm installed from a git checkout. A realm held back for an unmet requirement is not among them |
+| `switches`, `switchesJson` | the switches set to other than their defaults, as a list of `name=value` and as a JSON object |
 
 **Relationships.**
 
@@ -6938,6 +7108,8 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 (:ToolSession)-[:MADE]->(:ToolCall)
 (:ToolCall)-[:CALLED]->(:ToolCall)      a call made while another ran, such as a script's
 (:ToolCall)-[:USED]->(:ModelCall)       a model call made for that tool call
+(:ToolCall)-[:EMBEDDED]->(:EmbeddingCall)  an embedding call made for that tool call
+(:ToolCall)-[:RAN_UNDER]->(:HostConfiguration)   and the same from ModelCall and EmbeddingCall
 (:ToolCall)-[:ASKED]->(:GoalRequest)    the request a goal call put (§16.12)
 ```
 
@@ -6952,13 +7124,28 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
   data (`key`, `keys`, `accountKey`) and counts such as `inputTokens` are kept as they were sent.
 - **`arguments` and `resultPreview` are previews**: evidence of what was sent and returned, never the whole value.
   A query's statement is in `arguments`; read into either with `embabel.json.get` (§18).
+- **A configuration holds no credential.** `switches` holds only settings from a fixed list of the appliance's own
+  on/off switches and a few named ones, and a value only when it is `true` or `false`, a whole number, or one of the
+  words that switch may take. A listed switch set to anything else reads `(not shown)`. No address, path, key or free
+  text is ever in it.
+- **A call names the configuration in force when it ended.** A realm installed, updated or removed changes the
+  configuration of the calls that follow, never of those already made.
+- **An embedding call is never a `ModelCall`.** Counts and cost totals over `ModelCall` are of language models only.
 - **Recording never changes a call.** It does not delay or fail one; under load a record may be missing. Treat
   counts as a floor.
 
 ### 17.3 Limits
 
 - A model call is linked to its tool call when the host can tell which call it was made for; otherwise it is kept
-  unlinked, still its owner's. Embedding calls are not recorded, nor is a model call whose provider reports no usage.
+  unlinked, still its owner's. A model call whose provider reports no usage is not recorded.
+  A call that failed after its prompt was sent is recorded with `outcome` `error`; a failure after the model answered
+  (a reply that would not parse) is not a call of its own.
+- An embedding call is recorded when it returns: one that fails is not. One made for nobody in particular, such as the
+  appliance indexing documents in the background, is not recorded. `tokens` is usually an estimate; `tokensEstimated`
+  says when.
+- `switches` lists what differs from the default the appliance ships with. A world's own configuration is not in it.
+  A realm changed in place without a commit or a new version does not change `realms`.
+- A `HostConfiguration` is removed once it is older than the retention period and no remaining call ran under it.
 - The model that drives an outside client is not the host's and is not recorded: only what the host itself calls.
 - A call made by an app is recorded with door `rest`. A call answered by a named agent, and the calls a chat turn
   makes for itself, are not recorded.
@@ -6970,10 +7157,107 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 - Records older than `assistant.tool-calls.retention-days` (default 30) are removed; a session goes once its latest
   call does. `assistant.tool-calls.record: false` turns recording off, and the labels then hold nothing new. The
   log holds the caller's own arguments and answers, so a deployment that must not keep those switches it off.
-- A world or realm that declares its own `ToolSession`, `ToolCall` or `ModelCall` type keeps its own; the host's are
-  then `(:Embabel:ToolCall)` and so on.
+- A world or realm that declares its own `ToolSession`, `ToolCall`, `ModelCall`, `EmbeddingCall` or
+  `HostConfiguration` type keeps its own; the host's are then `(:Embabel:ToolCall)` and so on.
 
-### 17.4 Worked examples
+### 17.4 Full texts: what each model was sent and replied
+
+Off by default. Where an administrator sets `assistant.tool-calls.texts: on`, the log also keeps the whole text of
+what each model was sent and what it replied, and of what each tool was called with, what it returned and what the
+caller was sent. The rest of the log is the same either way.
+
+**`TextUse`** is one use of a text, kept with the record: `role` (`system`, `user`, `assistant`, `tool`,
+`tool-definitions`, `arguments` or `result`), `position` (its place in a prompt, from 0; the tool definitions offered
+to the model come after the messages), `chars`, `preview` (the first 300 characters), `template` and `templateVersion`
+(the prompt template that produced the text, when known), `day`, `at`, `textKey`, `state`, `capturedFrom` and
+`traceId` (the trace id of the call it belongs to).
+
+**`LoggedText`** is the whole text: `textKey`, `text`. It is fetched when a query reaches it, and only its owner reads
+it.
+
+```
+(:ModelCall)-[:SENT]->(:TextUse)       a message of the prompt, in order of position
+(:ModelCall)-[:REPLIED]->(:TextUse)    the reply
+(:ToolCall)-[:CALLED_WITH]->(:TextUse) the arguments
+(:ToolCall)-[:RETURNED]->(:TextUse)    what the tool returned
+(:ToolCall)-[:DELIVERED]->(:TextUse)   what the caller was sent
+(:TextUse)-[:HAS_TEXT]->(:LoggedText)  the whole text
+```
+
+**`state`** says whether the whole text was kept:
+
+| `state` | Meaning |
+|---|---|
+| `full` | the text as it was sent |
+| `parsed` | a final reply as the platform parsed it into its result, not the model's own words |
+| `redacted` | secrets were removed, as for `arguments` (§17.2), so it is no longer exactly what was sent |
+| `cut` | longer than the limit (`assistant.tool-calls.text-limit`, 1 MB); the text is its start, `chars` its whole length |
+| `dropped` | not kept: the log was behind, or its store failed |
+| `expired` | kept, and since removed by retention |
+| `withheld` | the call read the log's own texts, so what it returned is not copied |
+
+**`capturedFrom`** says where a text was read: `prompt` (the message as sent), `next-prompt` (a reply inside a tool
+loop, read from the next prompt, which repeats it), `response` (the final reply as the platform returned it) or `door`
+(a tool call's text).
+
+**Guarantees.**
+
+- **From the log alone a prompt is rebuilt as it was sent**: every message, in order, with its role, and the tools
+  offered. A message that asked for tools is a JSON object, `{"text", "toolCalls": [{"id", "name", "arguments"}]}`; a
+  tool message is a JSON array, `[{"id", "name", "response"}]`; the tool definitions are a JSON array of `{"name",
+  "description", "inputSchema"}`. Every other message is its text, exactly.
+- **Each round trip is its own `ModelCall`**, with its own prompt and reply, also when the same prompt runs twice at
+  once.
+- **Equal texts have equal `textKey` hashes** (the part after the `/`), so a repeated message can be found; a key does
+  not reveal or confirm the text.
+- **A text is its owner's alone.** Two people sending the same text each have their own; a key copied from another
+  person's record reads nothing; deleting one person's texts leaves everyone else's.
+- **No row for a text that is not kept.** `LoggedText` returns nothing for a use whose `state` is `dropped`,
+  `expired` or `withheld`; the state says why.
+- **Reading the log does not copy it.** A call that read `LoggedText` keeps no part of what it returned: its
+  `resultPreview` says it was withheld, and its result's uses are `withheld`.
+- **Keeping texts never changes a call**, unless an administrator sets `assistant.tool-calls.on-overflow: wait`, for
+  test and benchmark installations, which then wait for the log rather than drop a record.
+
+**Limits.**
+
+- A reply inside a tool loop is read from the next prompt, and the final reply is the platform's parsed result
+  (`state` `parsed`); for a reply of text the two are the same words. A model's reasoning is not kept.
+- A model call whose provider reports no usage is not recorded, so neither are its texts.
+- `template` is set only when the message is exactly what a template the platform rendered produced; anything else
+  has none.
+- Media attached to a message is not kept; its text is.
+- A text filter (`t.text CONTAINS …`) runs over the texts the rest of the query leaves. A query that reaches more
+  texts than the engine reads at once is refused with the number, like any fetched node (§9); narrow it by the
+  `TextUse` or the call first: a day, a role, a model, a tool.
+- Texts are kept `assistant.tool-calls.text-retention-days` (default 7) by whole days, by UTC: with 7, the texts of
+  the 10th go on the 17th. Their uses stay, `expired`, until the call they belong to goes.
+
+What each model was sent on a day, message by message:
+
+```cypher
+MATCH (m:ModelCall)-[:SENT]->(u:TextUse)-[:HAS_TEXT]->(t:LoggedText)
+WHERE m.at >= datetime('2026-12-17T00:00:00Z') AND m.at < datetime('2026-12-18T00:00:00Z')
+RETURN m.at AS at, m.id AS call, m.model AS model, u.position AS position, u.role AS role, u.state AS state, t.text AS text
+ORDER BY at, call, position
+```
+
+What each model replied, and whether it is the model's own text:
+
+```cypher
+MATCH (m:ModelCall)-[:REPLIED]->(u:TextUse)-[:HAS_TEXT]->(t:LoggedText)
+RETURN m.at AS at, m.model AS model, u.capturedFrom AS capturedFrom, u.state AS state, t.text AS reply
+ORDER BY at
+```
+
+What the caller was sent in a session's last call:
+
+```cypher
+MATCH (s:ToolSession {sessionId: $session})-[:MADE]->(c:ToolCall)-[:DELIVERED]->(:TextUse)-[:HAS_TEXT]->(t:LoggedText)
+RETURN c.seq AS seq, c.tool AS tool, t.text AS sent ORDER BY seq DESC LIMIT 1
+```
+
+### 17.5 Worked examples
 
 What each session did, in order:
 
@@ -7006,6 +7290,64 @@ What a script called:
 MATCH (p:ToolCall)-[:CALLED]->(c:ToolCall)
 RETURN p.runId AS run, c.seq AS seq, c.tool AS tool, c.outcome AS outcome ORDER BY run, seq
 ```
+
+How much is embedded, and for which tools:
+
+```cypher
+MATCH (c:ToolCall)-[:EMBEDDED]->(e:EmbeddingCall)
+RETURN c.tool AS tool, e.model AS model, count(e) AS embeddingCalls, sum(e.texts) AS texts, sum(e.tokens) AS tokens
+ORDER BY tokens DESC
+```
+
+When a tool started failing, and what had changed in the host:
+
+```cypher
+MATCH (c:ToolCall)-[:RAN_UNDER]->(h:HostConfiguration)
+RETURN c.tool AS tool, h.commit AS commit, h.realms AS realms, h.switches AS switches,
+       count(c) AS calls, sum(CASE WHEN c.outcome = 'error' THEN 1 ELSE 0 END) AS failed, min(c.at) AS firstCall
+ORDER BY tool, firstCall
+```
+
+Everything one request did:
+
+```cypher
+MATCH (c:ToolCall {traceId: $traceId})
+OPTIONAL MATCH (c)-[:USED]->(m:ModelCall)
+RETURN c.at AS at, c.tool AS tool, c.outcome AS outcome, c.durationMs AS ms, count(m) AS modelCalls ORDER BY at
+```
+
+### 17.5 One trace id for a request
+
+Each call carries a W3C trace id. A caller that sends a `traceparent` header on its request, over REST or MCP, has
+its own trace id kept: every `ToolCall`, `ModelCall` and `EmbeddingCall` made for that request carries it as `traceId`,
+so the caller's own logs and this log join on one value. A request that sends none is given one.
+
+- **One request, one trace id**, on the call that arrived, the calls a script made for it, and the model and embedding
+  calls made for any of them.
+- **`spanId` is the call's own**, and `parentSpanId` is the step it was made inside: the call that made it, or the
+  request it arrived on. A call that began its trace has no `parentSpanId`.
+- A routine's run has one trace id for everything it does. Two separate requests in one session have two.
+- `ToolSession.traceId` is that of the session's first call.
+- A header that is not a well-formed `traceparent` is ignored, and the request is given a trace id of its own.
+- A model call made outside any tool call and outside any run may have no `traceId`.
+- Nothing is sent to a tracing system unless the deployment turns that on; the ids are kept either way.
+
+### 17.6 When a tool fails every time
+
+The appliance watches the outcome of every call and tells its administrators when a tool has stopped working: every
+recent call of it failed in the same way, at least 5 in a row, from at least 2 sessions. Nothing has to be queried or
+declared for this, and it works with recording switched off.
+
+- **Refusals do not count**, and neither do the failures of one session alone, however many.
+- **"The same way" is the failure's kind** (`errorKind`), never its wording.
+- **It is said once**, to administrators only (where an appliance has none: to whoever set it up, or its only user), naming the tool, the kind of failure, when it began (at the earliest
+  the appliance can vouch for) and how many calls and sessions are affected. The same is in the details of the
+  appliance's health for an administrator, under `toolAlarms`.
+- **It never marks the appliance unhealthy.** The health status is unchanged, so nothing that watches it restarts
+  the appliance over a failing tool.
+- **It is never filtered.** A notification policy that judges notices by their content does not apply to it.
+- **The first successful call ends it.** It also ends when nobody has called the tool for a day.
+- `assistant.tool-calls.alarm.enabled: false` turns it off; `.calls`, `.sessions` and `.window` set the thresholds.
 
 ---
 
