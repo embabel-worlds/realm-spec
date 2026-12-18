@@ -5507,7 +5507,10 @@ answered from the keys it could pay for.
   says it has none: `CASE WHEN size(found) > 0 THEN … ELSE 'no such customer' END`. Over a fetch
   that did not settle it is refused the same way, and its refusal offers the same plain `MATCH`.
   Which value the test reads is not traced through the statement, so a statement that counts the
-  optional target and tests something else for none is refused too. Listing what was found, with
+  optional target and tests something else for none is refused too. A filter in a `MATCH`'s own `WHERE` that
+  reads only the matched nodes (`WHERE p.region = 'EU'`) is not a test for none: it narrows the
+  pattern and cannot read a count. A test that reads a name a `WITH` or `RETURN` projected is one,
+  wherever it stands, including a later `MATCH … WHERE c = 0`. Listing what was found, with
   no test for none (`RETURN a.code, count(n)`), is short rather than wrong, and answers under the
   warning that says so.
 
