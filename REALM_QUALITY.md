@@ -296,6 +296,7 @@ What each filter needs, by shape:
 | `x.p >= '2026-01-01'` (a "since" window) | a range op (`GREATER_THAN_OR_EQUAL` …); `type: date` or `dateTime` on declared kinds; a `valuePattern` on remote rules that the canonical UTC spelling satisfies |
 | `toLower(x.p) CONTAINS 'v'` | `op: CONTAINS` with `match: ci` |
 | `ORDER BY x.p DESC LIMIT n` | `orderedBy: [{property: p, descending: true}]` on a remote producer, and no other filter left to the graph |
+| `ORDER BY x.p DESC, x.id DESC LIMIT n` | the same, when `p` is a number or an ISO date; for any other `p`, a source that sorts by both and `orderedBy:` naming both |
 | a lookup by key | `keyArg` / `keyTemplate` / `keyArgs`, with `maxKeysPerCall` at the source's cap |
 | a value only known at run time | nothing pushes it; take it as a view param, which becomes a literal |
 

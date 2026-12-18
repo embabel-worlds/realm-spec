@@ -295,7 +295,9 @@ These are **rejected at plan time** (fail-closed), with a message:
 with its own pins, joins and filters — nothing carries over from the first. In
 `MATCH (r:Repo {name:'widgets'})-[:HAS_ISSUE]->(x) WITH x MATCH (r)-[:HAS_PR]->(p) RETURN count(p)`
 the second `r` is every repository, so it is an unbound anchor: the answer is flagged
-`NEEDS_FILTER` naming `r`, never widgets' pull requests counted as if they were all of them. A name
+`NEEDS_FILTER` naming `r`, never widgets' pull requests counted as if they were all of them. The flag
+stands whatever the rows hold: where the graph has no repository of its own, the second `r` reaches
+only the one the query named, and the count is widgets' alone, under the flag. A name
 the `WITH` carries — bare, `WITH g AS h`, or `WITH *` — stays the same variable, and `UNWIND list AS
 x` is not a re-binding.
 
@@ -4750,6 +4752,15 @@ observed by issuing a query and reading what comes back:
   call cheaper and leaves the NUMBER of calls exactly as it was; only narrowing the anchor set — or
   reaching the target through a different door — changes whether the query is refused.
 
+  The keys counted are those the rows before the hop reach, whatever else the graph holds. In
+  `WITH l ORDER BY l.revenue DESC LIMIT 3 OPTIONAL MATCH (l)-[:LEAD_OF]->(c) OPTIONAL MATCH
+  (c)-[:HAS_ORG]->(d)`, the second hop is asked about the companies those three deals reach. It is not
+  asked about every company an earlier question, or an earlier `MATCH` of the same query, left in the
+  graph. So a `LIMIT` before the hop bounds its calls, and a book larger than `maxAnchors` is answered
+  rather than refused. A node an `OPTIONAL MATCH` binds is null wherever that clause does not match, so
+  its keys are what that clause's own edges reach. A node a required `MATCH` bound is counted as that
+  `MATCH` binds it: a later optional edge never narrows it.
+
   **Declare a second door where your source offers one.** A join is one call per anchor, so a realm
   that also declares the same target keyed on something else gives a query a way in that does not
   fan out at all:
@@ -4807,6 +4818,28 @@ introduced — a renamed node (`WITH t AS u WHERE u.status = 'open'`) or a proje
 pushed exactly as `WHERE t.status = 'open'` is. Splitting a query into a pipeline for legibility
 therefore costs what the one-line spelling costs.
 
+**A constant is its value.** A term a query folds before comparing is the folded text: with a view's
+`$term` spliced as `'Acme'`, `toLower(c.name) CONTAINS toLower('Acme')` asks the source what
+`toLower(c.name) CONTAINS 'acme'` asks it, under a rule declaring `match: ci`. This holds for `toLower`,
+`trim`, `ltrim` and `rtrim` of one string, nested or over strings joined by `+`. It does not hold where a
+source that ignores case may read the folded text otherwise than Cypher does, and then the door is read
+and the graph filters: `toUpper` (Cypher makes `STRASSE` of `Straße`; write `toLower` on both sides), a
+term holding `İ` or a word-final `ς`, and a term that is blank.
+
+**Any filter on a node narrows the hop after it.** A comparison the source cannot be asked — through
+`split`, a `reduce`, a list comprehension — is still applied to the node before the next hop is read,
+when it reads nothing but that node: a lookup that keeps the customer whose name, punctuation folded
+away by a `reduce`, equals the one asked, reads the subscriptions of that customer and not of every
+customer its search found. A comparison through such a function that also reads another variable of the query is
+applied by the graph after the hop, so the hop is read for every node the earlier filters kept.
+
+**Two reads of one door in one query share a request, and it carries the filters both require.** A total
+and a list over the same invoices is the usual case. The filter is sent when the two state the same
+condition, whatever variable each is written on and whatever order a list's members are in:
+`t.status IN ['open', 'pending']` and `i.status IN ['pending', 'open']` are one condition, for every
+operator a rule can absorb. A condition only one of them states is not sent, because it would take the
+other's records out of the answer, and the graph applies it to that read alone.
+
 A projection that **computes** holds a different value from the property, so it is not pushed:
 `toLower(t.status) AS st`, an arithmetic, an aggregate, a `coalesce`. Pushing such a comparison as
 the property's would drop rows the query keeps, which is a wrong answer and not a cheaper fetch. It
@@ -4860,7 +4893,10 @@ written in the view's Cypher.
   listing fixes too, with the same value, is covered by the listing's entry. A validation message prints the
   key to use.
 - **Nothing has to be said about what the declaration already shows:** the slots keys and filters are bound
-  into; the arguments `paging:` names; a page size (a page that comes back full is reported); and a list of
+  into; the arguments `paging:` names; a page size (a page that comes back full is reported); the argument asking for the order
+  `orderedBy:` declares (`order: "owed desc"` beside `orderedBy: [owed DESC]`), when it is named as an order
+  (`order`, `sort`, `orderBy`, …) and names only declared order keys and directions, since an order decides
+  which records come first, never which come back, and a cap that then cuts the read is reported; a list of
   field names that holds the type's identity, or every field the producer's `project:` and `compute:` read, or
   every property the type declares; a condition that asks for both `true` and `false` of a field
   (`["active", "in", [true, false]]`); and, in an aggregate's own arguments, what it measures and groups by.
@@ -5065,6 +5101,16 @@ a subquery or one arm of a `UNION`, a `RETURN SKIP` beside a `LIMIT` written in 
 or a sum too large to hold — never under-counts: it releases the bound, and the fetch reads the
 source whole and still answers right.
 
+**A tie-break costs the pages the tie spans.** `ORDER BY r.v DESC, r.id DESC LIMIT n` over a paged remote
+source declaring only `orderedBy: v desc` reads until a record falls below the n-th row's `v`, whatever the
+later keys are, and returns the rows the whole read would. It can tell one `v` from the next where `v` is a
+number (by its whole part) or an ISO date or date-time (by more than a day); over any other value, text
+included, the source is read whole. A source that itself breaks ties says so, and then the bound is exact for
+any type: declare every key it sorts by, `orderedBy: [{property: v}, {property: id}]`, ask the source for
+that order in `args`, and write the query's `ORDER BY` with the same properties and directions. A key
+written as an expression (`toInteger(r.id)`) matches no declaration. A walk that meets its page cap inside
+the tie is reported short, and the ranking is refused as any short ranking is.
+
 **An existence test is capped at one record per key, and asked per key only where a page walk
 could starve a key.** `EXISTS { (a)-[:R]->(:T) }` needs one record per anchor key to answer, so the
 fetch behind it is capped at one. Where the source **pages**, the keys are asked one per call: a
@@ -5212,7 +5258,10 @@ share one producer call are not pushed, since the call sends only the filters th
 not exact: the source compares instants, while the graph orders two spellings of one moment by offset,
 so a row stored at exactly a bound's instant in another offset can differ by one from a record read. A filter on a masked or secret-looking column is never pushed, so a count
 cannot report what a mask withholds. Grouping the count by a column of the counted rows
-(`RETURN x.at.month, count(x)`) is not pushed either: ask one count per period.
+(`RETURN x.at.month, count(x)`) is not pushed either: ask one count per period. Nor is a measure over
+a node the query also joins to another node — `MATCH (b:BillingCustomer) OPTIONAL MATCH
+(a:CustomerAccount)-[:BILLED_AS]->(b) RETURN count(b), count(a)` — since a number brings no record for
+the join to reach: the customers are read, and both counts are the records' own.
 
 Four `sql` shapes are REFUSED when they declare an aggregate, each for its own reason: a `scan:`
 declaring any measure but `count` (a total over the table is a keyed producer's to declare);
@@ -5598,6 +5647,23 @@ answered from the keys it could pay for.
   outer-join form — `OPTIONAL MATCH (a)-[:R]->(n) … WHERE n IS NULL` — which carries no `NOT` at
   all. A test on a *property* (`WHERE n.status IS NULL`) is not one of them: a property may be null
   on a record that did arrive, which says nothing about whether the record arrived.
+- **Absence made a value is the same question.** An `OPTIONAL MATCH` whose target is counted or
+  collected, in a statement that tests a value for none — `count(n) = 0`, `size(found) > 0`, an
+  `IS NULL`, a comparison with `0` or `1` — turns a key the source did not answer into a row that
+  says it has none: `CASE WHEN size(found) > 0 THEN … ELSE 'no such customer' END`. Over a fetch
+  that did not settle it is refused the same way, and its refusal offers the same plain `MATCH`.
+  Which value the test reads is not traced through the statement, so a statement that counts the
+  optional target and tests something else for none is refused too. A filter in a `MATCH`'s own `WHERE` that
+  reads only the matched nodes (`WHERE p.region = 'EU'`) is not a test for none: it narrows the
+  pattern and cannot read a count. A test that reads a name a `WITH` or `RETURN` projected is one,
+  wherever it stands, including a later `MATCH … WHERE c = 0`. Listing what was found, with
+  no test for none (`RETURN a.code, count(n)`), is short rather than wrong, and answers under the
+  warning that says so.
+
+  For a realm author this means a view may write its "none" row in Cypher: `NO CUSTOMER NAMED x`
+  computed from an empty `collect` is returned only when the read behind it settled, and otherwise
+  the caller gets the refusal, which names the producer and quotes its failure. The view needs no
+  "only if this result is marked partial" caveat, and should not rely on one.
 - **"Did not settle" means absence is unproven for some key**: a fetch that failed or was refused
   (`FETCH_FAILURE`, `AUTH_EXPIRED`, `RATE_LIMITED`, `FILTER_REJECTED`), a read cut short
   (`TRUNCATED`, `INCOMPLETE_TRAVERSAL`), a key never asked (`NEEDS_FILTER`, `UNPUSHED_FILTER`, a
