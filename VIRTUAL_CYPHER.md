@@ -6911,7 +6911,8 @@ Guarantees and limits:
 
 ## 17. The activity log — what was called, and what it cost
 
-Every call of a tool and every model call the host makes is kept as data, queryable like anything else. Nothing
+Every call of a tool, every model call and every embedding call the host makes is kept as data, with the build,
+realms and settings it ran under, queryable like anything else. Nothing
 has to be declared for it, and each person sees only their own: another person's query reads none of it.
 
 The log is **infrastructure data** (§15.6): a routine the appliance runs and an administrator read it as described
@@ -6933,14 +6934,38 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 | `door` | how it arrived: `mcp`, `rest`, `script` (a code-mode script's call), `routine`, `realm` (a realm's own verb) or `host` |
 | `outcome` | `ok`, `error` or `refused` |
 | `error` | what the caller was told, at most 800 characters |
+| `errorKind` | what kind of failure it was, when that is known apart from its text: the type of fault, or `status-` and the status the call was answered with. Absent for `ok` and for a failure known only by what it said |
 | `arguments` | the arguments as JSON text, at most 4 KB |
 | `resultChars`, `rowCount` | the answer's full length, and how many rows it carried when it said |
 | `resultPreview` | the start of the answer, at most 4 KB |
 | `correlationId` | the request's correlation id, when it had one |
 | `runId` | the script run it started, for a call that ran a script |
+| `traceId`, `spanId`, `parentSpanId` | the trace the call was part of, its own step in it, and the step it was made inside (§17.5) |
 
 **`ModelCall`** is one call of a language model made by the host: `id`, `at`, `model`, `provider`, `inputTokens`,
-`outputTokens`, `cost` (USD), `durationMs`, `promptId`, `agentName`, `callId`.
+`outputTokens`, `cost` (USD), `durationMs`, `promptId`, `agentName`, `callId`, `traceId`.
+
+**`EmbeddingCall`** is one call of an embedding model made by the host. It says how much was embedded and never what.
+
+| Property | What it holds |
+|---|---|
+| `id`, `at`, `model`, `provider` | its id, when it was made, and which model |
+| `texts`, `chars` | how many texts were embedded, and their total length in characters |
+| `tokens`, `tokensEstimated` | the tokens they came to; `tokensEstimated` is true when that is an estimate from their length and not the provider's count |
+| `durationMs` | how long the call took, any wait for a turn at the model included |
+| `callId`, `traceId` | the tool call it was made for, and the trace it was part of |
+
+**`HostConfiguration`** is what the host was when a call ran. There is one for each distinct configuration a person's
+calls ran under, so two calls joined to the same one ran under the same build, realms and switches.
+
+| Property | What it holds |
+|---|---|
+| `fingerprint` | equal for the same build, realms, planner and switches, and different when any of them differs |
+| `firstSeenAt` | when a call first ran under it |
+| `commit`, `version` | the running build |
+| `planner` | which query planner is in force: `full` or `simple` |
+| `realms` | the realms in force in the caller's world, each `name@version`, with `+commit` for a realm installed from a git checkout. A realm held back for an unmet requirement is not among them |
+| `switches`, `switchesJson` | the switches set to other than their defaults, as a list of `name=value` and as a JSON object |
 
 **Relationships.**
 
@@ -6948,6 +6973,8 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 (:ToolSession)-[:MADE]->(:ToolCall)
 (:ToolCall)-[:CALLED]->(:ToolCall)      a call made while another ran, such as a script's
 (:ToolCall)-[:USED]->(:ModelCall)       a model call made for that tool call
+(:ToolCall)-[:EMBEDDED]->(:EmbeddingCall)  an embedding call made for that tool call
+(:ToolCall)-[:RAN_UNDER]->(:HostConfiguration)   and the same from ModelCall and EmbeddingCall
 (:ToolCall)-[:ASKED]->(:GoalRequest)    the request a goal call put (§16.12)
 ```
 
@@ -6962,13 +6989,26 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
   data (`key`, `keys`, `accountKey`) and counts such as `inputTokens` are kept as they were sent.
 - **`arguments` and `resultPreview` are previews**: evidence of what was sent and returned, never the whole value.
   A query's statement is in `arguments`; read into either with `embabel.json.get` (§18).
+- **A configuration holds no credential.** `switches` holds only settings from a fixed list of the appliance's own
+  on/off switches and a few named ones, and a value only when it is `true` or `false`, a whole number, or one of the
+  words that switch may take. A listed switch set to anything else reads `(not shown)`. No address, path, key or free
+  text is ever in it.
+- **A call names the configuration in force when it ended.** A realm installed, updated or removed changes the
+  configuration of the calls that follow, never of those already made.
+- **An embedding call is never a `ModelCall`.** Counts and cost totals over `ModelCall` are of language models only.
 - **Recording never changes a call.** It does not delay or fail one; under load a record may be missing. Treat
   counts as a floor.
 
 ### 17.3 Limits
 
 - A model call is linked to its tool call when the host can tell which call it was made for; otherwise it is kept
-  unlinked, still its owner's. Embedding calls are not recorded, nor is a model call whose provider reports no usage.
+  unlinked, still its owner's. A model call whose provider reports no usage is not recorded.
+- An embedding call is recorded when it returns: one that fails is not. One made for nobody in particular, such as the
+  appliance indexing documents in the background, is not recorded. `tokens` is usually an estimate; `tokensEstimated`
+  says when.
+- `switches` lists what differs from the default the appliance ships with. A world's own configuration is not in it.
+  A realm changed in place without a commit or a new version does not change `realms`.
+- A `HostConfiguration` is removed once it is older than the retention period and no remaining call ran under it.
 - The model that drives an outside client is not the host's and is not recorded: only what the host itself calls.
 - A call made by an app is recorded with door `rest`. A call answered by a named agent, and the calls a chat turn
   makes for itself, are not recorded.
@@ -6980,8 +7020,8 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 - Records older than `assistant.tool-calls.retention-days` (default 30) are removed; a session goes once its latest
   call does. `assistant.tool-calls.record: false` turns recording off, and the labels then hold nothing new. The
   log holds the caller's own arguments and answers, so a deployment that must not keep those switches it off.
-- A world or realm that declares its own `ToolSession`, `ToolCall` or `ModelCall` type keeps its own; the host's are
-  then `(:Embabel:ToolCall)` and so on.
+- A world or realm that declares its own `ToolSession`, `ToolCall`, `ModelCall`, `EmbeddingCall` or
+  `HostConfiguration` type keeps its own; the host's are then `(:Embabel:ToolCall)` and so on.
 
 ### 17.4 Worked examples
 
@@ -7016,6 +7056,64 @@ What a script called:
 MATCH (p:ToolCall)-[:CALLED]->(c:ToolCall)
 RETURN p.runId AS run, c.seq AS seq, c.tool AS tool, c.outcome AS outcome ORDER BY run, seq
 ```
+
+How much is embedded, and for which tools:
+
+```cypher
+MATCH (c:ToolCall)-[:EMBEDDED]->(e:EmbeddingCall)
+RETURN c.tool AS tool, e.model AS model, count(e) AS embeddingCalls, sum(e.texts) AS texts, sum(e.tokens) AS tokens
+ORDER BY tokens DESC
+```
+
+When a tool started failing, and what had changed in the host:
+
+```cypher
+MATCH (c:ToolCall)-[:RAN_UNDER]->(h:HostConfiguration)
+RETURN c.tool AS tool, h.commit AS commit, h.realms AS realms, h.switches AS switches,
+       count(c) AS calls, sum(CASE WHEN c.outcome = 'error' THEN 1 ELSE 0 END) AS failed, min(c.at) AS firstCall
+ORDER BY tool, firstCall
+```
+
+Everything one request did:
+
+```cypher
+MATCH (c:ToolCall {traceId: $traceId})
+OPTIONAL MATCH (c)-[:USED]->(m:ModelCall)
+RETURN c.at AS at, c.tool AS tool, c.outcome AS outcome, c.durationMs AS ms, count(m) AS modelCalls ORDER BY at
+```
+
+### 17.5 One trace id for a request
+
+Each call carries a W3C trace id. A caller that sends a `traceparent` header on its request, over REST or MCP, has
+its own trace id kept: every `ToolCall`, `ModelCall` and `EmbeddingCall` made for that request carries it as `traceId`,
+so the caller's own logs and this log join on one value. A request that sends none is given one.
+
+- **One request, one trace id**, on the call that arrived, the calls a script made for it, and the model and embedding
+  calls made for any of them.
+- **`spanId` is the call's own**, and `parentSpanId` is the step it was made inside: the call that made it, or the
+  request it arrived on. A call that began its trace has no `parentSpanId`.
+- A routine's run has one trace id for everything it does. Two separate requests in one session have two.
+- `ToolSession.traceId` is that of the session's first call.
+- A header that is not a well-formed `traceparent` is ignored, and the request is given a trace id of its own.
+- A model call made outside any tool call and outside any run may have no `traceId`.
+- Nothing is sent to a tracing system unless the deployment turns that on; the ids are kept either way.
+
+### 17.6 When a tool fails every time
+
+The appliance watches the outcome of every call and tells its administrators when a tool has stopped working: every
+recent call of it failed in the same way, at least 5 in a row, from at least 2 sessions. Nothing has to be queried or
+declared for this, and it works with recording switched off.
+
+- **Refusals do not count**, and neither do the failures of one session alone, however many.
+- **"The same way" is the failure's kind** (`errorKind`), never its wording.
+- **It is said once**, to administrators only (where an appliance has none: to whoever set it up, or its only user), naming the tool, the kind of failure, when it began (at the earliest
+  the appliance can vouch for) and how many calls and sessions are affected. The same is in the details of the
+  appliance's health for an administrator, under `toolAlarms`.
+- **It never marks the appliance unhealthy.** The health status is unchanged, so nothing that watches it restarts
+  the appliance over a failing tool.
+- **It is never filtered.** A notification policy that judges notices by their content does not apply to it.
+- **The first successful call ends it.** It also ends when nobody has called the tool for a day.
+- `assistant.tool-calls.alarm.enabled: false` turns it off; `.calls`, `.sessions` and `.window` set the thresholds.
 
 ---
 
