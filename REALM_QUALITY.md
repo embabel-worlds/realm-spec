@@ -1,6 +1,6 @@
 # Realm quality
 
-**Spec version: 0.1.0**
+**Spec version: 0.2.0**
 
 Status: normative guidance for realm authors. Nothing here changes what a host accepts; it is the bar
 a realm is brought up to before it is called finished.
@@ -257,6 +257,22 @@ description: >-
 *Why:* where an account reaches its cases both through a spine edge and through a product's own
 door, a model picks one at random unless the description says which answers which question.
 
+### J3 — MUST: no relationship's name is the only statement of a filter. *Review.*
+
+*Why:* a caller who takes `HAS_OPEN_DEAL` for the deals gets some of them, and the query shows no
+condition that was applied. Declare one relationship to all the records and a property that tells them
+apart. Nor does a relationship's description send callers to a narrower view.
+
+```yaml
+# Bad
+- { relationship: HAS_OPEN_DEAL, producer: dealsOpen, description: "Open deals. For every deal use HAS_DEAL." }
+- { relationship: HAS_DEAL, producer: dealsAll, description: "All deals. For pipeline by stage use the PipelineByStage view." }
+# Good
+- relationship: HAS_DEAL
+  producer: dealsAll
+  description: "Every deal, open, won and lost, archived included. Filter on `status`."
+```
+
 ---
 
 ## 5. Pushdown
@@ -304,6 +320,34 @@ the source's by-id or bulk-by-ids endpoint reads one. Where the source has
 status, date range, owner, company or contact, text search) and declare each one you have verified
 narrows: call it with and without the filter and see the counts differ. A source that ignores an
 unknown filter returns everything with a 200.
+
+### R12 — MUST: a producer's fixed request makes no restriction a client could want to know about. *Review.*
+
+Ask of every fixed value: **could a client ever want to know that these records were left out?** Archived,
+won or lost, draft or void, unpaid, a time window, a top N, a cap, records dropped for a missing key: yes.
+When unsure: yes. Never: the argument that only selects the record type the label already names; it may
+stay fixed, with the reason in a comment beside it.
+
+*Why:* a filter in `args` is invisible. The read is complete, no warning is raised, and "all except lost"
+is answered with the open ones. Write the filter in the view's Cypher on a declared property, and declare
+the `pushdown:` rule that sends it: the source gets the same request. `args` may hold field selection, order,
+paging, an API version, key slots, and what makes a source return the records it hides by default. The same
+holds for an aggregate's `args`, an authored query's `WHERE` and a handler's code.
+
+```yaml
+# Bad: every query over this producer is about posted invoices, and none says so
+args: { domain: [["partner_id", "in", []], ["state", "=", "posted"]] }
+
+# Good: the query writes WHERE i.state = 'posted', and the source still applies it
+args: { domain: [["partner_id", "in", []]] }
+pushdown:
+  - { property: state, op: EQUALS, argPath: domain.-, clause: ["state", "=", "{value}"] }
+```
+
+What cannot be sent yet, and what to declare instead, is in
+[Virtual Cypher §9](VIRTUAL_CYPHER.md#9-caps-cost-and-diagnostics). Where the source cannot take the filter,
+the graph applies it over all the records, or the gap is reported. A sentence in a description does not
+make a fixed filter acceptable, and a view that relies on one is rejected by validation.
 
 ### R9 — SHOULD: ask only for the fields the join needs. *Review.*
 
@@ -393,6 +437,42 @@ description: >-
   for every status use HealthCaseCountsByAccount.
 ```
 
+### V8 — MUST: a view with a restriction says so, and claims no more than it covers. *Review.*
+
+*Why:* a model told that a view is THE answer stops looking. Asked for pipeline "excluding lost", it ran a
+view of open deals and reported them as the whole. Every condition in the Cypher is in the description
+in words, with any exclusion a reader would not expect (records with no customer, test data).
+
+```yaml
+# Bad
+description: 'THE answer for "pipeline by stage".'
+# Good
+description: >-
+  Open deals by stage: count and value per currency. Leaves out won and lost deals, and deals with no
+  customer. For those pass status: won, lost or all.
+```
+
+### V9 — SHOULD: the obvious variation is a param, with its default stated. *Review.*
+
+*Why:* a status or a date window is the first thing a caller changes. A view that fixes it is either
+misused or rewritten. Return the property as a column too: a param holds one value, so "open and won" is
+`status: all` with the rows told apart by `status`.
+
+```yaml
+params:
+  status: { type: string, default: open, description: "open (the default), won, lost, or all for every deal." }
+cypher: |
+  MATCH (:CrmBook {scope: 'all'})-[:HAS_DEAL]->(d:Deal)
+  WHERE $status = 'all' OR d.status = $status
+  RETURN d.stage AS stage, d.status AS status, d.currency AS currency, count(d) AS deals, sum(d.value) AS value
+```
+
+### V10 — SHOULD: a view is reconciled with the source, including the records it leaves out. *Review.*
+
+*Why:* a view checked against the source's own filtered figure agrees with it whatever the filter hides.
+Compare the source's unrestricted count with the view's records plus those left out, by reason, and ask the
+realm one question wider than the view.
+
 ### V2 — MUST: every param has a type and a description. *Checked.*
 
 *Why:* a param is a contract. The type is enforced, and the description is the only place its
@@ -406,7 +486,8 @@ meaning and format are stated.
 
 *Why:* "the account named Acme" must not also return "Acme Holdings" and "Acmeson". A view param
 matches exactly by default. Partial or case-insensitive matching is opt-in, and its param's
-description says so.
+description says so. A near match is a different record: a view that returns any flags each row, and
+where no record has the name it was given, says so.
 
 ```yaml
 # Bad: partial, and silent about it
@@ -426,8 +507,15 @@ params:
 cypher: |
   MATCH (a:Account)
   WHERE ($partial AND toLower(a.name) CONTAINS toLower($name)) OR (NOT $partial AND a.name = $name)
-  RETURN a
+  WITH collect(a) AS found
+  WITH found, any(f IN found WHERE f.name = $name) AS exactMatchExists
+  UNWIND found AS a
+  RETURN a.id AS id, a.name AS name, a.name = $name AS exactMatch, exactMatchExists
+  ORDER BY exactMatch DESC, name
 ```
+
+The description tells a caller what the flags mean: "exactMatch false is a different account with a similar
+name, never the one asked about; exactMatchExists false means no account has that name."
 
 ---
 
@@ -521,6 +609,7 @@ the bar.
 | K3 | SHOULD | Composite keys are declared as parts | review |
 | J1 | MUST | Every join is described for the question that traverses it | checked |
 | J2 | SHOULD | Say which of two similar paths a question wants | review |
+| J3 | MUST | No relationship's name is the only statement of a filter | review |
 | R1 | MUST | Producers that can filter declare `pushdown:` (or `[]`) | checked |
 | R2 | MUST | Remote producers declare a cache | checked |
 | R3 | SHOULD | Keyed producers declare `negativeTtlSeconds` | checked |
@@ -530,6 +619,7 @@ the bar.
 | R7 | SHOULD | Single records are read by key | checked |
 | R8 | SHOULD | Remote pushdown rules state their `op` | checked |
 | R11 | SHOULD | Every verified source filter is declared | review |
+| R12 | MUST | A producer's fixed request makes no restriction a client could want to know about | review |
 | R9 | SHOULD | Field selection is set | review |
 | R10 | SHOULD | No N+1; rate limits declared | review |
 | V1 | MUST | Every view has a description | checked |
@@ -539,6 +629,9 @@ the bar.
 | V5 | SHOULD | The description says what the view leaves out | checked |
 | V6 | SHOULD | Names say what they count | checked |
 | V7 | SHOULD | A view's first sentence says what it answers in 80 characters | checked |
+| V8 | MUST | A view with a restriction says so and claims no more | review |
+| V9 | SHOULD | The obvious variation is a param with its default stated | review |
+| V10 | SHOULD | A view is reconciled with the source, including what it leaves out | review |
 | M1 | MUST | `realm.yml` has a description | checked |
 | M2 | SHOULD | The realm's first sentence says what it holds in 120 characters | checked |
 | Z1 | MUST | Nothing is declared that the host ignores | checked |
@@ -546,4 +639,5 @@ the bar.
 
 ## Changelog
 
+- 0.2.0 — filters belong in Cypher: R12, J3, V8, V9, V10; V3 covers near matches.
 - 0.1.0 — first version.

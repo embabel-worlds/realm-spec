@@ -166,6 +166,12 @@ it can hit the source's result cap before your matches (see §3.5).
 **Declared:** a `pushdown:` rule on the `issuesByAuthor` producer mapping the `html_url` predicate
 to a `repo:{value}` qualifier (with a `valuePattern` regex to extract `owner/repo` from a URL).
 
+**Never fix the filter in the producer's `args` instead.** With `state:open` written into the request,
+every query over the edge is about open issues, the `WHERE` does not say so, and "how many issues" is
+answered with the open ones. Fetch all of them, declare `state` as a property with a rule, and let each
+query write `WHERE i.state = 'open'`: the source gets the same request, and the query says what it
+left out ([the rule](VIRTUAL_CYPHER.md#9-caps-cost-and-diagnostics)).
+
 **A captured realm's handler producer** declares pushdown as `property` and `argument` pairs.
 The handler receives every value an `=` or `IN` allows as a list of strings under that
 argument, and applies it however its source spells a filter. The graph still runs the `WHERE`,
