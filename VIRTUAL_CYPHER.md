@@ -7013,7 +7013,9 @@ routine. `sessionId`, `door`, `startedAt`, `lastAt`, `calls`.
 | `traceId`, `spanId`, `parentSpanId` | the trace the call was part of, its own step in it, and the step it was made inside (§17.5) |
 
 **`ModelCall`** is one call of a language model made by the host: `id`, `at`, `model`, `provider`, `inputTokens`,
-`outputTokens`, `cost` (USD), `durationMs`, `promptId`, `agentName`, `callId`, `traceId`.
+`outputTokens`, `cost` (USD), `durationMs`, `promptId`, `agentName`, `callId`, `traceId`, `outcome` (`ok`, or `error` for a call
+that failed after its prompt was sent, with no tokens and no cost) and `error` (what a failed call said, at most 800
+characters).
 
 **`EmbeddingCall`** is one call of an embedding model made by the host. It says how much was embedded and never what.
 
@@ -7073,6 +7075,8 @@ calls ran under, so two calls joined to the same one ran under the same build, r
 
 - A model call is linked to its tool call when the host can tell which call it was made for; otherwise it is kept
   unlinked, still its owner's. A model call whose provider reports no usage is not recorded.
+  A call that failed after its prompt was sent is recorded with `outcome` `error`; a failure after the model answered
+  (a reply that would not parse) is not a call of its own.
 - An embedding call is recorded when it returns: one that fails is not. One made for nobody in particular, such as the
   appliance indexing documents in the background, is not recorded. `tokens` is usually an estimate; `tokensEstimated`
   says when.
@@ -7093,7 +7097,104 @@ calls ran under, so two calls joined to the same one ran under the same build, r
 - A world or realm that declares its own `ToolSession`, `ToolCall`, `ModelCall`, `EmbeddingCall` or
   `HostConfiguration` type keeps its own; the host's are then `(:Embabel:ToolCall)` and so on.
 
-### 17.4 Worked examples
+### 17.4 Full texts: what each model was sent and replied
+
+Off by default. Where an administrator sets `assistant.tool-calls.texts: on`, the log also keeps the whole text of
+what each model was sent and what it replied, and of what each tool was called with, what it returned and what the
+caller was sent. The rest of the log is the same either way.
+
+**`TextUse`** is one use of a text, kept with the record: `role` (`system`, `user`, `assistant`, `tool`,
+`tool-definitions`, `arguments` or `result`), `position` (its place in a prompt, from 0; the tool definitions offered
+to the model come after the messages), `chars`, `preview` (the first 300 characters), `template` and `templateVersion`
+(the prompt template that produced the text, when known), `day`, `at`, `textKey`, `state`, `capturedFrom` and
+`traceId` (the trace id of the call it belongs to).
+
+**`LoggedText`** is the whole text: `textKey`, `text`. It is fetched when a query reaches it, and only its owner reads
+it.
+
+```
+(:ModelCall)-[:SENT]->(:TextUse)       a message of the prompt, in order of position
+(:ModelCall)-[:REPLIED]->(:TextUse)    the reply
+(:ToolCall)-[:CALLED_WITH]->(:TextUse) the arguments
+(:ToolCall)-[:RETURNED]->(:TextUse)    what the tool returned
+(:ToolCall)-[:DELIVERED]->(:TextUse)   what the caller was sent
+(:TextUse)-[:HAS_TEXT]->(:LoggedText)  the whole text
+```
+
+**`state`** says whether the whole text was kept:
+
+| `state` | Meaning |
+|---|---|
+| `full` | the text as it was sent |
+| `parsed` | a final reply as the platform parsed it into its result, not the model's own words |
+| `redacted` | secrets were removed, as for `arguments` (§17.2), so it is no longer exactly what was sent |
+| `cut` | longer than the limit (`assistant.tool-calls.text-limit`, 1 MB); the text is its start, `chars` its whole length |
+| `dropped` | not kept: the log was behind, or its store failed |
+| `expired` | kept, and since removed by retention |
+| `withheld` | the call read the log's own texts, so what it returned is not copied |
+
+**`capturedFrom`** says where a text was read: `prompt` (the message as sent), `next-prompt` (a reply inside a tool
+loop, read from the next prompt, which repeats it), `response` (the final reply as the platform returned it) or `door`
+(a tool call's text).
+
+**Guarantees.**
+
+- **From the log alone a prompt is rebuilt as it was sent**: every message, in order, with its role, and the tools
+  offered. A message that asked for tools is a JSON object, `{"text", "toolCalls": [{"id", "name", "arguments"}]}`; a
+  tool message is a JSON array, `[{"id", "name", "response"}]`; the tool definitions are a JSON array of `{"name",
+  "description", "inputSchema"}`. Every other message is its text, exactly.
+- **Each round trip is its own `ModelCall`**, with its own prompt and reply, also when the same prompt runs twice at
+  once.
+- **Equal texts have equal `textKey` hashes** (the part after the `/`), so a repeated message can be found; a key does
+  not reveal or confirm the text.
+- **A text is its owner's alone.** Two people sending the same text each have their own; a key copied from another
+  person's record reads nothing; deleting one person's texts leaves everyone else's.
+- **No row for a text that is not kept.** `LoggedText` returns nothing for a use whose `state` is `dropped`,
+  `expired` or `withheld`; the state says why.
+- **Reading the log does not copy it.** A call that read `LoggedText` keeps no part of what it returned: its
+  `resultPreview` says it was withheld, and its result's uses are `withheld`.
+- **Keeping texts never changes a call**, unless an administrator sets `assistant.tool-calls.on-overflow: wait`, for
+  test and benchmark installations, which then wait for the log rather than drop a record.
+
+**Limits.**
+
+- A reply inside a tool loop is read from the next prompt, and the final reply is the platform's parsed result
+  (`state` `parsed`); for a reply of text the two are the same words. A model's reasoning is not kept.
+- A model call whose provider reports no usage is not recorded, so neither are its texts.
+- `template` is set only when the message is exactly what a template the platform rendered produced; anything else
+  has none.
+- Media attached to a message is not kept; its text is.
+- A text filter (`t.text CONTAINS …`) runs over the texts the rest of the query leaves. A query that reaches more
+  texts than the engine reads at once is refused with the number, like any fetched node (§9); narrow it by the
+  `TextUse` or the call first: a day, a role, a model, a tool.
+- Texts are kept `assistant.tool-calls.text-retention-days` (default 7) by whole days, by UTC: with 7, the texts of
+  the 10th go on the 17th. Their uses stay, `expired`, until the call they belong to goes.
+
+What each model was sent on a day, message by message:
+
+```cypher
+MATCH (m:ModelCall)-[:SENT]->(u:TextUse)-[:HAS_TEXT]->(t:LoggedText)
+WHERE m.at >= datetime('2026-12-17T00:00:00Z') AND m.at < datetime('2026-12-18T00:00:00Z')
+RETURN m.at AS at, m.id AS call, m.model AS model, u.position AS position, u.role AS role, u.state AS state, t.text AS text
+ORDER BY at, call, position
+```
+
+What each model replied, and whether it is the model's own text:
+
+```cypher
+MATCH (m:ModelCall)-[:REPLIED]->(u:TextUse)-[:HAS_TEXT]->(t:LoggedText)
+RETURN m.at AS at, m.model AS model, u.capturedFrom AS capturedFrom, u.state AS state, t.text AS reply
+ORDER BY at
+```
+
+What the caller was sent in a session's last call:
+
+```cypher
+MATCH (s:ToolSession {sessionId: $session})-[:MADE]->(c:ToolCall)-[:DELIVERED]->(:TextUse)-[:HAS_TEXT]->(t:LoggedText)
+RETURN c.seq AS seq, c.tool AS tool, t.text AS sent ORDER BY seq DESC LIMIT 1
+```
+
+### 17.5 Worked examples
 
 What each session did, in order:
 
