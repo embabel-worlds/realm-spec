@@ -6,6 +6,7 @@
  "kg_producer_error": "PARTIAL 7: PRODUCER_ERROR: CONNECTIVITY — timeout",
  "kg_reason_short": "PARTIAL 7: reason PARTIAL_NOT_MATCHED",
  "kg_refused": "REFUSED: INCOMPLETE_RANKING: a ranking over a capped fetch",
+ "kg_restricted": "PARTIAL 7: RESTRICTED_AT_SOURCE: leadsOpenAll fixes a value nobody has answered for",
  "kg_run_unfinished": "PARTIAL 7: the run had not finished ({\"runId\":\"r-1\",\"state\":\"RUNNING\"})",
  "kg_spine_not_built": "PARTIAL 7: PARTIAL_RESULT: SPINE_NOT_BUILT — the records that feed the spine have not been read in full",
  "kg_whole": null,
