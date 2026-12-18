@@ -283,7 +283,7 @@ These are **rejected at plan time** (fail-closed), with a message:
 | `MATCH (c:ToolCall) RETURN c.tool`, or a view over such a label named as one, from an ordinary caller | **Withheld by policy** — the label is infrastructure data (§15.6). Refused naming it, in the same words each time; the way out is to drop it from the query, or to ask an administrator to run it. No rewording answers. |
 | Anything the Cypher parser can't parse | **Fail closed** — an unparseable query is rejected, never run unscoped. |
 | `MATCH (n:!Topic)`, `n IS !Topic`, `WHERE n:!Person` | **Single-label negation** — refused before it runs, naming the spellings that work: `WHERE NOT n:Topic`, or a combined label expression such as `:Topic&!Person`. A `!` inside a string or comment is data. |
-| `RETURN apoc.text.capitalize(p.name)`, `CALL db.labels()` | **A procedure or function library the engine does not provide** — refused as an unknown function, naming it, not as a write. The refusal points at the built-in functions to use instead, and for schema questions at the schema the query guide shows. |
+| `RETURN apoc.text.capitalize(p.name)`, `CALL db.labels()` | **A procedure or function library the engine does not provide** — refused as an unknown function, naming it, not as a write. The refusal points at the built-in functions to use instead, and for schema questions at the schema the query guide shows. A call the host answers with a type (`CALL world.find(…)`, §8.7) is refused with the statement to run. |
 | `MATCH (p)-[:AUTHORED]->(r) WHERE count(r) > 1 RETURN p.name` | **Aggregate in `WHERE`** — refused before anything is fetched: compute it in a `WITH` and filter on its alias, `WITH p, count(r) AS n WHERE n > 1`. An aggregate inside a subquery's own `WITH`/`RETURN`, and a `COUNT { }` subquery in `WHERE`, run. |
 | `RETURN p.name AS passage, count(v) AS n ORDER BY n DESC, b.bookOrder` | **A variable the projection dropped** — after a `WITH` or `RETURN` that aggregates or is `DISTINCT`, `ORDER BY` may use only a projected alias or repeat a projected expression. Refused before any fetch, naming every out-of-scope variable at once. A realm view with this shape fails `realm_validate`; one already installed is reported against its realm at load, stays listed, and is refused with the defect named when called. |
 | `x IS :: LIST<INTEGER>`, `x IS :: INTEGER \| STRING`, `x IS NOT :: INTEGER` | **A type predicate this surface cannot read faithfully** — refused for what it is, quoting the type as written, with the rewrite to use; never reported as a syntax error. A plain `x IS :: INTEGER` (or `IS :: INTEGER NOT NULL`) runs on every surface, and a missing value is of every nullable type. |
@@ -4690,6 +4690,39 @@ the type. A **tabular** scope (§8.2·3) has no node to hydrate — it is a froz
 renderable but never bound as a label or hydrated into instances. The store records which kind a handle is and
 refuses label-binding / hydration on a tabular one, so an unsupported consumption fails honestly rather than
 producing wrong Cypher.
+
+### 8.7 Finding the view for a question, and describing a name
+
+Every world carries two types that answer from the world's own description of itself, so a caller whose only
+tool is a query can find what answers a question and read what a name is, with no second tool:
+
+```cypher
+MATCH (:WorldSearch {question: 'which customers have unpaid invoices?'})-[:FINDS]->(m:WorldMatch)
+RETURN m.kind AS kind, m.name AS name, m.text AS text ORDER BY m.rank
+
+MATCH (:WorldName {name: 'UnpaidInvoices'})-[:DESCRIBED_BY]->(d:WorldDescription)
+RETURN d.kind AS kind, d.text AS text
+```
+
+- **A search answers in the question's own words.** Its rows are the saved views the caller is offered that
+  match the question, best first (`rank` 1 is the leader), then, when there are types worth querying for it,
+  one `kind: 'types'` row whose `text` holds them, how they are reached and joined, and the rules for a query
+  of one's own. A `best` view's `text` is its whole contract: every parameter, its choices and default, and
+  the columns it returns. A view only near the question carries its signature. `fits` is true on the leader
+  when it covers most of the question's words, so its rows are likely the answer.
+- **The ranking is the one every surface uses.** A search here and a view search on any other surface order
+  the same views the same way for the same caller, and list only views that caller is offered (§15.6).
+- **A description is of one exact name**: a realm (`kind: 'realm'`, its schema), a saved view (`'view'`, its
+  contract) or a type (`'type'`, its properties and every relationship that reaches it). A name nothing has
+  gives no row; names are exact, and a search finds the spelling.
+- **The doors are pinned, not stored.** `WorldSearch` and `WorldName` exist only as the key a query pins
+  them by; an unpinned one fetches nothing, and its warning says to name one. A variable pins them too, so one statement searches
+  once per row:
+  `UNWIND ['unpaid invoices', 'open support conversations'] AS q MATCH (:WorldSearch {question: q})-[:FINDS]->(m:WorldMatch) WHERE m.rank = 1 RETURN q, m.name AS view`.
+- **They cost no source call and no model call.** Every query reads them afresh, so a view added a moment ago
+  is found.
+- **There is no `world.find` procedure.** `CALL world.find(…)` and `CALL world.describe(…)` are refused as a
+  procedure the engine does not provide (§4), and the refusal gives the statement above to run instead.
 
 ---
 
