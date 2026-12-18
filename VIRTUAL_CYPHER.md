@@ -1644,7 +1644,9 @@ top, as above.
 - **A filter that cannot list keys** — `STARTS WITH`, `CONTAINS`, a range, a regex on the key. Nothing
   can be fetched, and the answer SAYS so: a `NEEDS_FILTER` warning names the label and the key to pin,
   so an empty result is never read as "there are none". The same warning accompanies an anchor that
-  is not pinned at all.
+  is not pinned at all. Its lever is written for the node as the query wrote it: a node the query left
+  unnamed is given a name built from its label (`(customer:Customer {id: '…'})`), never a variable the
+  query does not contain.
 - **An `OR` across different properties or nodes** — `WHERE q.abn IN [...] OR q.name = '…'`. One
   branch of such a disjunction must not enumerate the anchor set. (Alternatives on the SAME key are
   an enumeration, above.)
@@ -4698,10 +4700,10 @@ tool is a query can find what answers a question and read what a name is, with n
 
 ```cypher
 MATCH (:WorldSearch {question: 'which customers have unpaid invoices?'})-[:FINDS]->(m:WorldMatch)
-RETURN m.kind AS kind, m.name AS name, m.text AS text ORDER BY m.rank
+RETURN m.text AS text ORDER BY m.rank
 
 MATCH (:WorldName {name: 'UnpaidInvoices'})-[:DESCRIBED_BY]->(d:WorldDescription)
-RETURN d.kind AS kind, d.text AS text
+RETURN d.text AS text
 ```
 
 - **A search answers in the question's own words.** Its rows are the saved views the caller is offered that
