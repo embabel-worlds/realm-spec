@@ -1530,11 +1530,11 @@ that one best match. A door that limits the size of a result may shorten this li
 **A realm cannot rank its own views.** No field of a view declaration sets its priority. `synonyms`
 and `description` say what the view answers; the order is the search's.
 
-**A world can: the promotion.** Each world keeps one signed number per view name, the view's
-*promotion*, `0` unless the world's owner sets it. It is added to the view's score in every search
-that matches the view: a positive number ranks it higher, a negative one lower.
+**A world can: the promotion.** Each world keeps a signed number per view name, the view's
+*promotion*, `0` unless one is set. It is added to the view's score in every search that matches the
+view: a positive number ranks it higher, a negative one lower.
 
-- **Range.** From `-0.5` to `0.5`. A number outside it is refused, not clamped. `0` clears it.
+- **Range.** From `-0.5` to `0.5`. A number outside it is refused, not clamped.
 - **It never lists a view.** A view that matches none of the search's words is not listed, whatever
   its promotion; and a view that matches is always listed, however far it is demoted.
 - **What it can overturn.** A promotion at the limit is worth half of one best-possible word. It puts
@@ -1544,14 +1544,81 @@ that matches the view: a positive number ranks it higher, a negative one lower.
 - **It is the world's, not the realm's.** It applies to a realm's views as much as the world's own,
   is not written into the realm, and is kept by view name: a realm removed and installed again finds
   its views promoted as they were. Two worlds with the same realm each keep their own.
-- **Setting it.** The owner sets it with `PUT /api/v1/kg/views/{name}/promotion` and a body of
-  `{"delta": 0.25}`; the answer is `{"name", "promotion"}`. A script or a routine sets it with
-  `await gateway.view.promote({name, delta})`, which changes the world and so is subject to the
-  routine's authority like any other change, under the verb `view_promote`: an observing routine is
-  refused it, and a routine granted only `request` raises a request that a person approves before
-  anything is set.
-- **Reading it.** Each view's row in the world's catalog carries it:
-  `MATCH (:AssistantUser)-[:HAS_CONFIG]->(v:ConfigView) RETURN v.name, v.promotion`.
+
+**Pinned or learned.** A promotion is one of two kinds, kept apart.
+
+- **A pin** is a person's own number. The owner sets it with `PUT /api/v1/kg/views/{name}/promotion`
+  and a body of `{"delta": 0.25}`; the answer is `{"name", "promotion"}`, and it is in use at once.
+  `0` is a pin too: it holds the view at no promotion. `DELETE` on the same path removes the pin.
+- **A learned promotion** is a number a routine worked out from how the world is used. The caller
+  says so: `{"delta": 0.2, "learned": true}`, or `await gateway.view.promote({name, delta, learned: true})`.
+  It may carry `evidence`, whole counts under any of `searches`, `sessions`, `improved`, `worsened`,
+  `runs`, `days`, such as `{"searches": 6, "improved": 4}`. Any other name is refused: a note holds no
+  search word, session or person.
+- **A learned promotion is capped tighter.** From `-0.25` to `0.25` unless the host sets another cap; a
+  number past it is refused, and the refusal states the cap.
+- **A pin wins.** A view with a pin is ranked by its pin, whatever was learned for it. A learned
+  promotion never changes a pin. One set for a pinned view is recorded and changes no search while the
+  pin stands; the answer carries the pin as `pinned` and says so.
+- **A learned promotion waits.** By default it is recorded as `waiting` and changes no search until an
+  administrator approves it. Approved, it is in use. Rejected, it is out of use and the view is `held`:
+  a later learned promotion for that view is refused until an administrator releases the hold. An
+  approval covers the number approved: the same number set again keeps its standing, a different one
+  waits again. A host may be configured so that every promotion waits, a person's own included, or
+  none does.
+- **Reviewing them.** An administrator reads every view's pin, learned number, state, when it was
+  decided and its evidence with `GET /api/v1/admin/kg/view-promotions`, and decides with
+  `POST /api/v1/admin/kg/view-promotions/{name}/approve`, `/reject` or `/release`. Each takes `?username=` for
+  the person whose world is meant, and without it means the administrator's own; a name that matches
+  nobody is refused with 404. Nobody else can read the list or decide, and no script or routine can.
+- **What the answer says.** A learned write answers `{"name", "promotion", "proposed", "status"}`:
+  `promotion` is what a search adds for the view now, `proposed` the number recorded, and `status` one
+  of `waiting`, `approved` or `held`.
+
+`gateway.view.promote` changes the world and so is subject to the routine's authority like any other
+change, under the verb `view_promote`: an observing routine is refused it, and a routine granted only
+`request` raises a request that a person approves before anything is recorded. That grant is about
+whether the routine may call the verb. Whether a learned number is then used is the approval above.
+
+**Trying a promotion without setting it.** A what-if search answers what a view search would list if
+some views carried other promotions. Nothing is stored and no search but this one is affected.
+
+```js
+const tried = await gateway.view.whatif({ search: 'unpaid invoices', promotions: JSON.stringify({ PaidInvoices: 0.2 }) })
+// { search: 'unpaid invoices', listed: ['PaidInvoices', 'OpenInvoices'], best: ['PaidInvoices', 'OpenInvoices'] }
+```
+
+Over REST it is `POST /api/v1/kg/view-search/what-if` with `{"search", "promotions": {"PaidInvoices": 0.2}}`.
+
+- It is the caller's own search: the same views (those the caller is offered), the same matching and
+  the same ordering as `view_run` with `search`. `listed` is every matching view's name, best first,
+  across all realms; `best` is the leading few a search shows whole.
+- Each number given stands in for that view's promotion in this one search. A view not named keeps
+  the promotion it has. Give `0` to see a view with none. With no `promotions` it is the search as it
+  ranks now.
+- At most 20 views a call, each from `-0.5` to `0.5`, each a view the caller is offered. Anything
+  else is refused, saying which.
+- `pinned` names any view given a number that carries a pin, where a learned promotion would change
+  nothing.
+- It reads no source, and an observing routine may call it.
+
+Worked example. `OpenInvoices` and `PaidInvoices` both match `invoices` and score the same, so
+`OpenInvoices`, loaded first, leads. A routine sees people search `invoices` and then run
+`PaidInvoices`:
+
+1. `gateway.view.whatif({search: 'invoices', promotions: '{"PaidInvoices": 0.2}'})` lists `PaidInvoices`
+   first. A plain search still lists `OpenInvoices` first.
+2. `gateway.view.promote({name: 'PaidInvoices', delta: 0.2, learned: true, evidence: '{"searches": 6, "improved": 4}'})`
+   answers `{"name": "PaidInvoices", "promotion": 0, "proposed": 0.2, "status": "waiting"}`. The search
+   is unchanged.
+3. An administrator approves it. The search now lists `PaidInvoices` first, as step 1 said it would.
+4. The owner pins `PaidInvoices` at `0`. The search lists `OpenInvoices` first again, and stays that
+   way whatever the routine learns, until the pin is removed.
+
+**Reading it.** Each view's row in the world's catalog carries the number a search adds for it and
+whose number that is, `manual` for a pin, `learned` for a learned promotion in use, `none` otherwise:
+`MATCH (:AssistantUser)-[:HAS_CONFIG]->(v:ConfigView) RETURN v.name, v.promotion, v.promotionSource`.
+A learned promotion that is waiting or held, or that a pin outranks, does not show as `learned`.
 
 A host may replace how a matched view is scored. What is listed, the exact-name rule, the order of
 equal scores and the promotion's range hold whatever scores the views.
