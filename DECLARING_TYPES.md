@@ -61,6 +61,8 @@ property rules, separate from handler input/output JSON Schema. The host retains
 the type declaration. Extraction enforces `oneOf` on a target property:
 a record violating the declared vocabulary is dropped before persistence, as described in
 [extraction](VIRTUAL_CYPHER.md#56-typed-extraction--kind-extract-lazy-entities).
+Records a producer fetches are checked against these rules and `required`, and a record that breaks one is
+kept and reported (§3.4c).
 The complete rule vocabulary, `nonEmpty` and `range` parameter/default semantics, unknown-rule
 behavior and enforcement across other write paths are not yet specified. Declaring a rule must not be presented as proof that every
 write path enforces it. Authors needing a guaranteed handler boundary must also use the
@@ -374,8 +376,8 @@ answered with no rows, which would say there are none.
 **Guarantee — `many: false` is read as one.** Awaiting such a relationship in a script gives the entity or
 null. If the source holds several, the read is refused with the number found; none is picked.
 
-**`many` and `required` are statements about the model, not checks on data.** A fetched record that breaks
-one is not refused and not repaired.
+**The type at the other end is checked** when a query follows the edge (§3.4c). `many` and `required` are
+statements about the model, not checks on data.
 
 **Requirements**, each an error against the declaring realm. The relationship is left out and its type
 still loads:
@@ -395,6 +397,69 @@ declares it may not be installed.
 `projected: true` marks a type as local: created only by `ai.fromText`, never stored, backed by nothing.
 Its `relationships:` are the edges `ai.fromText` may write. The YAML form and its rules are in
 VIRTUAL_CYPHER.md §7.8.
+
+### 3.4c Invariants — rules a record must keep, and what fetched records are held to
+
+`validation` rules one property. `invariants:` names rules over several, each a function of the realm's
+`functions/*.clj` that takes one record and answers true or false.
+
+```yaml
+- name: Order
+  properties:
+    id:        { identity: true, description: "The order number." }
+    status:    { description: "Where it has got to." }
+    shippedAt: { description: "When it left." }
+    total:     { type: number, required: true, validation: [{ rule: range, min: 0 }], description: "What it comes to." }
+  invariants:
+    - { holds: shipped-has-date, message: "A shipped order has a shipping date", severity: warning }
+```
+
+```clojure
+(defn shipped-has-date "A shipped order has a shipping date" [order]
+  (or (not= (:status order) "shipped") (some? (:shippedAt order))))
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `holds` | the function; `namespace/name` for another realm's | — |
+| `message` | what the rule says, for whoever reads that a record broke it | the function's own description |
+| `severity` | `violation`, `warning` or `info`. It changes how a break is described, nothing else | `violation` |
+
+A bare name is short for `{ holds: name }`. A type also keeps its parents' invariants.
+
+**Requirements**, each an error at validation: the function exists, takes one parameter, answers a boolean, and
+reads only properties the type declares. It cannot follow a relationship.
+
+**What is checked.** Every record a producer fetches for the type, on every run, cached or not: `required`,
+each property's `validation`, and the invariants. The first 10,000 records of a fetch are checked, and the
+note says so when there were more.
+
+**Guarantee — a bad record is reported, never dropped or repaired.** The query answers the same rows it would
+without the rules. Its warnings carry `RULE_VIOLATED`, with each rule, how many records broke it and the first
+few by identity.
+
+**Guarantee — unknown is not broken.** Where no record of a fetch carries a property, nothing is said to break a
+rule that reads it: the source may not send it. An invariant that could not be judged is reported as
+`RULE_UNCHECKED`. Where some records carry the property, one that lacks it is missing it.
+
+**An absent value breaks only `required`.** A `validation` rule holds of a property with no value, and is applied to
+each element of a list.
+
+**A reference must lead to its declared type.** Where a relationship is declared, and a query follows it through a
+join from a property of one record (`keyField`) to the identity of another (`recordKeyField`), each value of that property must be the
+identity of a record of the declared type. One the source has no record for is a `RULE_VIOLATED` against
+the record that holds it, and the warning names the value. Its row is answered as it would be anyway.
+
+- **It asks no source anything.** A relationship the query does not follow is not checked.
+- **It is `RULE_UNCHECKED`, saying why,** when the source did not answer for every key, the request carried the
+  query's own filter or a limit, the producer leaves records out (`RESTRICTED_AT_SOURCE`), another type or join could hold the
+  record, or the edge was linked to records already read.
+- **The producer decides what counts as the type.** The engine takes a record it returns as one of the type it was asked for. A
+  source that answers any id, whatever the thing is, must be asked for that type alone (`?x a foaf:Agent`).
+- **A shared identity is not a reference.** A person and a contact with one email address are not checked, nor is
+  a join from a record's own identity.
+
+**Not checked against fetched records:** `values`, `cardinality`, and a relationship's `many` and `required`.
 
 ### 3.5 Retrieval
 
@@ -446,6 +511,10 @@ nothing checks them for you in either form.
 ---
 
 ## Changelog
+
+**0.4.0** — `invariants:` (§3.4c): rules over a record's properties, written as realm functions. Fetched records
+are checked against them, `required` and `validation`, and a reference against the type its relationship declares.
+Breaks are reported and no row is dropped.
 
 **0.3.0** — `relationships:` on any type, not only a projected one (§3.4a): ends, `many`, `required` and
 `property`, apart from how the edge is fetched, and one declaration or a list. Projected types move to §3.4b.

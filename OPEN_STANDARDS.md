@@ -156,7 +156,9 @@ call a record consistent that `required: true` would call wrong.
 
 Every type gets an `iri` identity property, a `<Type>Query` anchor with `materializedKeyField: iri`
 so `MATCH (c:Customer {iri: '…'})` works, and a `sparql` producer per join whose `SELECT` returns the
-target's datatype properties and echoes the anchor IRI under `anchorIri`. The producers' `endpoint`
+target's datatype properties and echoes the anchor IRI under `anchorIri`. Every producer returns only
+instances of the class it is for, or of a class under it: along an edge with several ranges, each end's
+producer returns its own. Each says so under `restricts:` (VIRTUAL_CYPHER.md §9). The producers' `endpoint`
 is the one given, or a placeholder the report names.
 
 ### 3.2 Terminology mode — a vocabulary becomes data
@@ -241,6 +243,77 @@ and two FIBO modules, every count on a class's object properties comes back as i
 property or class the import refused by name.
 What it does not reproduce is listed in the export report, and that list is the specification of
 what a realm says that OWL cannot.
+
+### 3.5 SHACL — the rules a record must keep
+
+An ontology says what things are; SHACL shapes say what a correct record holds. Shapes given with an
+ontology, or stated in its own file, become rules on the realm's types. A file of shapes alone makes a realm
+too: its types are the classes the shapes target and name. Shapes in a document the ontology imports are not
+read unless that document is also given as shapes, and the report says so.
+
+A rule on one property goes on its declaration. A rule over several, or one no declaration states, becomes
+a function in `functions/invariants.clj` that the type names under `invariants` (DECLARING_TYPES.md §3.4c).
+What is checked of a fetched record is what §3.4c says, for these rules as for any.
+
+| SHACL | Realm | Outcome |
+|---|---|---|
+| `sh:targetClass`, or a shape that is itself a class | the type the rules are on | exact |
+| `sh:targetNode`, `sh:targetSubjectsOf`, `sh:targetObjectsOf`, another kind of target | — | **refused**, with every constraint of the shape |
+| `sh:minCount 1` on a property | `required: true` | exact; inferred on text, as a blank one also counts as missing |
+| `sh:maxCount 1` on a property | `cardinality: ONE`, declared and not checked of a fetched record | exact |
+| a higher count, or `sh:maxCount 0`, on a property | a function over its distinct values | inferred |
+| `sh:datatype` | `type`, with a range or a pattern where the datatype has bounds or a form | exact for text, whole numbers, decimals and booleans; inferred otherwise, saying what is not checked |
+| `sh:minInclusive`, `sh:maxInclusive` on a number | `validation: range`; a property with no datatype is given `type: number` | exact |
+| `sh:minExclusive`, `sh:maxExclusive`, and any bound on a date or a time | a function | inferred |
+| `sh:minLength`, `sh:maxLength` | `validation: minLength`, `maxLength` | inferred: a character outside the basic plane counts as two |
+| `sh:pattern`, `sh:flags` | `validation: regex`, rewritten to be found anywhere in the text | exact, or inferred where it uses `\d`, `\w` or `\s`, read as ASCII; **refused** for XML Schema's own escapes |
+| `sh:in` on text | `values` and `validation: oneOf` | exact |
+| `sh:in` otherwise, `sh:hasValue`, `sh:equals`, `sh:disjoint`, `sh:lessThan`, `sh:lessThanOrEquals` | a function; numbers are the same by value, so 2 is 2.0 | inferred; an order is **refused** between properties read as text |
+| `sh:or`, `sh:not`, `sh:xone` | one function; the constraints inside are reported as part of it | inferred |
+| `sh:and`, and `sh:node` on the record itself or on a literal | what each member says, stated as if the shape said it | inferred |
+| `sh:closed true` | a function: the type's other declared properties are empty | inferred; **refused** where the type has other relationships. What the realm does not declare never reaches it |
+| `sh:class D` along an edge | the relationship's end, `to: D`, and a function that reads what the source answers about the record's own edges (below) | inferred |
+| `sh:or` of classes | a relationship declared for each, and one such function | inferred |
+| `sh:or` of a class and a datatype | an edge for the nodes and a property for the literals | inferred |
+| `sh:minCount 1`, `sh:maxCount 1` along an edge | `required: true`, `many: false`, declared and not checked of a fetched record | exact |
+| a higher count along an edge | kept under `counts:` in the alignment; a minimum also declares `required: true` | **refused** |
+| `sh:nodeKind` | an edge ends at a node; a property that holds an IRI is held to an IRI's form | exact or inferred; **refused** where a node's being blank matters |
+| `sh:node` along an edge, `sh:qualifiedValueShape` and its counts, a nested `sh:property` | — | **refused**: a rule reads one record and follows no edge |
+| an inverse, sequence, alternative or repeated path | — | **refused**, for the same reason |
+| `sh:uniqueLang`, `sh:languageIn` | — | **refused**: a realm's text carries no language |
+| `sh:sparql`, `sh:js`, a constraint component of the author's own | — | **refused**: not SHACL Core |
+| a shape that refers to itself | — | **refused** |
+| `sh:severity` | the invariant's `severity`; a rule that is not a violation is always a function | — |
+| `sh:message` | the invariant's `message` | noted on a declaration, which has none |
+| `sh:name`, `sh:description` | the label and description of a property only the shapes speak of | — |
+| `sh:deactivated true`, a shape nothing targets | — | noted |
+
+**An absent value breaks only `sh:minCount` and `sh:hasValue`**, as in SHACL. Every other rule holds of a property with
+no value, and is asked of each value of a list.
+
+**A SHACL minimum is declared, where an OWL one is suggested** (§3.1): SHACL speaks of the data. A SHACL rule on
+a type is not said of its parent; on an inherited property the type gets its own declaration.
+
+**How many values a property holds.** One only the shapes speak of is a `LIST` unless they say `sh:maxCount 1`.
+One the ontology declares keeps its cardinality, unless a shape speaks of two or more.
+
+**Whether an edge leads to the right class is asked with the record.** A record does not hold its edges, so each
+producer that returns a record of the shape's class also returns a boolean, `publisherWrongClass` for `dct:publisher`:
+whether some value is an instance of none of the classes the shape names, a class under one of them counting as it. A
+literal, a node the source gives no type, and a blank node of another class all break the rule. No row is added or left
+out, and the rule is judged whenever the record is fetched, whether or not the query follows the edge. The record
+is named; which of its edges is wrong is not. The source has to hold the classes of the nodes: where a publisher's
+type is stated only in another store, every edge to one is reported. An `rdfs:range` in the ontology asks
+nothing, since it is an inference and not a rule, and an edge the realm concludes by a rule of its own is not asked about.
+
+**Every constraint has one row in the report**, those inside `sh:or` and its like included. A constraint stated on
+one type and refused on another is refused, and the row names both. The shapes documents are kept under
+`ontology/source/`, and `invariants:` in the alignment says which shape, constraint and path each function came from.
+
+An ontology read as a terminology (§3.2) has rows where the shapes want types, so its shapes are refused.
+Export does not write shapes.
+
+*Status: shipped in `ontology-io`: `--shapes <file-or-url>`, repeatable.*
 
 ## 4. Apache Ossie
 
