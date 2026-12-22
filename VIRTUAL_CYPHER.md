@@ -7398,6 +7398,38 @@ declared for this, and it works with recording switched off.
 - **The first successful call ends it.** It also ends when nobody has called the tool for a day.
 - `assistant.tool-calls.alarm.enabled: false` turns it off; `.calls`, `.sessions` and `.window` set the thresholds.
 
+### 17.7 What touched a file: `FileHistory` and `FileTouch`
+
+One question the host answers without anything declared: what changed this file, who asked for it, and who approved.
+The way in is a file, named with its project as the git producer names it:
+
+```cypher
+MATCH (:FileHistory {file: 'projects/shop!src/app/Main.kt'})-[:TOUCHED]->(t:FileTouch)
+WHERE t.at >= '2026-01-05' AND t.at < '2026-01-12'
+RETURN t.at, t.kind, t.commitKey, t.subject, t.agent, t.run, t.decision, t.request, t.askedBy, t.approvedBy
+ORDER BY t.at DESC
+```
+
+A row is one of two kinds, told apart by `kind`:
+
+| `kind` | What it is | What it holds |
+|---|---|---|
+| `commit` | A commit that changed the file | `commitKey` (`<repository>@<sha>`), `sha`, `subject`, `author` |
+| `receipt` | An agent's call that named the file | `receipt`, `agent`, `run`, `verb`, `decision`, `rule`, `request`, `requestOutcome` |
+
+Every row has `at`, `path`, `askedBy` and `approvedBy`. `askedBy` is `person:<username>`, `agent:<name>`,
+`trigger:<trigger>`, `routine` or `unknown`. `approvedBy` is empty when nobody had to approve or nobody has yet.
+
+- **At least these, never all.** A call's file is found by the shape of its arguments: a field named for a path, or a
+  value that reads as one. A file named some other way is missed. Say "at least" when you report the rows.
+- **A receipt is joined to a commit by file and time.** Its `commitKey` is the first commit to change the file at or
+  after the call, since nothing in a write knows which commit it ends up in. It is a match, not a proof.
+- **Times are ISO-8601 text in UTC**, which compares as text, so a window is two plain string comparisons.
+- **A path with no project** (no `!`) answers the calls only. A project that cannot be read says so in the
+  diagnostics, and the calls still come back.
+- **Nothing is stored for it and nothing can be written to it.** A person sees every call. An agent in its own run sees
+  its own and those of agents that share theirs with it.
+
 ---
 
 ## 18. Reading JSON text — `embabel.json.get(text, path)`
