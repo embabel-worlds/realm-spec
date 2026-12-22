@@ -376,8 +376,8 @@ answered with no rows, which would say there are none.
 **Guarantee — `many: false` is read as one.** Awaiting such a relationship in a script gives the entity or
 null. If the source holds several, the read is refused with the number found; none is picked.
 
-**The type at the other end is checked** when a query follows the edge (§3.4c). `many` and `required` are
-statements about the model, not checks on data.
+**All three are checked** when a query follows the edge: the type at the other end, `many: false` and `required` (§3.4c).
+A break is reported and changes no row.
 
 **Requirements**, each an error against the declaring realm. The relationship is left out and its type
 still loads:
@@ -467,7 +467,29 @@ with a fraction breaks `int`. Text accepts any value, and a blank one counts as 
 **A `cardinality` of `ONE` or `OPTIONAL` is checked where it is written**, and an absent one is not. A property breaks it with two
 different values in one record, or in two records of a fetch with one identity.
 
-**Not checked against fetched records:** `values`, a `LIST` or `SET`, and a relationship's `many` and `required`.
+**How many a relationship has is checked** when a query follows it, against the records the query fetched. A relationship the
+query does not follow is not mentioned, and no source is asked anything for the check.
+
+- **`many: false` is broken by two** records of one type at the other end, however little was read. Two of different types are
+  `RULE_UNCHECKED`, as two sources may each describe one thing.
+- **`required: true` is broken by none**, once everything that supplies the edge from this type was asked for the record and answered
+  in full. A record with nothing in the property the edge is followed by, where others of its fetch have it, is broken too.
+- **It is `RULE_UNCHECKED`** when the query filtered or limited the read, a source did not answer for every key, no record of
+  the fetch has the property the edge is followed by, a record came back that belongs to none of those asked for, the producer
+  searches or generates, a rule of the realm concludes the edge, the edge also leads to another type and this record's does,
+  or another source holds the edge from its other end.
+- **A record that names one other by its identity has at most one, and is not said to lack it.** Whether that one exists is the
+  reference check above.
+- **Read from the other end, an edge can only show two.** A query from couriers to orders reports an order with two couriers, and
+  says nothing of the rest.
+- **Only records of the declared type count.** An edge the source leads to something it gives no type, or a type
+  the realm does not supply along that edge, does not arrive. `required` then reports the record as having none of the declared type.
+- **A shared identity counts.** A person required to have a contact, matched by email, is broken when no contact has that email.
+- **An edge the world stores counts as one.** An edge only stored or concluded, which no producer supplies, is not checked.
+- **A type keeps what the types above it declare**, unless it declares the same edge itself.
+- **Records already stored are not checked**, only those fetched.
+
+**Not checked against fetched records:** `values`, and a `LIST` or `SET`.
 
 #### A rule over linked records
 
@@ -571,6 +593,7 @@ nothing checks them for you in either form.
 
 **0.4.0** — `invariants:` (§3.4c): rules over a record's properties, written as realm functions. Fetched records
 are checked against them, a property's `required`, `type`, `cardinality` and `validation`, and a reference against the type its relationship declares.
+A relationship's `required` and `many: false` are checked when a query follows it.
 Breaks are reported and no row is dropped. A rule over linked records is Prolog, named by `breaks` with what it `reads`.
 
 **0.3.0** — `relationships:` on any type, not only a projected one (§3.4a): ends, `many`, `required` and
