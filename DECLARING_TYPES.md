@@ -431,7 +431,7 @@ A bare name is short for `{ holds: name }`. A type also keeps its parents' invar
 reads only properties the type declares. It cannot follow a relationship.
 
 **What is checked.** Every record a producer fetches for the type, on every run, cached or not: `required`,
-each property's `validation`, and the invariants. The first 10,000 records of a fetch are checked, and the
+each property's `type`, `cardinality` and `validation`, and the invariants. The first 10,000 records of a fetch are checked, and the
 note says so when there were more.
 
 **Guarantee — a bad record is reported, never dropped or repaired.** The query answers the same rows it would
@@ -459,7 +459,15 @@ the record that holds it, and the warning names the value. Its row is answered a
 - **A shared identity is not a reference.** A person and a contact with one email address are not checked, nor is
   a join from a record's own identity.
 
-**Not checked against fetched records:** a property's `type`, `values` and `cardinality`, and a relationship's `many` and `required`.
+**A `type` is judged after the value is read as one.** Reading is lenient (`"175 min"` is a whole number), so what breaks
+the rule is a value that could not be read: `"lots"` for an `int`, `soon` for a `date`, a day alone for a `datetime`. A number
+with a fraction breaks `int`. Text accepts any value, and a blank one counts as left out. A property that declares no
+`type` is not judged.
+
+**A `cardinality` of `ONE` or `OPTIONAL` is checked where it is written**, and an absent one is not. A property breaks it with two
+different values in one record, or in two records of a fetch with one identity.
+
+**Not checked against fetched records:** `values`, a `LIST` or `SET`, and a relationship's `many` and `required`.
 
 ### 3.5 Retrieval
 
@@ -513,7 +521,7 @@ nothing checks them for you in either form.
 ## Changelog
 
 **0.4.0** — `invariants:` (§3.4c): rules over a record's properties, written as realm functions. Fetched records
-are checked against them, `required` and `validation`, and a reference against the type its relationship declares.
+are checked against them, a property's `required`, `type`, `cardinality` and `validation`, and a reference against the type its relationship declares.
 Breaks are reported and no row is dropped.
 
 **0.3.0** — `relationships:` on any type, not only a projected one (§3.4a): ends, `many`, `required` and
