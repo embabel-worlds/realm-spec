@@ -112,7 +112,7 @@ For an ontology with tens to hundreds of classes, datatype properties and class-
 | `owl:Class`, `rdfs:Class` (named) | a type; PascalCase of the local name | exact (inferred when the class is known only from use as a domain, range or parent, or when two namespaces' local names collide) |
 | `rdfs:label`, `rdfs:comment`, `skos:definition`, `dcterms:description`, `IAO_0000115` | the type's `description` | exact |
 | `rdfs:subClassOf` a named class | `parents` | exact |
-| `rdfs:subClassOf <restriction>` on an object property (C ⊑ ∃P.D, C ⊑ ∀P.D, C ⊑ ≥n P.D, C ⊑ =n P.D, C ⊑ ≤n P.D with n ≥ 1) | the edge `(C)-[:P]->(D)`, declared as any other; nothing derives from it | inferred: "declared by a restriction on C". This is how FIBO and most Protégé-written OWL state their schema |
+| `rdfs:subClassOf <restriction>` on an object property (C ⊑ ∃P.D, C ⊑ ∀P.D, C ⊑ ≥n P.D, C ⊑ =n P.D, C ⊑ ≤n P.D with n ≥ 1) | the edge `(C)-[:P]->(D)`, declared as any other, with its count under `relationships:` (below); nothing derives from it | inferred: "declared by a restriction on C". This is how FIBO and most Protégé-written OWL state their schema |
 | `rdfs:subClassOf <restriction>` on a datatype property with a datatype or facets | the property on C with that type; facets as a `range` validation; `≤1` or `=1` as `cardinality: ONE` | inferred |
 | `rdfs:subClassOf <restriction>` with `max 0`, `exactly 0`, `Self`, a complement or a nested anonymous filler | — | **refused**: a negative or nested constraint says nothing a schema can hold |
 | `owl:equivalentClass <expr>`, `<expr> rdfs:subClassOf C` | a **derived label**: one DERIVE rule set, one rule per union branch (§3.3) | exact when every branch translates; refused per branch otherwise |
@@ -132,11 +132,27 @@ For an ontology with tens to hundreds of classes, datatype properties and class-
 | `rdfs:subPropertyOf` | noted: traverse `-[:P\|Q]->` | noted; no derived edge, because Q also reads its own facts |
 | `owl:SymmetricProperty` | noted: traverse undirected; recorded in the alignment | noted |
 | `owl:TransitiveProperty` | noted: traverse `-[:P*]->`; recorded in the alignment. No closure edge is derived (VIRTUAL_CYPHER §13.4) | noted |
-| `owl:FunctionalProperty`, `InverseFunctionalProperty`, `AsymmetricProperty`, `ReflexiveProperty` (object) | recorded in the alignment | noted |
+| `owl:FunctionalProperty`, `InverseFunctionalProperty` (object) | `many: false` on the domain's side of the relationship, or on the range's; recorded in the alignment | noted |
+| `AsymmetricProperty`, `ReflexiveProperty` (object) | recorded in the alignment | noted |
 | `owl:hasKey` | the key properties are kept as properties; every type is keyed on `iri` | noted |
 | `owl:disjointWith` | recorded in the alignment | noted |
 | `owl:deprecated true`, `schema:supersededBy` | not emitted; the note names the successor | noted |
 | individuals | counted per class; not copied | noted |
+
+**Every edge is declared under `relationships:`** (DECLARING_TYPES.md §3.4a) on its domain type, for each
+domain and range pair, whether or not anything supplies it: a derived relationship too, and one whose rule
+could not be written. Its `property` is the property's local name in camelCase, where the type has one such
+edge and the name is free. How many is read from the restrictions on the class:
+
+| OWL | `relationships:` | `counts:` in the alignment |
+|---|---|---|
+| functional, `max 1`, `exactly 1` | `many: false` | the restriction's numbers |
+| `some`, `min n`, `exactly n` with n ≥ 1 | not `required`: **suggested** in the report, with what to write to accept it | the numbers |
+| `max n`, `exactly n` with n > 1 | nothing | the numbers |
+| any of these with no class, or `owl:Thing`, at the other end | `many: false` for one | the numbers, over every target |
+
+A minimum is only suggested because OWL says a value exists, not that a record holds it. An ontology may
+call a record consistent that `required: true` would call wrong.
 
 Every type gets an `iri` identity property, a `<Type>Query` anchor with `materializedKeyField: iri`
 so `MATCH (c:Customer {iri: '…'})` works, and a `sparql` producer per join whose `SELECT` returns the
@@ -207,6 +223,8 @@ out as the IRI it came in as; without it, IRIs are minted under `--base` or
 | type | `owl:Class` with `rdfs:label`, `rdfs:comment`; `parents` → `rdfs:subClassOf` |
 | property | `owl:DatatypeProperty` with `rdfs:domain` (a `unionOf` when several types declare it) and `rdfs:range` from the type; `cardinality: ONE` or `identity` → `owl:FunctionalProperty`; `identity` → `owl:hasKey` |
 | virtual join | `owl:ObjectProperty` with domain and range from the joins that declare it (`TO_ANCHOR` reverses them) |
+| relationship with no join | `owl:ObjectProperty` with domain and range |
+| `many: false`, `required: true`, the alignment's `counts:` | `owl:Restriction` superclasses, qualified by the class at the other end: `someValuesFrom` for a minimum of one, else the `min`, `max` or exact cardinality. The source's own numbers where the realm still agrees with them. A count declared with `from:` restricts the inverse property. A maximum of one that a functional property already states is not repeated |
 | derived label whose rule bodies are a threshold or an existential over a named base | `owl:equivalentClass` of the intersection (a `unionOf` across rules) |
 | derived label written by hand: a head binding any variable, with or without computed properties (`(s:Subsidiary {controlledBy: p.legalName})`); a body that is one MATCH along a path of typed hops, optionally ending in a `WITH` that keeps the head's variable and narrows nothing | the same `owl:equivalentClass`; a path of hops nests as existentials (`aliasOnSdn some (SanctionsAlias and aliasOf some SanctionedParty)`); a hop to the derived label itself is the recursive case. Computed head properties and the trailing `WITH` are **noted**: OWL has no form for a property a rule computes. A `WITH ... WHERE` is a narrowing and stays refused |
 | derived relationship whose body is one reversed edge / one edge / a path | `owl:inverseOf` / `rdfs:subPropertyOf` / `owl:propertyChainAxiom` |
@@ -218,7 +236,9 @@ out as the IRI it came in as; without it, IRIs are minted under `--base` or
 
 **Round trip.** Import then export reproduces, for the fixture `talisman-retail.ttl`: every class and
 its parents, every datatype property with domain and range, every object property with domain and
-range, the inverse, the chain, the threshold definition, symmetry, transitivity and disjointness.
+range, the inverse, the chain, the threshold definition, symmetry, transitivity and disjointness. For it, W3C ORG
+and two FIBO modules, every count on a class's object properties comes back as it was stated, except on a
+property or class the import refused by name.
 What it does not reproduce is listed in the export report, and that list is the specification of
 what a realm says that OWL cannot.
 
@@ -306,7 +326,23 @@ A concept scheme imports in terminology mode, always: SKOS has no classes to mak
 
 *Status: shipped in `ontology-io`.*
 
-## 7. What has no standard
+## 7. Neo4j Ontology Graph Spec: relationships
+
+A relationship of a graph-spec 1.1.0 document is declared under `relationships:` and exported from there.
+Its counts are **per node at the end that states them**: `from: { node: repo, count: 1 }` says each repo has
+one such relationship, so it is the repo's type that declares it.
+
+| Graph Spec | Realm | Outcome |
+|---|---|---|
+| relationship | `{ to: … }` on the `from` type; a join each way where both ends have a key | exact; inferred, declared with nothing to supply it, when an end has no key |
+| `max_count: 1` at an end | `many: false` on that end's type | exact |
+| `min_count` of 1 or more at an end | `required: true` on that end's type: the document describes a graph it holds whole | exact |
+| any other number | kept under `counts:` in the alignment | noted |
+
+Export writes `count` when the two bounds are equal, else `min_count` and `max_count`. Import, export and
+import again give the same declarations and the same counts.
+
+## 8. What has no standard
 
 A verb — an action on an entity with preconditions, a permission resolved per user and a
 confirmation — has no form in OWL, SKOS or Ossie. Neither does a producer, evidence per hop, or the
