@@ -512,21 +512,25 @@ An invariant has `holds` or `breaks`, never both, and `reads` goes with `breaks`
 `severity` are as above.
 
 **Requirements**, each an error at validation: the file parses, the predicate exists, what it calls exists, every entry of
-`reads` is in one of those forms and names a type there is, and the rule changes nothing.
+`reads` is in one of those forms and names a type there is, `reads` leaves out no edge or property the rule's facts are read
+from (a type's identity need not be listed), and the rule changes nothing.
+
+**A fact is read by a plain query**: `MATCH (x:Type)` or `MATCH (x:Type)-[:EDGE]->(y:Other)` (either direction), an optional
+`UNWIND x.property AS v`, then `RETURN` and properties. A `WHERE`, a function or a longer pattern is an error at validation:
+test and compute in the rule.
 
 **When it is checked.** Once, after a query has fetched everything it fetches, over what it fetched.
 
 - **It asks no source anything**, and the query answers the same rows it would without the rule.
 - **A break is `RULE_VIOLATED` with the facts it rests on**: `because depot("d1"), holds("d1", "p1"), …`, for the first record named.
 - **A record is judged only when everything the rule needs was read in full**, from it and from each record it leads to.
-  Otherwise the rule is `RULE_UNCHECKED` for that record: the query filtered or limited what was fetched, a source did not answer
-  for every key, the query followed only some of the edges, or no record carried a property. A rule that follows one edge
+  Otherwise the rule is `RULE_UNCHECKED` for that record: the query filtered or limited what was fetched, or asked only whether
+  there is any; a source did not answer for every key, or could not compute a property; the query followed only some of the
+  edges, or only to a narrower type; or no record carried a property. A rule that follows one edge
   repeatedly needs every record on the way read to its last.
+- **A rule that cannot run, or fails, never costs the query its answer.** Its records are `RULE_UNCHECKED`.
 - **A rule none of whose edges the query followed is not mentioned.** Reading depots alone says nothing about their pallets.
 - **An edge leads only to records of its declared type.** A value the source gives no type, or another, is not counted.
-
-`reads` is the author's statement: an edge the rule reads and `reads` leaves out can make a record look broken when it was
-only half read.
 
 ### 3.5 Retrieval
 
