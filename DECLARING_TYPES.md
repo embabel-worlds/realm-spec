@@ -323,16 +323,77 @@ other `keyField` is reported as a load problem against the declaring realm.
 **Guarantee — the target is the field's type.** `Movie`, not the string `"Movie"`.
 
 **Guarantee — cardinality is the field's arity.** `Movie` is one; `Movie[]` is many. The
-YAML form has no way to say this.
+YAML form says it under `relationships:` (§3.4a).
 
 **Guarantee — the direction of declaration does not change the graph.** The YAML declares a
 join under the TARGET type naming its anchor; TypeScript declares it on the ANCHOR naming
 its target. Both produce the same traversable edge. Write it where it reads better.
 
-### 3.4a Projected types — local types `ai.fromText` creates
+### 3.4a Relationships — what connects to what, and how many
 
-`projected: true` marks a type as local: created only by `ai.fromText`, never stored, backed by nothing,
-and the only kind of type that declares `relationships:` of its own. The YAML form and its rules are in
+A join says how an edge is **fetched**. `relationships:` says what the edge **is**: its two ends, how many
+an instance has, and what the type calls the other end. A type may declare one before anything supplies it.
+
+```yaml
+- name: Order
+  description: A purchase.
+  properties:
+    id: { identity: true, description: "The order number." }
+  relationships:
+    PLACED:   { from: Customer, property: customer, many: false, required: true, description: "Who placed it." }
+    CONTAINS: { to: OrderLine, property: lines, description: "What was bought." }
+    REFERS_TO:
+      - { to: Order, description: "An order this one replaces." }
+      - { to: Quote, description: "The quote it came from." }
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `to` / `from` | the other end. `to` when this type is the source of the edge, `from` when it is the target. Exactly one | — |
+| `many` | `false`: an instance of this type has at most one | `true` |
+| `required` | `true`: every instance of this type has at least one | `false` |
+| `property` | what this type calls the other end; the lazily read name in a script (`await order.customer`) | none |
+| `description` | what the relationship means | must be given |
+
+The value is one declaration, or a list where the type has the same relationship to several types. In
+`realm.ts` the keys are the same.
+
+**Guarantee — counts are read from the type that declares them.** `Order` above says an order has one
+customer. It says nothing of how many orders a customer has; `Customer` may declare its own side of the same
+edge, with its own count. (On a projected type `many: false` is one target per source, whichever end declares
+it: VIRTUAL_CYPHER.md §7.8.)
+
+**Guarantee — a relationship and a join never disagree in silence.** Where both describe one edge, the
+declaration is refused, naming both, when the join draws the edge the other way round or gives it another
+`property`. A `property` declared here names the join that supplies the edge when the join names none.
+
+**Guarantee — unsupplied is not empty.** A relationship no join, rule or stored edge supplies loads without
+complaint. A query that names it is refused, saying it is declared and that nothing supplies it. It is never
+answered with no rows, which would say there are none.
+
+**Guarantee — `many: false` is read as one.** Awaiting such a relationship in a script gives the entity or
+null. If the source holds several, the read is refused with the number found; none is picked.
+
+**`many` and `required` are statements about the model, not checks on data.** A fetched record that breaks
+one is not refused and not repaired.
+
+**Requirements**, each an error against the declaring realm. The relationship is left out and its type
+still loads:
+
+- exactly one of `to` and `from`, and a description;
+- a relationship type and a `property` that are plain identifiers;
+- a `property` the type does not already use for a property, a method or another relationship, and not one
+  every entity answers itself (`save`, `refresh`, `discard`, `changes`, `then`, `constructor`);
+- one declaration of each end of an edge;
+- not a projected type at the other end: that type declares the edge, with `from:`.
+
+A relationship to a type nothing in the world declares is left out with a warning, since the realm that
+declares it may not be installed.
+
+### 3.4b Projected types — local types `ai.fromText` creates
+
+`projected: true` marks a type as local: created only by `ai.fromText`, never stored, backed by nothing.
+Its `relationships:` are the edges `ai.fromText` may write. The YAML form and its rules are in
 VIRTUAL_CYPHER.md §7.8.
 
 ### 3.5 Retrieval
@@ -385,6 +446,9 @@ nothing checks them for you in either form.
 ---
 
 ## Changelog
+
+**0.3.0** — `relationships:` on any type, not only a projected one (§3.4a): ends, `many`, `required` and
+`property`, apart from how the edge is fetched, and one declaration or a list. Projected types move to §3.4b.
 
 **0.1.1** — property measures: `unit`, `currency` (per-row property or fixed ISO 4217 code) and
 `format` are read and shown to models; property keys the host does not read are warned about at

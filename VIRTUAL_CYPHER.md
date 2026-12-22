@@ -4208,7 +4208,9 @@ Rules, each refused at load as an error against the declaring realm:
 - A relationship names exactly one of `to:` (this type is the source) or `from:` (this type is the target —
   how an edge from a world type is declared without editing that type), a description, and a type this world
   declares. `many` defaults to `true`.
-- `relationships:` on a type that is not projected is refused.
+- `many: false` is at most one target per source, whichever end declares the relationship.
+- `required:` and `property:` are refused: they belong to a type whose instances outlive the query. Any other
+  type may declare `relationships:` too, by the rules in DECLARING_TYPES.md §3.4a.
 - `enum: [...]` on a property is the `values:` shorthand for a closed set.
 
 An appliance that predates `projected:` reads a type file strictly and refuses the whole file, rather than
