@@ -263,9 +263,9 @@ A rule that follows an edge becomes Prolog in `functions/rules.pl`, named under 
 | `sh:targetClass`, or a shape that is itself a class | the type the rules are on | exact |
 | `sh:targetNode`, `sh:targetSubjectsOf`, `sh:targetObjectsOf`, another kind of target | — | **refused**, with every constraint of the shape |
 | `sh:minCount 1` on a property | `required: true` | exact; inferred on text, as a blank one also counts as missing |
-| `sh:maxCount 1` on a property | `cardinality: ONE`, declared and not checked of a fetched record | exact |
+| `sh:maxCount 1` on a property | `cardinality: ONE` | exact |
 | a higher count, or `sh:maxCount 0`, on a property | a function over its distinct values | inferred |
-| `sh:datatype` | `type`, with a range or a pattern where the datatype has bounds or a form | exact for text, whole numbers, decimals and booleans; inferred otherwise, saying what is not checked |
+| `sh:datatype` | `type`, with a range or a pattern where the datatype has bounds or a form | exact for whole numbers, decimals, booleans and text; inferred otherwise, saying what is not checked. A value is judged by what it reads as, not by the datatype it was written with: `12` written as a decimal is a whole number, and any literal is text |
 | `sh:minInclusive`, `sh:maxInclusive` on a number | `validation: range`; a property with no datatype is given `type: number` | exact |
 | `sh:minExclusive`, `sh:maxExclusive`, and any bound on a date or a time | a function | inferred |
 | `sh:minLength`, `sh:maxLength` | `validation: minLength`, `maxLength` | inferred: a character outside the basic plane counts as two |
