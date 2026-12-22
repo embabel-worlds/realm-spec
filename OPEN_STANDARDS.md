@@ -295,7 +295,8 @@ no value, and is asked of each value of a list.
 a type is not said of its parent; on an inherited property the type gets its own declaration.
 
 **How many values a property holds.** One only the shapes speak of is a `LIST` unless they say `sh:maxCount 1`.
-One the ontology declares keeps its cardinality, unless a shape speaks of two or more.
+One the ontology declares keeps its cardinality, unless a shape speaks of two or more. Each producer names its
+lists under `collect` (VIRTUAL_CYPHER.md §5.14), so a record holds all its values.
 
 **Whether an edge leads to the right class is asked with the record.** A record does not hold its edges, so each
 producer that returns a record of the shape's class also returns a boolean, `publisherWrongClass` for `dct:publisher`:

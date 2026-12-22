@@ -1923,6 +1923,7 @@ SELECT query ONCE; consumers only ever see the virtual join, and no query author
     }
   keyVar: registryId
   keyForm: literal          # literal (default) | iri | number
+  collect: [parentLabel]    # optional: variables gathered into a list per record
   fetch:
     maxKeysPerCall: 100     # keys per request; larger batches are split
     timeoutSeconds: 60
@@ -1945,6 +1946,12 @@ SELECT query ONCE; consumers only ever see the virtual join, and no query author
 - **Rows are the SELECT bindings.** Each solution becomes one record, result variable → value.
   Common XSD numerics and booleans arrive as numbers/booleans; IRIs arrive as their full string;
   a variable absent from a solution (an unmatched `OPTIONAL`) is absent from the record.
+- **`collect` gathers a property's values into one record.** SPARQL answers a property with three values as three
+  solutions, which are three records of one identity with one value each. Solutions alike in every variable
+  `collect` does not name are one record, and each variable it names is the list of its distinct values there, a list
+  even of one, absent when there is none. Name every variable whose property is a `LIST`. A name the query does
+  not select is a warning. Two collected variables multiply the solutions the endpoint sends, not the
+  records; `fetch.maxRows` counts records.
 - **`keyVar` is the identity echo.** The declared variable must be selected and must carry the
   anchor key back on every row — that is what links a row to its anchor. A `keyVar` the query
   does not select is reported as a warning (the join would otherwise silently never form).

@@ -459,7 +459,7 @@ the record that holds it, and the warning names the value. Its row is answered a
 - **A shared identity is not a reference.** A person and a contact with one email address are not checked, nor is
   a join from a record's own identity.
 
-**Not checked against fetched records:** `values`, `cardinality`, and a relationship's `many` and `required`.
+**Not checked against fetched records:** a property's `type`, `values` and `cardinality`, and a relationship's `many` and `required`.
 
 ### 3.5 Retrieval
 
