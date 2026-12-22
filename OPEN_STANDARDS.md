@@ -255,6 +255,9 @@ A rule on one property goes on its declaration. A rule over several, or one no d
 a function in `functions/invariants.clj` that the type names under `invariants` (DECLARING_TYPES.md §3.4c).
 What is checked of a fetched record is what §3.4c says, for these rules as for any.
 
+A rule that follows an edge becomes Prolog in `functions/rules.pl`, named under `invariants` by `breaks` (DECLARING_TYPES.md
+§3.4c, "A rule over linked records").
+
 | SHACL | Realm | Outcome |
 |---|---|---|
 | `sh:targetClass`, or a shape that is itself a class | the type the rules are on | exact |
@@ -276,10 +279,10 @@ What is checked of a fetched record is what §3.4c says, for these rules as for 
 | `sh:or` of classes | a relationship declared for each, and one such function | inferred |
 | `sh:or` of a class and a datatype | an edge for the nodes and a property for the literals | inferred |
 | `sh:minCount 1`, `sh:maxCount 1` along an edge | `required: true`, `many: false`, declared and not checked of a fetched record | exact |
-| a higher count along an edge | kept under `counts:` in the alignment; a minimum also declares `required: true` | **refused** |
+| a higher count, or `sh:maxCount 0`, along an edge | a rule over linked records; also kept under `counts:` in the alignment, and a minimum declares `required: true` | inferred |
 | `sh:nodeKind` | an edge ends at a node; a property that holds an IRI is held to an IRI's form | exact or inferred; **refused** where a node's being blank matters |
-| `sh:node` along an edge, `sh:qualifiedValueShape` and its counts, a nested `sh:property` | — | **refused**: a rule reads one record and follows no edge |
-| an inverse, sequence, alternative or repeated path | — | **refused**, for the same reason |
+| `sh:node` along an edge, `sh:qualifiedValueShape` and its counts, a nested `sh:property` | a rule over linked records | inferred, with the limits below |
+| an inverse, sequence, alternative or repeated path | a rule over linked records | inferred, with the limits below |
 | `sh:uniqueLang`, `sh:languageIn` | — | **refused**: a realm's text carries no language |
 | `sh:sparql`, `sh:js`, a constraint component of the author's own | — | **refused**: not SHACL Core |
 | a shape that refers to itself | — | **refused** |
@@ -306,6 +309,13 @@ out, and the rule is judged whenever the record is fetched, whether or not the q
 is named; which of its edges is wrong is not. The source has to hold the classes of the nodes: where a publisher's
 type is stated only in another store, every edge to one is reported. An `rdfs:range` in the ontology asks
 nothing, since it is an inference and not a rule, and an edge the realm concludes by a rule of its own is not asked about.
+
+**What a rule over linked records does not say.** It is judged when a query follows its edges and has read them in full;
+a query that follows none of them says nothing of it. It counts only values that are records of the edge's
+type, where SHACL counts any, so a node the source gives no type is left out. Refused, by name: a text rule (`sh:pattern`,
+`sh:minLength`, `sh:maxLength`) or `sh:closed` on a linked record; `sh:class` at the end of a longer path, unless
+the declarations already guarantee it; an order between values that are not all numbers or all dates; a property or edge no type on the
+path declares; and a constraint that can be broken in more than 32 ways.
 
 **Every constraint has one row in the report**, those inside `sh:or` and its like included. A constraint stated on
 one type and refused on another is refused, and the row names both. The shapes documents are kept under

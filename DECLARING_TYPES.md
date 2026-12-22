@@ -428,7 +428,7 @@ VIRTUAL_CYPHER.md §7.8.
 A bare name is short for `{ holds: name }`. A type also keeps its parents' invariants.
 
 **Requirements**, each an error at validation: the function exists, takes one parameter, answers a boolean, and
-reads only properties the type declares. It cannot follow a relationship.
+reads only properties the type declares. It cannot follow a relationship; a rule that does is written as below.
 
 **What is checked.** Every record a producer fetches for the type, on every run, cached or not: `required`,
 each property's `type`, `cardinality` and `validation`, and the invariants. The first 10,000 records of a fetch are checked, and the
@@ -468,6 +468,55 @@ with a fraction breaks `int`. Text accepts any value, and a blank one counts as 
 different values in one record, or in two records of a fetch with one identity.
 
 **Not checked against fetched records:** `values`, a `LIST` or `SET`, and a relationship's `many` and `required`.
+
+#### A rule over linked records
+
+A rule that needs more than one record is Prolog, in the realm's `functions/*.pl`. It finds the records that **break** it,
+so the type names it under `breaks`:
+
+```yaml
+  invariants:
+    - breaks: overloaded
+      message: "A depot holds at most four pallets"
+      reads: ["(Depot)-[:HOLDS]->(Pallet)"]
+```
+
+```prolog
+%! A depot holds at most four pallets
+overloaded(D) :- depot(D), aggregate_all(count, holds(D, _), N), N > 4.
+
+depot(X) :- cypher("MATCH (x:Depot) RETURN x.id", [X]).
+holds(X, Y) :- cypher("MATCH (x:Depot)-[:HOLDS]->(y:Pallet) RETURN x.id, y.id", [X, Y]).
+```
+
+| Key | Meaning |
+|---|---|
+| `breaks` | a predicate of one argument, true of the identity of each record that breaks the rule |
+| `reads` | every edge and property the rule needs, as `(Depot)-[:HOLDS]->(Pallet)`, `(Depot)<-[:STORED_AT]-(Stock)` or `Pallet.weight` |
+
+An invariant has `holds` or `breaks`, never both, and `reads` goes with `breaks` and is required there. `message` and
+`severity` are as above.
+
+**Requirements**, each an error at validation: the file parses, the predicate exists, what it calls exists, every entry of
+`reads` is in one of those forms and names a type there is, `reads` leaves out no edge or property the rule's facts are read
+from (a type's identity need not be listed), and the rule changes nothing.
+
+**A fact is read by a plain query**: `MATCH (x:Type)` or `MATCH (x:Type)-[:EDGE]->(y:Other)` (either direction), an optional
+`UNWIND x.property AS v`, then `RETURN` and properties. A `WHERE`, a function or a longer pattern is an error at validation:
+test and compute in the rule.
+
+**When it is checked.** Once, after a query has fetched everything it fetches, over what it fetched.
+
+- **It asks no source anything**, and the query answers the same rows it would without the rule.
+- **A break is `RULE_VIOLATED` with the facts it rests on**: `because depot("d1"), holds("d1", "p1"), …`, for the first record named.
+- **A record is judged only when everything the rule needs was read in full**, from it and from each record it leads to.
+  Otherwise the rule is `RULE_UNCHECKED` for that record: the query filtered or limited what was fetched, or asked only whether
+  there is any; a source did not answer for every key, or could not compute a property; the query followed only some of the
+  edges, or only to a narrower type; or no record carried a property. A rule that follows one edge
+  repeatedly needs every record on the way read to its last.
+- **A rule that cannot run, or fails, never costs the query its answer.** Its records are `RULE_UNCHECKED`.
+- **A rule none of whose edges the query followed is not mentioned.** Reading depots alone says nothing about their pallets.
+- **An edge leads only to records of its declared type.** A value the source gives no type, or another, is not counted.
 
 ### 3.5 Retrieval
 
@@ -522,7 +571,7 @@ nothing checks them for you in either form.
 
 **0.4.0** — `invariants:` (§3.4c): rules over a record's properties, written as realm functions. Fetched records
 are checked against them, a property's `required`, `type`, `cardinality` and `validation`, and a reference against the type its relationship declares.
-Breaks are reported and no row is dropped.
+Breaks are reported and no row is dropped. A rule over linked records is Prolog, named by `breaks` with what it `reads`.
 
 **0.3.0** — `relationships:` on any type, not only a projected one (§3.4a): ends, `many`, `required` and
 `property`, apart from how the edge is fetched, and one declaration or a list. Projected types move to §3.4b.
