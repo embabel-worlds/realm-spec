@@ -431,7 +431,7 @@ A bare name is short for `{ holds: name }`. A type also keeps its parents' invar
 reads only properties the type declares. It cannot follow a relationship; a rule that does is written as below.
 
 **What is checked.** Every record a producer fetches for the type, on every run, cached or not: `required`,
-each property's `validation`, and the invariants. The first 10,000 records of a fetch are checked, and the
+each property's `type`, `cardinality` and `validation`, and the invariants. The first 10,000 records of a fetch are checked, and the
 note says so when there were more.
 
 **Guarantee — a bad record is reported, never dropped or repaired.** The query answers the same rows it would
@@ -459,6 +459,14 @@ the record that holds it, and the warning names the value. Its row is answered a
 - **A shared identity is not a reference.** A person and a contact with one email address are not checked, nor is
   a join from a record's own identity.
 
+**A `type` is judged after the value is read as one.** Reading is lenient (`"175 min"` is a whole number), so what breaks
+the rule is a value that could not be read: `"lots"` for an `int`, `soon` for a `date`, a day alone for a `datetime`. A number
+with a fraction breaks `int`. Text accepts any value, and a blank one counts as left out. A property that declares no
+`type` is not judged.
+
+**A `cardinality` of `ONE` or `OPTIONAL` is checked where it is written**, and an absent one is not. A property breaks it with two
+different values in one record, or in two records of a fetch with one identity.
+
 **How many a relationship has is checked** when a query follows it, against the records the query fetched. A relationship the
 query does not follow is not mentioned, and no source is asked anything for the check.
 
@@ -466,22 +474,22 @@ query does not follow is not mentioned, and no source is asked anything for the 
   `RULE_UNCHECKED`, as two sources may each describe one thing.
 - **`required: true` is broken by none**, once everything that supplies the edge from this type was asked for the record and answered
   in full. A record with nothing in the property the edge is followed by, where others of its fetch have it, is broken too.
-- **It is `RULE_UNCHECKED`** when the query filtered or limited the read, a source did not answer for every key, no record of the
-  fetch has the property the edge is followed by, a record came back that
-  belongs to none of those asked for, the producer searches or generates, a rule of the realm concludes the edge, the edge
-  also leads to another type and this record's does, or another source holds the edge from its other end.
+- **It is `RULE_UNCHECKED`** when the query filtered or limited the read, a source did not answer for every key, no record of
+  the fetch has the property the edge is followed by, a record came back that belongs to none of those asked for, the producer
+  searches or generates, a rule of the realm concludes the edge, the edge also leads to another type and this record's does,
+  or another source holds the edge from its other end.
 - **A record that names one other by its identity has at most one, and is not said to lack it.** Whether that one exists is the
   reference check above.
 - **Read from the other end, an edge can only show two.** A query from couriers to orders reports an order with two couriers, and
   says nothing of the rest.
-- **Only records of the declared type count.** An edge the source leads to something it gives no type, or another type, does
-  not arrive. `required` then reports the record as having none of the declared type.
+- **Only records of the declared type count.** An edge the source leads to something it gives no type, or a type
+  the realm does not supply along that edge, does not arrive. `required` then reports the record as having none of the declared type.
 - **A shared identity counts.** A person required to have a contact, matched by email, is broken when no contact has that email.
 - **An edge the world stores counts as one.** An edge only stored or concluded, which no producer supplies, is not checked.
 - **A type keeps what the types above it declare**, unless it declares the same edge itself.
 - **Records already stored are not checked**, only those fetched.
 
-**Not checked against fetched records:** a property's `type`, `values` and `cardinality`.
+**Not checked against fetched records:** `values`, and a `LIST` or `SET`.
 
 #### A rule over linked records
 
@@ -584,7 +592,7 @@ nothing checks them for you in either form.
 ## Changelog
 
 **0.4.0** — `invariants:` (§3.4c): rules over a record's properties, written as realm functions. Fetched records
-are checked against them, `required` and `validation`, and a reference against the type its relationship declares.
+are checked against them, a property's `required`, `type`, `cardinality` and `validation`, and a reference against the type its relationship declares.
 A relationship's `required` and `many: false` are checked when a query follows it.
 Breaks are reported and no row is dropped. A rule over linked records is Prolog, named by `breaks` with what it `reads`.
 
