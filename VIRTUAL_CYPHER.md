@@ -1923,6 +1923,7 @@ SELECT query ONCE; consumers only ever see the virtual join, and no query author
     }
   keyVar: registryId
   keyForm: literal          # literal (default) | iri | number
+  collect: [parentLabel]    # optional: variables gathered into a list per record
   fetch:
     maxKeysPerCall: 100     # keys per request; larger batches are split
     timeoutSeconds: 60
@@ -1945,6 +1946,12 @@ SELECT query ONCE; consumers only ever see the virtual join, and no query author
 - **Rows are the SELECT bindings.** Each solution becomes one record, result variable → value.
   Common XSD numerics and booleans arrive as numbers/booleans; IRIs arrive as their full string;
   a variable absent from a solution (an unmatched `OPTIONAL`) is absent from the record.
+- **`collect` gathers a property's values into one record.** SPARQL answers a property with three values as three
+  solutions, which are three records of one identity with one value each. Solutions alike in every variable
+  `collect` does not name are one record, and each variable it names is the list of its distinct values there, a list
+  even of one, absent when there is none. Name every variable whose property is a `LIST`. A name the query does
+  not select is a warning. Two collected variables multiply the solutions the endpoint sends, not the
+  records; `fetch.maxRows` counts records.
 - **`keyVar` is the identity echo.** The declared variable must be selected and must carry the
   anchor key back on every row — that is what links a row to its anchor. A `keyVar` the query
   does not select is reported as a warning (the join would otherwise silently never form).
@@ -5475,6 +5482,8 @@ is classified and surfaced as a warning on the result:
 | `FILTER_STARVED` | candidates were found, and the query's own filters rejected every one | zero matches among **fetched candidates**, not proof of absence elsewhere. If `UNPUSHED_FILTER` also appears, the requested record may be outside the fetched page. |
 | `UNPUSHED_FILTER` | a bounded source read (page cap or limit reached) omitted a declared filter (`queryArgs` or `sourceFilters`) and could not establish a match for that target alias, including when it returned zero records | the bounded fetch **cannot prove absence**. Supply a valid declared request input or narrow the source request; do not turn this warning into a clean zero. A failed read carries its failure diagnostic; a skipped read does not establish absence. |
 | `FIELDS_WITHHELD` | governance removed fields — the secret reflex, `mask: drop`, or governed exposure (§5.15) | the **rows are complete**; named fields were removed by policy. An absent field here means "not exposed by this source's governance", never "no data". |
+| `RULE_VIOLATED` | fetched records break a rule their type declares: `required`, a property's `validation`, an invariant, or a reference to a declared type ([DECLARING_TYPES.md §3.4c](DECLARING_TYPES.md)) | the rows are complete and are **what the source holds**; none was dropped or corrected. The warning names each rule, how many records broke it and the first few by identity. A figure over them includes the ones that break the rule. |
+| `RULE_UNCHECKED` | an invariant or a reference could not be judged: no fetched record carries a property it reads, or the source was not fully asked. The warning says which | the rows are complete. These records are **neither known to keep the rule nor to break it**. |
 | `COMPUTE_FAILED` | a producer's `compute:` expression raised on some records | the rows are complete and the source is fine; **one property is absent** on the records named. Absent rather than null or zero, because either would read as an answer. |
 | `COMPARED_PROPERTY_ABSENT` | the query filters or joins on a property, and **none** of the records read for that node has a value for it. Said of a comparison in a `WHERE`, an inline pin, or a name carried through a `WITH`; not of `IS NULL`, `IS NOT NULL`, `coalesce`, or one branch of an `OR`, and not when fewer than 10 records were read | the comparison is never true, so an empty result or a **zero is not "none"**. Either the source never sends the property or none of these records has one; the query cannot tell which. Reach the same thing through a relationship or another property. An author whose source never fills a property should not declare it. |
 | `MATERIALIZATION_FAILED` | the source returned data the graph could not store | the records **exist** but are missing from the result, so an answer of "none" is definitely wrong. The fix is the engine's, not the caller's. |
