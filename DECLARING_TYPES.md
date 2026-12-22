@@ -466,7 +466,8 @@ query does not follow is not mentioned, and no source is asked anything for the 
   `RULE_UNCHECKED`, as two sources may each describe one thing.
 - **`required: true` is broken by none**, once everything that supplies the edge from this type was asked for the record and answered
   in full. A record with nothing in the property the edge is followed by, where others of its fetch have it, is broken too.
-- **It is `RULE_UNCHECKED`** when the query filtered or limited the read, a source did not answer for every key, a record came back that
+- **It is `RULE_UNCHECKED`** when the query filtered or limited the read, a source did not answer for every key, no record of the
+  fetch has the property the edge is followed by, a record came back that
   belongs to none of those asked for, the producer searches or generates, a rule of the realm concludes the edge, the edge
   also leads to another type and this record's does, or another source holds the edge from its other end.
 - **A record that names one other by its identity has at most one, and is not said to lack it.** Whether that one exists is the
@@ -478,7 +479,7 @@ query does not follow is not mentioned, and no source is asked anything for the 
 - **A shared identity counts.** A person required to have a contact, matched by email, is broken when no contact has that email.
 - **An edge the world stores counts as one.** An edge only stored or concluded, which no producer supplies, is not checked.
 - **A type keeps what the types above it declare**, unless it declares the same edge itself.
-- **Records already stored are not checked**, only those fetched. Where no record of a fetch has the property the edge is followed by, nothing is followed and nothing is said.
+- **Records already stored are not checked**, only those fetched.
 
 **Not checked against fetched records:** a property's `type`, `values` and `cardinality`.
 
