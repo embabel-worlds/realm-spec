@@ -557,6 +557,15 @@ test and compute in the rule.
 - **A rule none of whose edges the query followed is not mentioned.** Reading depots alone says nothing about their pallets.
 - **An edge leads only to records of its declared type.** A value the source gives no type, or another, is not counted.
 
+**A script may ask the same rules.** Where a deployment offers Prolog in code mode, which it does only when it names
+`prolog` among its code mode languages, a script uses the rules of every installed realm by name: `?- overloaded(D).`
+
+- **A `%!` comment is what a script's author is shown**, with the rule it stands above: `overloaded(D): A depot holds at most four pallets`.
+  A comment that already begins with a rule of the file, as in `%! overloaded(Depot): …`, is shown as written. A rule with no such comment works, and is not listed.
+- **A script may add facts to a realm's rules, and no rules.** A rule of its own needs another name.
+- **Two realms may define one name.** The engine runs each realm's rules apart. A script that rests on that name is refused, naming both realms.
+- **It reads what its queries read**, over sources as any query is, so it may ask of records no other query has fetched.
+
 ### 3.5 Retrieval
 
 ```ts
