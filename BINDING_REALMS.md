@@ -1,8 +1,8 @@
 # Binding realms — the ontology in one realm, the binding to a system in another
 
-> **Status: proposal.** Nothing here is implemented in the reference host yet. It is written so the
-> importer in [Open standards](OPEN_STANDARDS.md) can target it, and so the backward-compatibility
-> rules in §5 are fixed before any host reads a new field.
+> **Status: `binding: graph` (§2a) is implemented in the reference host; `binding: external` and
+> binding realms (§3) are a proposal.** It is written so the importer in [Open standards](OPEN_STANDARDS.md)
+> can target it, and so the backward-compatibility rules in §5 are fixed before any host reads a new field.
 
 ## 1. The three layers a realm already has
 
@@ -31,7 +31,19 @@ surface already knows how to show.
 
 ## 2. Unbound joins
 
-A join may be declared without its binding half. The realm says it expects a binding from elsewhere:
+A join may be declared without its binding half. The realm's `binding:` says what answers it:
+
+| `binding:` | An unbound join is | Until something else binds it, a traversal answers |
+|---|---|---|
+| absent | refused at validation, naming the join (today's behaviour) | — |
+| `graph` | an edge the world graph stores (§2a) | the edges stored, and no rows when none are |
+| `external` | awaiting a binding realm (§3) | no rows, with `UNBOUND_EDGE` |
+
+The value is one of these words. Under a value the host does not know, or `external` on a host that
+does not read binding realms, each unbound join is refused, naming the join and the realm's `binding:`;
+the host never loads such a join as if it were bound.
+
+For `binding: external`, the realm says it expects a binding from elsewhere:
 
 ```yaml
 # realm.yml of the ontology realm
@@ -70,6 +82,54 @@ unbound edge.
 **What an unbound join may still say.** `materializedKeyField`, because it is a statement about the
 model (this type can be matched by this property) rather than about a source. `description`.
 Nothing that names a source: `keyField`, `recordKeyField` and `producer` belong to the binding.
+
+## 2a. The graph binding
+
+A realm that declares `binding: graph` binds its own unbound joins to the world graph. It is the
+binding an imported ontology needs to work at once: the types, rules and views arrive with the import,
+the instances are written into the world, and nothing has to be configured first.
+
+```yaml
+# realm.yml
+name: org-ontology
+binding: graph
+```
+
+```ts
+types: {
+  Agent: {
+    properties: { iri: { identity: true } },
+    virtualJoins: [
+      // No producer: under binding: graph this is an edge the world graph stores.
+      { anchorLabel: "Organization", relationship: "HAS_MEMBER" },
+    ],
+  },
+}
+```
+
+**Guarantee — a graph-bound join is a stored edge, and its type a stored type.** Instances and edges
+are written the ways any stored type's are: `create_entry` keyed by the type's identity, with `relations`
+for the edges, a realm's `reference/` records, or a script's `save()`. A query reads them with a plain
+`MATCH`, and DERIVE rule sets conclude over them in the query that names the derived label or
+relationship, exactly as over fetched records.
+
+**Guarantee — none stored is "none".** The world graph is the source, so a traversal of a graph-bound
+edge with nothing stored answers no rows. It is never refused as an unknown relationship because no
+edge of that type has been written yet; a misspelled relationship is still refused, naming the nearest
+declared one.
+
+**Guarantee — a producer replaces the graph.** A join that names a producer for the same edge, the
+same **(type, anchorLabel, relationship, direction)**, binds it to that source: the realm's own, a later
+version of it, or another installed realm declaring the join onto the type. From then on the edge is a
+fetched edge and every rule about fetched edges applies. Removing that join returns the edge to the
+graph. This is the one precedence the page introduces: a producer over the graph, never the reverse.
+
+**Guarantee — replacing the binding moves no data.** Nodes and edges the graph already stores are left
+exactly as they are. Until they are moved or deleted, a query that walks the edge reads them beside the
+producer's records. Moving them into the source is a data migration, which this page does not define.
+
+**What does not change.** The realm's provenance label, identity, lifecycle and rules are the same under
+either binding, so a realm moves from `graph` to a producer by adding joins, never by rewriting types.
 
 ## 3. Bindings
 
@@ -161,6 +221,8 @@ run), and reports each failure against the binding, not the ontology.
    reported conflict. The merge rule for YAML beside `realm.ts` is untouched.
 5. **Removal is clean.** Uninstalling a binding realm returns its joins to `awaiting`; the ontology
    realm stays installed and `active`. Installing a different binding is the whole migration.
+6. **`binding: graph` is the one precedence.** A producer for an edge replaces the graph binding of
+   that edge (§2a). Rule 4 holds between producers.
 
 ## 6. Validation and status, in one table
 
@@ -172,8 +234,25 @@ run), and reports each failure against the binding, not the ontology.
 | Binding names a join the owner bound | ERROR naming join and owner | binding not applied; reported on the binding realm |
 | Two installed bindings for one join | — | both reported; join `awaiting` |
 | Binding realm without the ontology realm beside it | ERROR: the bound type is unknown | `degraded`, as a join under an absent type is today |
+| `binding: graph`, unbound joins | passes | `active`; each graph-bound edge reads like any stored edge |
+| `binding: graph`, and a producer-backed join for one of its edges | passes | that edge is fetched; the graph's stored edges stay and are read beside it |
+| An unbound join under a `binding:` the host does not know or read | ERROR naming the join | the join is left out; the type loads |
 
 ## 7. The importer's part
+
+`ontology-io import owl --binding graph` (and `binding: graph` in the import tool) writes the ontology
+realm alone, under `binding: graph`: types, rules, alignment and views, its edges as unbound joins, no
+producers and no query-anchor types. It is installable as written, and its rules answer as soon as the
+world holds instances.
+
+**Guarantee — a code list arrives with the realm.** The members of a code list that the ontology itself
+ships become the realm's `reference/` records, so the world has them before anyone writes an instance.
+A code list is a class enumerated with `owl:oneOf`, or one whose members carry nothing but a name (no
+datatype property on the class or its ancestors), such as ORG's `org:Role`, whose `org:Head` arrives as
+a `Role` named `head`. Each record is keyed by its IRI and carries its label as `name`. Every other
+individual in the source is instance data: not copied, and named in the import report with the way to
+write it. A class whose members are records with properties of their own is instance data even when
+they look like reference data, because the ontology says nothing that marks them as a fixed set.
 
 `ontology-io import owl --split` writes two realms instead of one: `<name>` (types, rules,
 alignment, views, unbound joins, `binding: external`) and `<name>-binding-sparql` (the SPARQL
@@ -184,6 +263,8 @@ the per-customer work the [off-the-shelf argument](https://github.com/embabel-wo
 
 ## 8. Open questions
 
+- **Moving stored data to a producer's source.** §2a leaves the graph's edges in place when a producer
+  replaces the graph binding. A tool that moves them, or reports how many are left, is not specified.
 - **Partial bindings.** Whether a binding realm may bind some of an ontology realm's joins and leave
   others awaiting (the rules above allow it; whether status should distinguish "partly bound" is
   not decided).
