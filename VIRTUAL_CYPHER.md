@@ -7093,7 +7093,7 @@ Guarantees and limits:
 
 ## 17. The activity log — what was called, and what it cost
 
-Every call of a tool, every model call and every embedding call the host makes is kept as data, with the build,
+Every call of a tool, every model call, every embedding call the host makes and every run of a realm's rule is kept as data, with the build,
 realms and settings it ran under, queryable like anything else. Nothing
 has to be declared for it, and each person sees only their own: another person's query reads none of it.
 
@@ -7139,6 +7139,28 @@ characters).
 | `durationMs` | how long the call took, any wait for a turn at the model included |
 | `callId`, `traceId` | the tool call it was made for, and the trace it was part of |
 
+**`RuleCheck`** is one rule a realm wrote ([declaring types](DECLARING_TYPES.md#a-rule-that-blocks-a-write)), run over the record a call
+would write or over the records a query fetched. A rule that held is here too.
+
+| Property | What it holds |
+|---|---|
+| `id`, `at`, `durationMs` | its id, when it ran, and how long it took; rules that follow relationships run together, and each has the time of them all |
+| `moment` | `write` or `read` |
+| `rule`, `type`, `realm`, `says`, `blocks` | the rule, the type whose records it is about, the realm that declares it, its words, and whether it blocks. `rule` is absent when a call's rules could not be asked at all |
+| `outcome` | `held`, `broken`, `unchecked`, or `out-of-time` when it was stopped before it had an answer |
+| `action` | `refused` (the write was not sent), `observed` (it was sent, and would have been refused were rules enforced), `noted` (in a query's warnings) or `none` |
+| `mode` | `enforce` or `observe` |
+| `records`, `broken`, `unknown`, `named` | how many records it ran over, broke it and could not be judged, and identities of the first that broke it, or of the one a call would change |
+| `because` | the facts that decided it, or why it could not be judged |
+| `api`, `operation`, `change`, `handler`, `sourceReads` | for a write: the call, what it would set, the realm handler that made it, and how many reads its rules made between them |
+| `callId`, `traceId` | the tool call it ran for, and the trace it was part of |
+
+```cypher
+MATCH (r:RuleCheck) WHERE r.action = 'refused'
+RETURN r.at AS at, r.rule AS rule, r.says AS says, r.named AS records, r.change AS change, r.because AS because
+ORDER BY at DESC LIMIT 50
+```
+
 **`HostConfiguration`** is what the host was when a call ran. There is one for each distinct configuration a person's
 calls ran under, so two calls joined to the same one ran under the same build, realms and switches.
 
@@ -7158,7 +7180,8 @@ calls ran under, so two calls joined to the same one ran under the same build, r
 (:ToolCall)-[:CALLED]->(:ToolCall)      a call made while another ran, such as a script's
 (:ToolCall)-[:USED]->(:ModelCall)       a model call made for that tool call
 (:ToolCall)-[:EMBEDDED]->(:EmbeddingCall)  an embedding call made for that tool call
-(:ToolCall)-[:RAN_UNDER]->(:HostConfiguration)   and the same from ModelCall and EmbeddingCall
+(:ToolCall)-[:RAN_UNDER]->(:HostConfiguration)   and the same from ModelCall, EmbeddingCall and RuleCheck
+(:ToolCall)-[:CHECKED]->(:RuleCheck)    a rule run for that tool call
 (:ToolCall)-[:ASKED]->(:GoalRequest)    the request a goal call put (§16.12)
 ```
 
@@ -7206,8 +7229,8 @@ calls ran under, so two calls joined to the same one ran under the same build, r
 - Records older than `assistant.tool-calls.retention-days` (default 30) are removed; a session goes once its latest
   call does. `assistant.tool-calls.record: false` turns recording off, and the labels then hold nothing new. The
   log holds the caller's own arguments and answers, so a deployment that must not keep those switches it off.
-- A world or realm that declares its own `ToolSession`, `ToolCall`, `ModelCall`, `EmbeddingCall` or
-  `HostConfiguration` type keeps its own; the host's are then `(:Embabel:ToolCall)` and so on.
+- A world or realm that declares its own `ToolSession`, `ToolCall`, `ModelCall`, `EmbeddingCall`,
+  `RuleCheck` or `HostConfiguration` type keeps its own; the host's are then `(:Embabel:ToolCall)` and so on.
 
 ### 17.4 Full texts: what each model was sent and replied
 

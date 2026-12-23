@@ -424,6 +424,7 @@ VIRTUAL_CYPHER.md §7.8.
 | `holds` | the function; `namespace/name` for another realm's | — |
 | `message` | what the rule says, for whoever reads that a record broke it | the function's own description |
 | `severity` | `violation`, `warning` or `info`. It changes how a break is described, nothing else | `violation` |
+| `blocks` | whether a write that would break the rule is refused before it is sent ([below](#a-rule-that-blocks-a-write)) | `false` |
 
 A bare name is short for `{ holds: name }`. A type also keeps its parents' invariants.
 
@@ -540,6 +541,104 @@ test and compute in the rule.
 - **A rule none of whose edges the query followed is not mentioned.** Reading depots alone says nothing about their pallets.
 - **An edge leads only to records of its declared type.** A value the source gives no type, or another, is not counted.
 
+#### A rule that blocks a write
+
+A rule marked `blocks: true` is judged before a write is sent, over the record as the write would leave it. The type says
+which of the realm's operations write it:
+
+```yaml
+- name: Payment
+  properties:
+    id:      { identity: true, description: "The payment's number." }
+    account: { description: "The account it is paid from." }
+    amount:  { type: number, description: "How much." }
+  invariants:
+    - breaks: too_large
+      message: "No payment may be over 20% of its account's balance"
+      reads: ["(Payment)-[:FROM]->(Account)", "Payment.amount", "Account.balance"]
+      blocks: true
+  persist:
+    create:
+      operation: bank.createPayment
+      fields: { account: body.account, amount: body.amount }
+    update:
+      operation: bank.updatePayment
+      identity: { paymentId: $id }
+      fields: { amount: body.amount }
+```
+
+```prolog
+too_large(P) :- paid_from(P, A), amount(P, X), balance(A, B), X > 0.2 * B.
+
+paid_from(P, A) :- cypher("MATCH (p:Payment)-[:FROM]->(a:Account) RETURN p.id, a.id", [P, A]).
+amount(P, X) :- cypher("MATCH (p:Payment) RETURN p.id, p.amount", [P, X]).
+balance(A, B) :- cypher("MATCH (a:Account) RETURN a.id, a.balance", [A, B]).
+```
+
+A payment of 3,000 from an account holding 10,000 is answered:
+
+```
+Not sent: this change would break a rule of this world. Nothing was changed.
+A new Payment, setting account 'a1' (argument `body.account`); amount 3000 (argument `body.amount`):
+- Broken: No payment may be over 20% of its account's balance. Decided by: paid_from("(new)", a1), amount("(new)", 3000), balance(a1, 10000).
+The same call will be refused again until one of these changes: Account.balance, Payment.amount. Approval does not lift a rule.
+```
+
+Every rule that stands against the call is named, and for an update each value the call replaces, where judging read it.
+
+| Key under `persist` | Meaning |
+|---|---|
+| `create.operation`, `update.operation` | `<api>.<operationId>`, a write operation the realm declares |
+| `create.fields`, `update.fields` | each property the operation sets, and the argument its value is sent in |
+| `update.identity` | the argument that says which record changes, as `$property`. `create` has none |
+
+- **Nothing is sent**, and the answer goes to whoever made the call: a model, a script, an app or a person. Nobody is asked to approve it.
+- **It holds for every caller**, and no caller and no approval can lift it. Only the world's own setting can ([below](#whether-rules-are-run)). Where a write also needs a person's approval, the rule
+  is judged first, and again when the approved write is sent.
+- **What the rule reads is read from its source at that moment**, never from a cache. A stored record is judged with the call's
+  values in place of its own.
+- **A rule that cannot be judged refuses the write**, and says what could not be read: a source did not answer in full, a value the
+  rule reads is missing, the record, or one it names by identity, cannot be found, it reaches more than 1,000 records, the rule cannot run, or it gave no answer in the time
+  rules have. One rule that cannot be judged does not keep another from being judged and reported. A function over one
+  record is given a missing value and decides for itself.
+- **An update is judged by the rules that read something it changes.** Correcting the note on a payment that is already too large is allowed.
+- **A realm's handler** gets an error whose `code` is `RULE_BROKEN` or `RULE_UNCHECKED`. Its message carries the rule and what
+  the call set, and not the facts or the values it would replace. A consumer that lets `RULE_UNCHECKED` reach the host is handed the event again later.
+- **A fetched record that breaks the rule is reported** as above, whether or not the rule blocks.
+
+**What the source must offer.** A record that is updated must be readable by its identity: a join to its type with
+`materializedKeyField`. A new record's links are found from the property each join is made by.
+
+**What it costs.** Each write it judges waits for its reads: one for each edge the rule follows, however many records that leads
+to, and one for the stored record on an update. A write no rule judges reads nothing.
+
+**What it does not cover.** A rule belongs to the type it is written on: moving a pallet is not judged by a rule on `Depot`, so write that one
+on `Pallet`. A property the mapping leaves out is not judged, nor is an operation no type maps, nor a change made in the source
+itself. Two writes sent at once are each judged without the other, so a limit the source must never pass is the source's to enforce.
+
+##### Whether rules are run
+
+A world's owner sets how the rules its realms wrote are run, at `PUT /api/v1/config/rules`; a world with no setting has the deployment's
+(`assistant.rules.mode`). It takes effect on the next query or write.
+
+| `mode` | Over a write | Over what a query fetched |
+|---|---|---|
+| `ENFORCE` (default) | a write that would break a rule that `blocks`, or that one cannot judge, is refused | reported in the answer's warnings |
+| `OBSERVE` | judged and recorded, and always sent: a new rule tried on real traffic | the same |
+| `OFF` | no rule runs | no rule runs |
+
+What a property declares (`required`, `type`, `cardinality`, `validation`) and what a relationship declares is no rule of this kind, and is
+checked whatever the mode.
+
+**A rule cannot hold anything up.** A write waits for its rules at most `assistant.rules.write-time-limit` (2 seconds unless set), reads
+included, and is then refused as `RULE_UNCHECKED`. All the rules over one query share `assistant.rules.read-time-limit` (500 ms unless
+set); its rows are returned, and records not judged by then are `RULE_UNCHECKED`. A rule that never ends is stopped.
+
+**Every run of a rule is recorded**, those that held too, as a [`RuleCheck`](VIRTUAL_CYPHER.md#171-the-labels) you can query.
+
+**Requirements** of a rule that blocks, each an error at validation: the type, or a type below it, maps an `update` or a `create`; each operation is
+a write the realm declares; and each property in `fields` is declared.
+
 ### 3.5 Retrieval
 
 ```ts
@@ -590,6 +689,9 @@ nothing checks them for you in either form.
 ---
 
 ## Changelog
+
+**0.5.0** — `blocks: true` on an invariant, and `persist` (§3.4c): a write that would break the rule is refused before it is sent.
+A world enforces its rules, observes them or runs none; they have a time limit, and each run is recorded.
 
 **0.4.0** — `invariants:` (§3.4c): rules over a record's properties, written as realm functions. Fetched records
 are checked against them, a property's `required`, `type`, `cardinality` and `validation`, and a reference against the type its relationship declares.
