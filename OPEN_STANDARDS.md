@@ -278,7 +278,7 @@ A rule that follows an edge becomes Prolog in `functions/rules.pl`, named under 
 | `sh:class D` along an edge | the relationship's end, `to: D`, and a function that reads what the source answers about the record's own edges (below) | inferred |
 | `sh:or` of classes | a relationship declared for each, and one such function | inferred |
 | `sh:or` of a class and a datatype | an edge for the nodes and a property for the literals | inferred |
-| `sh:minCount 1`, `sh:maxCount 1` along an edge | `required: true`, `many: false`, checked when a query follows the edge | inferred: only records of the edge's type are counted |
+| `sh:minCount 1`, `sh:maxCount 1` along an edge | `required: true`, `many: false`, checked when a query follows the edge | inferred: only records of the edge's type are counted, and a node of no type is reported unchecked where it would decide the count |
 | a higher count, or `sh:maxCount 0`, along an edge | a rule over linked records; also kept under `counts:` in the alignment, and a minimum declares `required: true` | inferred |
 | `sh:nodeKind` | an edge ends at a node; a property that holds an IRI is held to an IRI's form | exact or inferred; **refused** where a node's being blank matters |
 | `sh:node` along an edge, `sh:qualifiedValueShape` and its counts, a nested `sh:property` | a rule over linked records | inferred, with the limits below |
@@ -318,8 +318,14 @@ the declarations already guarantee it; an order between values that are not all 
 path declares; and a constraint that can be broken in more than 32 ways.
 
 **A count along an edge** is judged as DECLARING_TYPES.md §3.4c says of `required` and `many`. SHACL counts any value; the realm counts
-records of the edge's type. So a record whose only value is a node the source gives no type is reported under `sh:minCount 1`
-where SHACL is content, and a second such value is not counted under `sh:maxCount 1`.
+records of the edge's type. A record whose only value is of another type is reported under `sh:minCount 1` where SHACL is content.
+
+**A node the source gives no type may be of the edge's type or not.** For each relationship an import declares `required` or `many: false`,
+from shapes or from the ontology, each producer that returns a record of the type also returns a whole number, `byUntyped` for `ex:by`: how many such nodes the edge
+leads to, 0, 1, or 2 for more. The relationship names it under `untyped`, and a count that node would decide is `RULE_UNCHECKED`
+(DECLARING_TYPES.md §3.4c). A node typed only `owl:Thing`, `owl:NamedIndividual` or `rdfs:Resource` has no type here; a literal is no node.
+No row is added or left out, and no request is made for it. A realm imported before this has no such property: import it again to get it. An appliance that
+predates `untyped` reads type files strictly and refuses one that has it.
 
 **Every constraint has one row in the report**, those inside `sh:or` and its like included. A constraint stated on
 one type and refused on another is refused, and the row names both. The shapes documents are kept under
