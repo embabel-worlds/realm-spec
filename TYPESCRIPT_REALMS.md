@@ -326,7 +326,9 @@ failed, so treat it as "not allowed at the moment" and carry on. The assistant c
 exception: it rejects with an `AssistantRefusal`, an `Error` whose `code` is
 `ASSISTANT_NOT_GRANTED` (the consumer has no assistant grant) or `SENDER_NOT_PAIRED` (the owner
 has not paired this sender), so a realm can answer with its own pairing hint. The code is a
-property of the error and never part of its message. A refusal that gives no reason has no
+property of the error and never part of its message. A write that a rule of the world blocks is another:
+its `code` is `RULE_BROKEN` or `RULE_UNCHECKED`, and its message says which rule
+([declaring types](DECLARING_TYPES.md#a-rule-that-blocks-a-write)). A refusal that gives no reason has no
 `code`. The knowledge calls also reject with a `code`;
 [realm knowledge](REALM_KNOWLEDGE.md#refusal-codes) lists them. The following example gives the
 assistant's error an author-side TypeScript type.
