@@ -355,6 +355,7 @@ an instance has, and what the type calls the other end. A type may declare one b
 | `many` | `false`: an instance of this type has at most one | `true` |
 | `required` | `true`: every instance of this type has at least one | `false` |
 | `property` | what this type calls the other end; the lazily read name in a script (`await order.customer`) | none |
+| `untyped` | the property of this type that holds how many of its ends the source gives no type: `0`, `1`, or `2` for more (§3.4c) | none |
 | `description` | what the relationship means | must be given |
 
 The value is one declaration, or a list where the type has the same relationship to several types. In
@@ -386,6 +387,7 @@ still loads:
 - a relationship type and a `property` that are plain identifiers;
 - a `property` the type does not already use for a property, a method or another relationship, and not one
   every entity answers itself (`save`, `refresh`, `discard`, `changes`, `then`, `constructor`);
+- an `untyped` that names a whole-number property of the type or one above it;
 - one declaration of each end of an edge;
 - not a projected type at the other end: that type declares the edge, with `from:`.
 
@@ -483,8 +485,23 @@ query does not follow is not mentioned, and no source is asked anything for the 
   reference check above.
 - **Read from the other end, an edge can only show two.** A query from couriers to orders reports an order with two couriers, and
   says nothing of the rest.
-- **Only records of the declared type count.** An edge the source leads to something it gives no type, or a type
-  the realm does not supply along that edge, does not arrive. `required` then reports the record as having none of the declared type.
+- **Only records of the declared type count.** An edge the source leads to something of another type, or of none, does not
+  arrive. `required` then reports the record as having none of the declared type.
+- **An end of no type is not known to be of another**, and `untyped` lets the source say there is one. The rule is then
+  `RULE_UNCHECKED` for the records that end would decide: `required` where no end of the declared type was found, `many: false`
+  where the ends found and the ones of no type come to more than one. One customer and one node of no type keeps `required`, and
+  two customers break `many: false`, whatever else there is. A record that comes without a value there is taken to have
+  several. Without `untyped`, nothing tells such an end from one of another type.
+
+```yaml
+- name: Order
+  properties:
+    iri:       { identity: true, description: "Its IRI." }
+    byUntyped: { type: int, description: "How many of its customers the source gives no type: 0, 1, or 2 for more." }
+  relationships:
+    BY: { to: Customer, required: true, untyped: byUntyped, description: "Who placed it." }
+```
+
 - **A shared identity counts.** A person required to have a contact, matched by email, is broken when no contact has that email.
 - **An edge the world stores counts as one.** An edge only stored or concluded, which no producer supplies, is not checked.
 - **A type keeps what the types above it declare**, unless it declares the same edge itself.
