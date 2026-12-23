@@ -6666,7 +6666,8 @@ other data, each person's own records still theirs alone (§15.1 is unchanged by
 **The exception today: the configuration catalog.** The `Config*` types — the world's own description of
 its views, types, realms, routines, settings and problems — and `Realm` are infrastructure by nature and
 stay VISIBLE to every caller. Their rows are still filtered: a `ConfigView` row exists only for a view the
-caller is offered, a `ConfigType` row only for a type they are listed. This is current behaviour, stated
+caller is offered, a `ConfigType` row only for a type they are listed, a `ConfigRule` row only for a rule that
+touches no type withheld from them. This is current behaviour, stated
 so that nobody relies on it as a guarantee.
 
 **A view's `audience:`** is separate and applies to everyone, privileged callers included: a view gated
@@ -7161,6 +7162,15 @@ would write or over the records a query fetched. A rule that held is here too.
 MATCH (r:RuleCheck) WHERE r.action = 'refused'
 RETURN r.at AS at, r.rule AS rule, r.says AS says, r.named AS records, r.change AS change, r.because AS because
 ORDER BY at DESC LIMIT 50
+```
+
+The rules themselves, whether or not any has run, are `ConfigRule` ([declaring types](DECLARING_TYPES.md#asking-what-rules-there-are)).
+A rule meets its runs by name and type:
+
+```cypher
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(r:ConfigRule)
+MATCH (c:RuleCheck) WHERE c.rule = r.name AND c.type IN r.types
+RETURN r.name AS rule, r.language AS language, sum(c.runs) AS runs, sum(c.broken) AS broken ORDER BY broken DESC
 ```
 
 **`HostConfiguration`** is what the host was when a call ran. There is one for each distinct configuration a person's

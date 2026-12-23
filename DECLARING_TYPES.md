@@ -633,6 +633,30 @@ to, and one for the stored record on an update. A write no rule judges reads not
 on `Pallet`. A property the mapping leaves out is not judged, nor is an operation no type maps, nor a change made in the source
 itself. Two writes sent at once are each judged without the other, so a limit the source must never pass is the source's to enforce.
 
+#### Asking what rules there are
+
+Every rule of the world's realms is a `ConfigRule`, whatever it is written in, and anyone may ask for their own world's:
+
+```cypher
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(r:ConfigRule)
+RETURN r.realm, r.type, r.name, r.language, r.says, r.blocks
+```
+
+| Property | What it holds |
+|---|---|
+| `key` | what tells it from every other rule |
+| `name`, `realm` | the function, predicate or rule set, and the realm that declares it (`world` for the world's own) |
+| `language` | `lisp` (a `holds:`), `prolog` (a `breaks:`) or `cypher` (a rule set in `rules/`). More may be added: do not take these for all there will be |
+| `kind` | `check`, or `derivation` for a rule set |
+| `type`, `types` | the type whose records it checks, and with it those below it, or the label or relationship it derives (`types` is then empty) |
+| `says`, `severity`, `blocks` | its words, how much a break matters, and whether it blocks a write |
+| `reads` | what it reads: properties and relationships for a check, labels for a rule set |
+| `source`, `file`, `line` | its text, and where that is. `file` and `line` are absent for a rule set |
+| `status`, `problem` | `ready`, or `refused` with why it cannot run |
+
+A rule that touches a type withheld from the caller has no row. What the rules found when they ran is `RuleCheck`
+([the activity log](VIRTUAL_CYPHER.md#17-the-activity-log--what-was-called-and-what-it-cost)).
+
 ##### Whether rules are run
 
 A world's owner sets how the rules its realms wrote are run, at `PUT /api/v1/config/rules`; a world with no setting has the deployment's
