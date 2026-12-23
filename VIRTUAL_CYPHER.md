@@ -7144,16 +7144,18 @@ would write or over the records a query fetched. A rule that held is here too.
 
 | Property | What it holds |
 |---|---|
-| `id`, `at`, `durationMs` | its id, when it ran, and how long it took; rules that follow relationships run together, and each has the time of them all |
+| `id`, `at` | its id, and when it ran |
+| `runs`, `durationMs`, `slowestMs` | how many runs it is of, how long they took on average, and the slowest. `runs` is 1 but for queries whose records all held the rule, whose runs of about a minute are kept as one. Rules that follow relationships run together, and each has the time of them all |
 | `moment` | `write` or `read` |
 | `rule`, `type`, `realm`, `says`, `blocks` | the rule, the type whose records it is about, the realm that declares it, its words, and whether it blocks. `rule` is absent when a call's rules could not be asked at all |
 | `outcome` | `held`, `broken`, `unchecked`, or `out-of-time` when it was stopped before it had an answer |
 | `action` | `refused` (the write was not sent), `observed` (it was sent, and would have been refused were rules enforced), `noted` (in a query's warnings) or `none` |
 | `mode` | `enforce` or `observe` |
-| `records`, `broken`, `unknown`, `named` | how many records it ran over, broke it and could not be judged, and identities of the first that broke it, or of the one a call would change |
+| `records`, `broken`, `unknown`, `named` | how many records it ran over, broke it and could not be judged, and identities of up to ten that broke it, or of the one a call would change |
 | `because` | the facts that decided it, or why it could not be judged |
 | `api`, `operation`, `change`, `handler`, `sourceReads` | for a write: the call, what it would set, the realm handler that made it, and how many reads its rules made between them |
-| `callId`, `traceId` | the tool call it ran for, and the trace it was part of |
+| `trigger`, `dispatchId`, `correlationId` | for a handler's write: what started the handler (`webhook`, `cron`, `poll`, `channel`, …), that one run of it, and the id everything that followed from the same event shares |
+| `callId`, `traceId` | the tool call it ran for, and the trace it was part of; absent for queries whose records all held the rule |
 
 ```cypher
 MATCH (r:RuleCheck) WHERE r.action = 'refused'
