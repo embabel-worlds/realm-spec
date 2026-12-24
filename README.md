@@ -2388,6 +2388,56 @@ exposes.** Where only part of a spec carries the capability, narrow the
 entry with `tags` / `operation-ids`, or split it into two entries, each
 with its own declaration.
 
+### What an operation changes, and who must approve it
+
+An OpenAPI operation says what it changes with `x-embabel-effect`, in the document the entry's `url`
+names. It is how a realm keeps a write from being made until a person has agreed to it:
+
+```json
+"/orders": {
+  "post": {
+    "operationId": "placeOrder",
+    "x-embabel-effect": {
+      "writes": "a purchase order with a supplier",
+      "approval": "always",
+      "confirm": true
+    }
+  }
+}
+```
+
+| Field | What it does |
+|---|---|
+| `writes` | What the operation changes, in a few words a person reads. The approval request is worded with it. |
+| `approval` | `always` holds every call made through the gateway until a person approves it, whoever makes it: a person, their assistant, a script or an agent. No other value is read, so a misspelt one holds nothing. |
+| `confirm` | `true` holds every call as `approval: always` does, and takes only the person's own approval, given in Approvals. Without it, an assistant the person is talking to may pass on their yes. |
+| `sensitive` | Why a person must see it first, in words. An agent's call is held even where the agent was given leave to make it. A person's own call is not held, nor is one their assistant makes for them. |
+| `secondPerson` | `true` tells the approver that someone other than the caller should decide. It is shown and recorded, and not enforced. |
+| `subject` | The record it acts on, so the request can say which one: `{"name": "owner", "key": "ownerId", "sets": ["telephone"]}`. `key` is the argument holding its identity, and `sets` the arguments that are its own properties. |
+| `system` | The name people know the system by. Without it the request uses the API's name. |
+| `attribution` | The argument holding text that people read, such as a message's body. The request quotes it. |
+| `kind` | `create`, `update`, `delete`, `send`, `spend` or `other`. Without it the host guesses from the name and method, and says that it guessed. |
+| `undo` | How the write is taken back: `{"kind": "verb", "verb": "cancelOrder", "say": "Cancel the order"}`. `kind` is `revert`, `restore`, `delete`, `verb` or `none`; a `none` says why in `because`. |
+
+**What the caller gets.** A held call is not sent. It answers with `requested` (the request's id),
+`status: pending` and a `note` saying what it waits for, so a script must not read any answer as the
+write having happened. The request waits in Approvals. Approving it there sends the call once. A
+caller that retries is answered with what became of the first call, and nothing is sent again.
+
+**Declare every write, or none.** Once one operation in a document has `x-embabel-effect`, a person's
+call to an operation without it is taken as a read, whatever its HTTP method, unless the entry lists
+`write-operation-ids`. Where no operation has it and nothing is listed, `GET` and `HEAD` are reads and the
+rest are writes.
+
+**What it does not cover.**
+
+- **A realm's own code.** A handler or a type's method that calls the operation through its own
+  `ctx.gateway` or `this.gateway` is not held: installing the realm is the owner's approval of the
+  operations its code calls. A person who calls `order.place()` is therefore not asked, though a call to
+  `placeOrder` itself is held. Do not ship a handler that makes a write you mean a person to approve each time.
+- **A condition.** There is no way to ask only above an amount. Offer two operations, or hold every call.
+- **GraphQL.** An operation of a `type: graphql` entry cannot carry it.
+
 ### Vendored specs
 
 `url` accepts a bare relative path. The loader resolves it against the file's own parent directory, so realms can ship a hand-curated spec next to their `apis.yml`:
