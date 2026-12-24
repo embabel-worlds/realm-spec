@@ -639,8 +639,81 @@ Every rule that stands against the call is named, and for an update each value t
 to, and one for the stored record on an update. A write no rule judges reads nothing.
 
 **What it does not cover.** A rule belongs to the type it is written on: moving a pallet is not judged by a rule on `Depot`, so write that one
-on `Pallet`. A property the mapping leaves out is not judged, nor is an operation no type maps, nor a change made in the source
+on `Pallet`, or as [a rule over a total](#a-rule-over-a-total), which is judged for both. A property the mapping leaves out is not judged, nor is an operation no type maps, nor a change made in the source
 itself. Two writes sent at once are each judged without the other, so a limit the source must never pass is the source's to enforce.
+
+#### A rule over a total
+
+What an account's payments come to together is a question about every one of them, and an account may have a million. A rule
+like that is written in Cypher, on the type that owns the group, and its source is asked for the total and not for the records:
+
+```yaml
+- name: Account
+  properties:
+    id:      { identity: true, description: "The account's number." }
+    balance: { type: number, description: "What it holds." }
+  virtualJoins:
+    - { anchorLabel: AccountQuery, relationship: FOUND, keyField: id, recordKeyField: id, materializedKeyField: id, producer: accounts }
+  invariants:
+    - name: overdrawn
+      cypher: |
+        MATCH (a:Account)<-[:FROM]-(p:Payment)
+        WHERE p.status = 'posted'
+        WITH a, sum(p.amount) AS paid
+        WHERE paid > a.balance
+        RETURN a.id
+      message: "An account cannot pay out more than it holds"
+      blocks: true
+```
+
+The query finds the accounts that **break** the rule. A payment that would is answered:
+
+```
+- Broken: An account cannot pay out more than it holds. Decided by: Account a1 would have paid 11500, up from 8500; balance 10000.
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `cypher` | the query | — |
+| `name` | what the rule is called. Required with `cypher` | — |
+| `blocks` | must be `true` | — |
+| `atMost` | how many records may be read to total them, 1 to 1,000, where the source cannot total | none: such a source is refused |
+
+**The query has one form**: one relationship between the type and the records counted; optionally a `WHERE` that compares those records' properties
+with literals (`=`, `<>`, `<`, `<=`, `>`, `>=`, `IN`), joined by `AND`; a `WITH` that carries the type and one or more
+`sum(p.property)` or `count(p)`; a `WHERE` over those totals and the type's own properties, with arithmetic, `AND`, `OR` and `NOT`; and a
+`RETURN` of the type's identity. `max`, `min` and longer paths are refused. For an average, hold a sum against a count.
+
+**When it is judged.** On a write that makes one of the records counted, or changes a property the rule reads or the one that says whose it is;
+and on a write to the owner that changes a property the rule reads, such as a lowered `balance`. A payment moved from one account to
+another is judged for both.
+
+It is not run over what a query fetches, which is seldom all of a group.
+
+**Guarantee — the total is the one the write would leave.** The source is asked for the total as it is at that moment, never from
+a cache. What the stored record contributed is taken out and what the new one would contribute is put in, each only if the `WHERE` keeps it.
+
+- **An owner with none of the records has a total of zero.**
+- **It is `RULE_UNCHECKED`** when a value it sums or compares is missing or no number, when the owner the record names cannot be found, when there
+  are more than `atMost` records, or when the source gives no total for an owner the stored record is counted in.
+- **Two writes sent at once** are each judged without the other, as with any rule.
+
+**What the source must offer**, each an error at validation that says what to declare:
+
+| Need | Declaration |
+|---|---|
+| the total | an entry in the producer's [`aggregates:`](VIRTUAL_CYPHER.md) for each `sum` and `count`. `sql`, `remote` and `api` producers may have them; for an API the entry names the operation that answers it |
+| the filter | each property in the first `WHERE` in the producer's `pushdown:` |
+| the owner, if the rule reads a property of it | a join that looks it up by the key its records hold, with `materializedKeyField` |
+
+Without the first two every record would be read to total them on each write, so the rule is refused unless it says with `atMost` how many that
+may be. Use `atMost` only where no owner has many. For a source that cannot total and owners that have many, save the query as a view and hold it
+with an agent's `duties:`, which looks for broken records on a schedule and blocks nothing.
+
+**What it costs**: a write waits for one read for each total, up to two that look the owner up, and on an update one for the stored record. That is
+the same however many records are counted.
+
+**Which language for which rule.** One record: `holds:`. A few linked records: `breaks:`. A total or count over a group that can grow: `cypher:`.
 
 #### Asking what rules there are
 
@@ -654,8 +727,8 @@ RETURN r.realm, r.type, r.name, r.language, r.says, r.blocks
 | Property | What it holds |
 |---|---|
 | `key` | what tells it from every other rule |
-| `name`, `realm` | the function, predicate or rule set, and the realm that declares it (`world` for the world's own) |
-| `language` | `lisp` (a `holds:`), `prolog` (a `breaks:`) or `cypher` (a rule set in `rules/`). More may be added: do not take these for all there will be |
+| `name`, `realm` | the function, predicate, rule set or `name:`, and the realm that declares it (`world` for the world's own) |
+| `language` | `lisp` (a `holds:`), `prolog` (a `breaks:`) or `cypher` (a rule over a total, or a rule set in `rules/`). More may be added: do not take these for all there will be |
 | `kind` | `check`, or `derivation` for a rule set |
 | `type`, `types` | the type whose records it checks, and with it those below it, or the label or relationship it derives (`types` is then empty) |
 | `says`, `severity`, `blocks` | its words, how much a break matters, and whether it blocks a write |
@@ -686,7 +759,7 @@ set); its rows are returned, and records not judged by then are `RULE_UNCHECKED`
 
 **Every run of a rule is recorded**, those that held too, as a [`RuleCheck`](VIRTUAL_CYPHER.md#171-the-labels) you can query.
 
-**Requirements** of a rule that blocks, each an error at validation: the type, or a type below it, maps an `update` or a `create`; each operation is
+**Requirements** of a rule that blocks, each an error at validation: the type, or a type below it, maps an `update` or a `create` (for a rule over a total, the type of the records counted will do); each operation is
 a write the realm declares; and each property in `fields` is declared.
 
 ### 3.5 Retrieval
