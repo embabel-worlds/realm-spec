@@ -2347,6 +2347,7 @@ realm and a declared credential the owner binds in a captured realm. See
 | `oauth2` | with `auth: oauth2` | OAuth2 config; see **OAuth2** below. |
 | `tags` | no | Allowlist of OpenAPI tag names. Filters huge specs to a coarse subset. |
 | `operation-ids` | no | Exact `operationId` allowlist. Composes with `tags` (tags pre-filter, operation-ids picks exact ops). Match is case-insensitive and treats `-`/`/` as `_`, so `repos/get`, `repos-get`, `repos_get` all match. |
+| `write-operation-ids` | no | The operations that change something, by `operationId`, matched the same way. They are exposed along with `operation-ids`, so an operation is listed in one or the other. Beside `operation-ids`, a `POST` not listed here reads, so `[]` there says every `POST` does; a host may still hold back an unlisted `PUT`, `PATCH` or `DELETE`. Without `operation-ids`, one not listed here is judged by its HTTP method. |
 | `capability-tags` | no | Capability DECLARATION: what the API is FOR, in the host's vocabulary (`web-search`, `web-fetch`). Lets host code pick a tool by capability instead of by provider name. Unrelated to `tags`; see **Capability tags** below. |
 
 ### Capability tags
@@ -2654,11 +2655,29 @@ front of the keys already set, opens it, and asks `SELECT 1`; the database refus
 | `validate` field | Required | Description |
 |---|---|---|
 | `api` | with `operation` | An API this realm declares in `apis/`. |
-| `operation` | with `api` | An operation of that API. Pick the cheapest one any valid key may call. |
+| `operation` | with `api` | An operation of that API that only reads. Pick the cheapest one any valid key may call. |
 | `datasource` | alone | A datasource this realm declares in `sql/datasources.yml`. Takes none of the other fields: a database answers a bad password with a driver error, not a status. |
 | `args` | no | Arguments for the call. Fixed, so the answer can only be about the key. |
 | `refusedOn` | no | Response statuses that mean the key is refused. Default `[401, 403]`. |
 | `interpret` | no | A Realm Function that decides the verdict from the response, for a vendor whose refusal is not a status. |
+
+**A check only reads.** A host checks a key when it is set and again while it is in use, so a `validate`
+naming an operation that writes is dropped as a problem: the key can be set, not checked. An operation
+writes when its API entry lists it under `write-operation-ids`. One the entry doesn't list there is judged by
+its HTTP method, and anything but a `GET` writes, unless the entry gives both `operation-ids` and
+`write-operation-ids`: then an operation outside the second list reads. A search sent as a `POST` is declared
+so:
+
+```yaml
+# apis/notes.yml
+- url: notes-openapi.json
+  name: notes
+  type: openapi
+  operation-ids: [searchNotes]
+  write-operation-ids: []        # searchNotes is a POST, but it only searches
+```
+
+A GraphQL mutation always writes, so name a query.
 
 A `validate` that gives neither form, or mixes them, is dropped as a problem: the key can be set, not
 checked. One naming a datasource the realm does not declare is dropped the same way an API the realm
@@ -2725,8 +2744,8 @@ A derived entry resolves the way a declared key does, so the process environment
 only in the local or first-party tier described under [Auth](#auth).
 
 **Load problems.** A `validate.api` the realm does not declare, a `validate.operation` that API does
-not have, an `interpret` naming no Realm Function, or two entries claiming one `variable`, is a
-recorded problem. The entry still loads, without `validate`.
+not have or that writes, an `interpret` naming no Realm Function, or two entries claiming one
+`variable`, is a recorded problem. The entry still loads, without `validate`.
 
 ### Keys and declared credentials
 
