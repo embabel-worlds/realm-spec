@@ -428,6 +428,7 @@ VIRTUAL_CYPHER.md §7.8.
 | `severity` | `violation`, `warning` or `info`. It changes how a break is described, nothing else | `violation` |
 | `blocks` | whether a write that would break the rule is refused before it is sent ([below](#a-rule-that-blocks-a-write)) | `false` |
 | `trial` | with `blocks`, whether it only records what it would have refused ([below](#a-rule-on-trial)) | `false` |
+| `asked` | the words of the person the rule was written for, kept beside it | — |
 
 A bare name is short for `{ holds: name }`. A type also keeps its parents' invariants.
 
@@ -771,6 +772,32 @@ RETURN c.realm AS realm, c.rule AS rule, c.outcome AS outcome, c.change AS chang
 **The world's owner decides**, whatever the realm declares, and without editing it: `PUT /api/v1/config/rules/trial` with `{ "rule": "<key>", "trial": false }` lets
 the rule refuse, `true` puts it on trial, and `null` goes back to what its realm declares. The `key` is the one `ConfigRule` gives. It takes effect on the next write.
 
+#### Trying a rule
+
+`rule_check` runs one rule of a realm, a draft or an installed one, on records you make up. Take what each example should decide from the words of whoever
+wants the rule, not from the rule:
+
+```json
+[
+  { "name": "just over a fifth", "breaks": ["p1"],
+    "records": { "Account": [{ "id": "a1", "balance": 10000 }], "Payment": [{ "id": "p1", "account": "a1", "amount": 2001 }] } },
+  { "name": "exactly a fifth", "breaks": [],
+    "records": { "Account": [{ "id": "a1", "balance": 10000 }], "Payment": [{ "id": "p1", "account": "a1", "amount": 2000 }] } }
+]
+```
+
+Records are linked wherever the two properties a join names hold one value, as `Payment.account` and `Account.id` do here. Add any other link as `"links": ["(p1)-[:FROM]->(a1)"]`.
+
+It answers, for each example, the records that break the rule, why, and whether those are the ones in `breaks`. It is `ok` only when:
+
+- the realm validates, so nothing would stop the rule being run, or a rule that `blocks` being enforced;
+- every example came out as expected;
+- some record breaks the rule and some record keeps it; and
+- a rule that follows a relationship has an example linked by it.
+
+Once it is `ok` it also says how many of the world's own records break the rule, and names a few. For a rule about one record that is of the first 1,000. Where they cannot be read in full it
+says so and gives no number. It changes nothing.
+
 #### Asking what rules there are
 
 Every rule of the world's realms is a `ConfigRule`, whatever it is written in, and anyone may ask for their own world's:
@@ -787,6 +814,7 @@ RETURN r.realm, r.type, r.name, r.language, r.says, r.blocks, r.trial
 | `language` | `lisp` (a `holds:`), `prolog` (a `breaks:`) or `cypher` (a rule over a total, or a rule set in `rules/`). More may be added: do not take these for all there will be |
 | `kind` | `check`, or `derivation` for a rule set |
 | `type`, `types` | the type whose records it checks, and with it those below it, or the label or relationship it derives (`types` is then empty) |
+| `asked` | the words of the person it was written for, where they were kept |
 | `says`, `severity`, `blocks`, `trial` | its words, how much a break matters, whether it blocks a write, and whether it is on [trial](#a-rule-on-trial), by the world's own setting where there is one |
 | `reads` | what it reads: properties and relationships for a check, labels for a rule set |
 | `source`, `file`, `line` | its text, and where that is. `file` and `line` are absent for a rule set |
@@ -869,7 +897,7 @@ nothing checks them for you in either form.
 
 ## Changelog
 
-**0.5.0** — rules on a type another realm declares, and `trial: true` (§3.4c).
+**0.5.0** — rules on a type another realm declares, `trial: true`, `asked` and `rule_check` (§3.4c).
 
 **0.5.0** — `blocks: true` on an invariant, and `persist` (§3.4c): a write that would break the rule is refused before it is sent.
 A world enforces its rules, observes them or runs none; they have a time limit, and each run is recorded.
