@@ -2464,6 +2464,21 @@ realm-hubspot/
 
 Use this when the upstream provider has stopped publishing OpenAPI specs (or never did), or when you want to pin a specific subset of operations and types without depending on a moving public URL. HTTP(S) and `file://` URLs work too; the relative-path mode is just the most ergonomic for vendored specs.
 
+**An API document is one file.** Every `$ref` in it starts with `#` and names a part of the same document. A
+discriminator's `mapping` names a schema as `#/components/schemas/<Name>`, or by its plain name when that has no dot
+in it; a `$ref` in an OpenAPI 3.0 or Swagger 2 document may use a plain name too. A document that takes in a part from
+another file or URL is refused, vendored or remote, wherever in the document the reference stands and however YAML
+spells it (an alias, a merge key). From OpenAPI 3.1 on, an `$id` is refused too, unless it is a plain `http` or
+`https` URL (letters, digits, `.`, `_` and `-` between the slashes), or a single word with no `$ref` under it: leave
+`$id` out. The API is skipped, and the reason names the reference or the `$id`. Each path must also start with `/`,
+and the server an operation is called at must be an address a request can be sent to, once the entry's
+`server-variables` are filled in. A vendor's document often comes in several files; bundle them into one before
+vendoring it:
+
+```bash
+npx @redocly/cli bundle openapi.yaml -o apis/vendor.yaml
+```
+
 A vendored document's server may be plain `http` (a local demo stack at `http://localhost:8069` is the usual case), and a conventional realm's entries are called at that URL as written. The [captured profile](TYPESCRIPT_REALMS.md#apis) is stricter: its gateway calls one `https` origin on port 443, or a plaintext origin the operator lists, so a captured realm, or a host that calls every API through that gateway, refuses any other server.
 
 **A realm's producers call the realm's own APIs.** A producer's `operation:` names an operation by
