@@ -2409,7 +2409,7 @@ names. It is how a realm keeps a write from being made until a person has agreed
 | Field | What it does |
 |---|---|
 | `writes` | What the operation changes, in a few words a person reads. The approval request is worded with it. |
-| `approval` | `always` holds every call made through the gateway until a person approves it, whoever makes it: a person, their assistant, a script or an agent. No other value is read, so a misspelt one holds nothing. |
+| `approval` | `always` holds every call until a person approves it, whoever makes it: a person, their assistant, a script, an agent or the realm's own code. No other value is read, so a misspelt one holds nothing. |
 | `confirm` | `true` holds every call as `approval: always` does, and takes only the person's own approval, given in Approvals. Without it, an assistant the person is talking to may pass on their yes. |
 | `sensitive` | Why a person must see it first, in words. An agent's call is held even where the agent was given leave to make it. A person's own call is not held, nor is one their assistant makes for them. |
 | `secondPerson` | `true` tells the approver that someone other than the caller should decide. It is shown and recorded, and not enforced. |
@@ -2424,6 +2424,22 @@ names. It is how a realm keeps a write from being made until a person has agreed
 write having happened. The request waits in Approvals. Approving it there sends the call once. A
 caller that retries is answered with what became of the first call, and nothing is sent again.
 
+**A realm's own code is held too.** A handler or a type's method that calls the operation through its own
+`ctx.gateway` or `this.gateway` is answered the same way, with `held: true` and `request` (the id again) beside
+the other fields, and the realm is named as the one asking. The code does not wait, and is not run again
+when the answer comes, so return what it was told and never report the write as made:
+
+```ts
+async place() {
+  const answer = await this.gateway.suppliers.placeOrder({ body: { item: this.item } });
+  return answer.held ? { waiting: answer.request } : { placed: answer.orderId };
+}
+```
+
+Approving it sends that one call, with the arguments the code gave, if the realm, the code that asked, the
+operation and its key are still in place and the world's rules still allow it. A call whose vendored document cannot
+be read is held as well. An agent cannot raise such a request itself. `sensitive` does not hold a realm's own call.
+
 **Declare every write, or none.** Once one operation in a document has `x-embabel-effect`, a person's
 call to an operation without it is taken as a read, whatever its HTTP method, unless the entry lists
 `write-operation-ids`. Where no operation has it and nothing is listed, `GET` and `HEAD` are reads and the
@@ -2431,10 +2447,6 @@ rest are writes.
 
 **What it does not cover.**
 
-- **A realm's own code.** A handler or a type's method that calls the operation through its own
-  `ctx.gateway` or `this.gateway` is not held: installing the realm is the owner's approval of the
-  operations its code calls. A person who calls `order.place()` is therefore not asked, though a call to
-  `placeOrder` itself is held. Do not ship a handler that makes a write you mean a person to approve each time.
 - **A condition.** There is no way to ask only above an amount. Offer two operations, or hold every call.
 - **GraphQL.** An operation of a `type: graphql` entry cannot carry it.
 
