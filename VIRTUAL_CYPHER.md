@@ -7164,7 +7164,7 @@ would write or over the records a query fetched. A rule that held is here too.
 | `rule`, `type`, `realm`, `says`, `blocks` | the rule, the type whose records it is about, the realm that declares it, its words, and whether it blocks. `rule` is absent when a call's rules could not be asked at all |
 | `outcome` | `held`, `broken`, `unchecked`, or `out-of-time` when it was stopped before it had an answer |
 | `action` | `refused` (the write was not sent), `observed` (it was sent, and would have been refused were rules enforced), `noted` (in a query's warnings) or `none` |
-| `mode` | `enforce` or `observe` |
+| `mode` | `enforce` or `observe`, as the world is set, or `trial` for a write put to a rule that is itself on [trial](DECLARING_TYPES.md#a-rule-on-trial) |
 | `records`, `broken`, `unknown`, `named` | how many records it ran over, broke it and could not be judged, and identities of up to ten that broke it, or of the one a call would change (for a [rule over a total](DECLARING_TYPES.md#a-rule-over-a-total), of the owner it was judged for) |
 | `because` | the facts that decided it, or why it could not be judged |
 | `api`, `operation`, `change`, `handler`, `sourceReads` | for a write: the call, what it would set, the realm handler that made it, and how many reads its rules made between them |
@@ -7178,11 +7178,11 @@ ORDER BY at DESC LIMIT 50
 ```
 
 The rules themselves, whether or not any has run, are `ConfigRule` ([declaring types](DECLARING_TYPES.md#asking-what-rules-there-are)).
-A rule meets its runs by name and type:
+A rule meets its runs by name, realm and type:
 
 ```cypher
 MATCH (me:AssistantUser)-[:HAS_CONFIG]->(r:ConfigRule)
-MATCH (c:RuleCheck) WHERE c.rule = r.name AND c.type IN r.types
+MATCH (c:RuleCheck) WHERE c.rule = r.name AND c.realm = r.realm AND c.type IN r.types
 RETURN r.name AS rule, r.language AS language, sum(c.runs) AS runs, sum(c.broken) AS broken ORDER BY broken DESC
 ```
 

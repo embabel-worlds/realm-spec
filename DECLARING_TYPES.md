@@ -427,6 +427,7 @@ VIRTUAL_CYPHER.md §7.8.
 | `message` | what the rule says, for whoever reads that a record broke it | the function's own description |
 | `severity` | `violation`, `warning` or `info`. It changes how a break is described, nothing else | `violation` |
 | `blocks` | whether a write that would break the rule is refused before it is sent ([below](#a-rule-that-blocks-a-write)) | `false` |
+| `trial` | with `blocks`, whether it only records what it would have refused ([below](#a-rule-on-trial)) | `false` |
 
 A bare name is short for `{ holds: name }`. A type also keeps its parents' invariants.
 
@@ -619,7 +620,7 @@ Every rule that stands against the call is named, and for an update each value t
 | `update.identity` | the argument that says which record changes, as `$property`. `create` has none |
 
 - **Nothing is sent**, and the answer goes to whoever made the call: a model, a script, an app or a person. Nobody is asked to approve it.
-- **It holds for every caller**, and no caller and no approval can lift it. Only the world's own setting can ([below](#whether-rules-are-run)). Where a write also needs a person's approval, the rule
+- **It holds for every caller**, and no caller and no approval can lift it. Only the world's own settings can ([below](#whether-rules-are-run)). Where a write also needs a person's approval, the rule
   is judged first, and again when the approved write is sent.
 - **What the rule reads is read from its source at that moment**, never from a cache. A stored record is judged with the call's
   values in place of its own.
@@ -715,23 +716,78 @@ the same however many records are counted.
 
 **Which language for which rule.** One record: `holds:`. A few linked records: `breaks:`. A total or count over a group that can grow: `cypher:`.
 
+#### Rules on a type another realm declares
+
+A realm may add rules to a type it does not own. An entry with only the type's `name` and `invariants:` (and a `description`, if you like) does that and
+nothing else, so a realm may hold nothing but rules:
+
+```
+bank-policy/
+├── realm.yml
+├── types/rules.yml
+└── functions/checks.pl
+```
+
+```yaml
+# types/rules.yml: Payment is the bank realm's
+- name: Payment
+  invariants:
+    - breaks: too_large
+      message: "No payment may be over 20% of its account's balance"
+      reads: ["(Payment)-[:FROM]->(Account)", "Payment.amount", "Account.balance"]
+      blocks: true
+      trial: true
+```
+
+The functions a rule names are its own realm's, in `functions/`. A person's own rules go the same way, in a realm kept in their world.
+
+- **Rules add up.** A type keeps every rule written on it, whoever wrote it, and each is judged. A realm cannot remove or loosen another's.
+- **Nothing else of the type changes**: not its properties, its visibility, how it is saved or which realm owns it.
+- **Each rule is its own realm's.** Two realms may each have a `too_large` on `Payment`. A refusal names the rule and the realm it is from, and so do
+  `ConfigRule` and `RuleCheck`.
+- **It blocks writes made through any realm of the world**, and of no other world.
+- **It needs what any rule needs.** To block, the type's own realm must say how it is saved, with `persist`; for a rule over a total, its producer must be able to total.
+
+**Requirement**: the type is declared by a realm of the world, or by the world. If not, it is an error at validation, and a loading problem of the realm that
+wrote the rule; no type is made of it. Say which realm yours needs with `requires:` in `realm.yml`.
+
+#### A rule on trial
+
+`trial: true` beside `blocks: true` tries a rule on real writes before it can refuse one:
+
+- **Every write it judges is sent**, and what it found is a `RuleCheck` whose `mode` is `trial`. A break has the `action` `observed`.
+- **It cannot get in the way of a rule that is not on trial.** It is judged after those, in what is left of the time rules have, so one that hangs, fails or
+  cannot be judged refuses nothing. A write another rule refuses is not put to it.
+- **The write does wait for it**, within that same time.
+- **Over fetched records it is like any other rule**: a break is in the answer's warnings.
+
+What it would have refused:
+
+```cypher
+MATCH (c:RuleCheck) WHERE c.mode = 'trial' AND c.outcome <> 'held'
+RETURN c.realm AS realm, c.rule AS rule, c.outcome AS outcome, c.change AS change, c.because AS because ORDER BY c.at DESC
+```
+
+**The world's owner decides**, whatever the realm declares, and without editing it: `PUT /api/v1/config/rules/trial` with `{ "rule": "<key>", "trial": false }` lets
+the rule refuse, `true` puts it on trial, and `null` goes back to what its realm declares. The `key` is the one `ConfigRule` gives. It takes effect on the next write.
+
 #### Asking what rules there are
 
 Every rule of the world's realms is a `ConfigRule`, whatever it is written in, and anyone may ask for their own world's:
 
 ```cypher
 MATCH (me:AssistantUser)-[:HAS_CONFIG]->(r:ConfigRule)
-RETURN r.realm, r.type, r.name, r.language, r.says, r.blocks
+RETURN r.realm, r.type, r.name, r.language, r.says, r.blocks, r.trial
 ```
 
 | Property | What it holds |
 |---|---|
-| `key` | what tells it from every other rule |
+| `key` | what tells it from every other rule, such as `prolog:bank-policy/Payment/too_large` |
 | `name`, `realm` | the function, predicate, rule set or `name:`, and the realm that declares it (`world` for the world's own) |
 | `language` | `lisp` (a `holds:`), `prolog` (a `breaks:`) or `cypher` (a rule over a total, or a rule set in `rules/`). More may be added: do not take these for all there will be |
 | `kind` | `check`, or `derivation` for a rule set |
 | `type`, `types` | the type whose records it checks, and with it those below it, or the label or relationship it derives (`types` is then empty) |
-| `says`, `severity`, `blocks` | its words, how much a break matters, and whether it blocks a write |
+| `says`, `severity`, `blocks`, `trial` | its words, how much a break matters, whether it blocks a write, and whether it is on [trial](#a-rule-on-trial), by the world's own setting where there is one |
 | `reads` | what it reads: properties and relationships for a check, labels for a rule set |
 | `source`, `file`, `line` | its text, and where that is. `file` and `line` are absent for a rule set |
 | `status`, `problem` | `ready`, or `refused` with why it cannot run |
@@ -747,7 +803,7 @@ A world's owner sets how the rules its realms wrote are run, at `PUT /api/v1/con
 | `mode` | Over a write | Over what a query fetched |
 |---|---|---|
 | `ENFORCE` (default) | a write that would break a rule that `blocks`, or that one cannot judge, is refused | reported in the answer's warnings |
-| `OBSERVE` | judged and recorded, and always sent: a new rule tried on real traffic | the same |
+| `OBSERVE` | judged and recorded, and always sent: every rule at once on [trial](#a-rule-on-trial) | the same |
 | `OFF` | no rule runs | no rule runs |
 
 What a property declares (`required`, `type`, `cardinality`, `validation`) and what a relationship declares is no rule of this kind, and is
@@ -812,6 +868,8 @@ nothing checks them for you in either form.
 ---
 
 ## Changelog
+
+**0.5.0** — rules on a type another realm declares, and `trial: true` (§3.4c).
 
 **0.5.0** — `blocks: true` on an invariant, and `persist` (§3.4c): a write that would break the rule is refused before it is sent.
 A world enforces its rules, observes them or runs none; they have a time limit, and each run is recorded.
