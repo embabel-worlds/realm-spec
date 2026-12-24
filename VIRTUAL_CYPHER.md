@@ -2303,6 +2303,15 @@ stored-procedure calls, including DECLARED procedures — is refused, and no pro
 even published against it. Whether anything can mutate a database is answered by the
 declaration file alone, never by auditing call sites: grep the realm for `readOnly: false`.
 
+**A read is read-only, on any datasource.** A read is one `SELECT` statement; a text that may
+hold a second one is refused, so a value containing `;` is best passed as a parameter. Rows that a
+function it calls writes are refused or rolled back, even where the datasource says
+`readOnly: false`. A function that is meant to write is a procedure (`sql/procedures.yml`). On SQL
+Server and Sybase, a column named like a statement (`[update]`) is bracketed in a read, and a value
+containing `{` is passed as a parameter. What a
+database keeps outside any transaction can still change: a sequence that advances, or an Oracle
+function declared `AUTONOMOUS_TRANSACTION`. Only a login without that right stops those.
+
 ### 5.16 `elasticsearch` — a search index as a relevance source
 
 An `elasticsearch` producer joins an Elasticsearch index or alias — self-managed or hosted —
