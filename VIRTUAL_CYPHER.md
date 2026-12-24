@@ -7152,7 +7152,7 @@ would write or over the records a query fetched. A rule that held is here too.
 | `outcome` | `held`, `broken`, `unchecked`, or `out-of-time` when it was stopped before it had an answer |
 | `action` | `refused` (the write was not sent), `observed` (it was sent, and would have been refused were rules enforced), `noted` (in a query's warnings) or `none` |
 | `mode` | `enforce` or `observe` |
-| `records`, `broken`, `unknown`, `named` | how many records it ran over, broke it and could not be judged, and identities of up to ten that broke it, or of the one a call would change |
+| `records`, `broken`, `unknown`, `named` | how many records it ran over, broke it and could not be judged, and identities of up to ten that broke it, or of the one a call would change (for a [rule over a total](DECLARING_TYPES.md#a-rule-over-a-total), of the owner it was judged for) |
 | `because` | the facts that decided it, or why it could not be judged |
 | `api`, `operation`, `change`, `handler`, `sourceReads` | for a write: the call, what it would set, the realm handler that made it, and how many reads its rules made between them |
 | `trigger`, `dispatchId`, `correlationId` | for a handler's write: what started the handler (`webhook`, `cron`, `poll`, `channel`, …), that one run of it, and the id everything that followed from the same event shares |
