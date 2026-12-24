@@ -186,7 +186,10 @@ The terms and edges are written as CSV under the realm's `data/` and served by `
 from a URL the realm owner publishes (`--data-url-base`); subsumption is `-[:IS_A*]->`. The draft
 ships `Ancestors`, `Descendants`, `IsA`, `TermsNamed` and `Related` views. To hold the vocabulary in
 the world graph instead of reading the files per query, declare the collection in `sources.yml` with
-`sync: {strategy: mirror}`.
+`sync: {strategy: mirror}`, read by a `tabular` producer over the same file that declares no
+`keyColumn` ([README, *Filling a mirror before anyone asks*](README.md)). A question over every term or
+edge — a count, a naked `MATCH (t:Term)-[:IS_A]->(a)`, the facts of a rule — needs that mirror: a keyed
+read answers one term at a time.
 
 A licensed terminology (SNOMED CT) ships no content: the owner runs the import on their own licensed
 file and the realm is theirs.
