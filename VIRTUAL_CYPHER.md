@@ -2008,6 +2008,10 @@ property-graph sibling of `sparql`, in the same language the rest of the system 
 - **Structurally read-only.** A query containing any write clause — or `CALL` — is rejected
   before anything is sent, regardless of engine. Server-side read modes, where the engine has
   them, are a second layer, never the guarantee.
+  Write clauses include `INSERT`, `LOAD CSV`, `LOAD JSONL` and `LOAD PARQUET`. A word like `CREATE` inside a string, a
+  comment or a backtick name is not one. Type each character as itself: a `\uXXXX` escape, or a
+  carriage return with no line feed after it, is rejected, because not every server reads those the same way.
+  `\\u0041` counts as one too; split the string there (`'\\' + 'u0041'`).
 - **Rows are the returned columns.** A returned node or relationship value flattens to a map of
   its properties plus `_labels` / `_type`; a returned PATH is rejected (return the columns you
   need instead).
