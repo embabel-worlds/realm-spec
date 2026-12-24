@@ -182,6 +182,35 @@ prefer a qualified specific type name (`UkPlace`) with a shared parent (`Place`)
 a generic name two realms will fight over; the realm label is the disambiguator of last
 resort, not a licence to collide.
 
+### 5.1 Claiming a shared label
+
+A few labels are the platform's own, shared across the organisation (`Person`, `Organization` and the
+contact labels beside them). A realm type of one of those names may **claim** it, making it the world's
+own:
+
+```yaml
+- name: Person
+  claim: true
+  properties:
+    iri: { identity: true }
+```
+
+**Guarantee — one `Person` in a world.** In a world whose realm claims `Person`, `MATCH (p:Person)` reads
+the world's own `Person` records and nothing else: not the platform's shared contacts, however they are
+reached (by name, from one of the owner's own records, or as an unlabelled node), and not the owner's user
+record, which stays reachable as `AssistantUser`. Rules over the label conclude onto the world's records.
+
+**Guarantee — one owner per label.** A realm claiming a label another realm of the world already claims is
+refused at `realm_validate`, naming the label: remove the claiming realm first, or give the type another
+name. Removing a realm releases its claims.
+
+**Guarantee — a claim only narrows.** A claim changes nothing in any other world: other worlds read the
+label as they did, and never read the claiming world's records. A world with no claim reads exactly as it
+would without the feature. A claim on a label the platform does not share does nothing.
+
+A claim takes a label's visibility, not a type another declaration already gives the name: where the world's
+own types declare the name, the realm's type is refused at install as any conflicting declaration is.
+
 ---
 
 ## 6. Results
@@ -240,6 +269,8 @@ once per entity.
 ---
 
 ## Changelog
+
+**0.2.0** — `claim: true`: a realm type takes a platform-shared label as its world's own (§5.1).
 
 **0.1.0** — first published contract: label intersection, ancestor labels physically present,
 property and behaviour inheritance, host parents excluded, cross-realm capability labels,
