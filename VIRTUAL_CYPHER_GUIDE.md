@@ -822,7 +822,7 @@ view_run({name: "IssuesById", params: {ids: ["A-1", "A-2"]}})
   it breaks, and each caller has to know the convention.
 - **To answer once per value**, start from the list: `UNWIND $years AS year MATCH (d:Doc) WHERE d.year = year
   RETURN year, count(d) AS docs`.
-- A form field that can only send text sends `A-1, A-2`, and the view reads the same list.
+- A form field that can only send text sends `A-1, A-2` or `["A-1", "A-2"]`, and the view reads the same list.
 
 The full contract is [§8.1 of the spec](VIRTUAL_CYPHER.md#81-no-new-grammar--usage-is-a-label-definition-is-metadata).
 
