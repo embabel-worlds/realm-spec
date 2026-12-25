@@ -7200,7 +7200,9 @@ would write or over the records a query fetched. A rule that held is here too.
 | `id`, `at` | its id, and when it ran |
 | `runs`, `durationMs`, `slowestMs` | how many runs it is of, how long they took on average, and the slowest. `runs` is 1 but for queries whose records all held the rule, whose runs of about a minute are kept as one. Rules that follow relationships run together, and each has the time of them all |
 | `moment` | `write` or `read` |
-| `rule`, `type`, `realm`, `says`, `blocks` | the rule, the type whose records it is about, the realm that declares it, its words, and whether it blocks. `rule` is absent when a call's rules could not be asked at all |
+| `key` | which rule it was: the `key` of its `ConfigRule`. Absent when a call's rules could not be asked at all, and where one name could mean two rules |
+| `asked` | the words of the person the rule was written for, as they stood when it ran, so they outlast a rule that is changed or removed |
+| `rule`, `type`, `realm`, `says`, `blocks` | the rule, the type whose records it is about, the realm whose rule it is, its words, and whether it blocks. `rule` is absent when a call's rules could not be asked at all |
 | `outcome` | `held`, `broken`, `unchecked`, or `out-of-time` when it was stopped before it had an answer |
 | `action` | `refused` (the write was not sent), `observed` (it was sent, and would have been refused were rules enforced), `noted` (in a query's warnings) or `none` |
 | `mode` | `enforce` or `observe`, as the world is set, or `trial` for a write put to a rule that is itself on [trial](DECLARING_TYPES.md#a-rule-on-trial) |
@@ -7217,13 +7219,15 @@ ORDER BY at DESC LIMIT 50
 ```
 
 The rules themselves, whether or not any has run, are `ConfigRule` ([declaring types](DECLARING_TYPES.md#asking-what-rules-there-are)).
-A rule meets its runs by name, realm and type:
+A rule meets its runs by `key`. From each time a rule was broken to the sentence it came from, and its code:
 
 ```cypher
 MATCH (me:AssistantUser)-[:HAS_CONFIG]->(r:ConfigRule)
-MATCH (c:RuleCheck) WHERE c.rule = r.name AND c.realm = r.realm AND c.type IN r.types
-RETURN r.name AS rule, r.language AS language, sum(c.runs) AS runs, sum(c.broken) AS broken ORDER BY broken DESC
+MATCH (c:RuleCheck) WHERE c.key = r.key AND c.outcome = 'broken'
+RETURN c.at AS at, r.name AS rule, r.asked AS asked, r.source AS source, c.named AS records, c.because AS because ORDER BY at DESC
 ```
+
+`ConfigRule` is the rule as it is now. `RuleCheck.asked` is the sentence as it was then.
 
 **`HostConfiguration`** is what the host was when a call ran. There is one for each distinct configuration a person's
 calls ran under, so two calls joined to the same one ran under the same build, realms and switches.
