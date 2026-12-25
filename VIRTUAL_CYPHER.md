@@ -4488,9 +4488,48 @@ answered quietly wrong:
 - **A view that returns columns, anywhere but the head of a query.** Its rows are not nodes, so it
   cannot stand in a traversal. Run it by name, or open the query with it (§8.3).
 - **An argument the view never reads**, or **a fractional number for an `int` parameter** — the first
-  would be ignored and the second truncated, so the answer would not be the one asked for. A view
-  parameter holds one value: a view that needs a list should read it inside its own query, not as
-  `IN $p`.
+  would be ignored and the second truncated, so the answer would not be the one asked for.
+- **A parameter of a single-value type read as a list.** `IN $p` over a `string` parameter can match
+  nothing, so every call is refused, naming the list type to declare instead.
+
+**A parameter that takes a list.** Any parameter type followed by `[]` is a list of it: `string[]`,
+`int[]`, `number[]`, `float[]`, `double[]`, `boolean[]`, `date[]`. The query reads a Cypher list, so
+both `IN $ids` and `UNWIND $ids AS id` work:
+
+```yaml
+- name: IssuesById
+  description: The issues with the given ids, in the given states.
+  params:
+    ids:    { type: "string[]", description: "Issue ids." }
+    states: { type: "string[]", default: [open], choices: [open, closed] }
+  cypher: |
+    MATCH (i:Issue)
+    WHERE i.id IN $ids AND i.state IN $states
+    RETURN i.id AS id, i.title AS title
+```
+
+```
+view_run({name: "IssuesById", params: {ids: ["A-1", "it's, quoted"]}})
+```
+
+```cypher
+MATCH (v:IssuesById {ids: ['A-1', 'A-2'], states: ['closed']}) RETURN v.title AS title
+```
+
+- **Pass a list.** A JSON array by name, a Cypher list in a pattern, or a query parameter holding one.
+  An item may contain anything its type allows, a comma or a quote included.
+- **Text is read as a list too**, for a form field or a query string that can carry nothing else:
+  `"A-1, A-2"` is split at its commas and each item trimmed. So a single text value that contains a
+  comma is two items unless it is passed in an array.
+- **Blank text is the empty list**, not a parameter left out, so it does not take the default. Leave
+  the parameter out, or pass `null`, for the default. An empty list matches nothing under `IN`.
+- **Any other single value is a list of one**: `ids: 7` is `["7"]`.
+- **Each item is held to the item type** exactly as a single value of that type is. One that does not
+  read, a null included, refuses the call, naming the item and showing an array that is accepted.
+- **`choices` constrains each item.** `default` is a list or comma-separated text, and each of its
+  items must be among the choices.
+- **`required: false`** with no default binds `null`, as for any parameter: `$ids IS NULL OR x.id IN $ids`.
+- Quote the type in a YAML flow mapping (`{ type: "string[]" }`), where bare brackets do not parse.
 
 **A view may declare its answer instead of its body.** `goal:` in place of `cypher:` names the final read
 query only; the world plans the steps that reach it, compiles and pins them, and runs the pinned statement
@@ -6114,7 +6153,7 @@ fixed-depth query can be correct for all data.
 ### 13.1 Params, and anchoring a rule
 
 A rule set may declare **params** in the same vocabulary as view params (type / `default` /
-`description`), referenced as `$name` in any body:
+`description`; the list types of §8.1 included), referenced as `$name` in any body:
 
 ```yaml
 params:
