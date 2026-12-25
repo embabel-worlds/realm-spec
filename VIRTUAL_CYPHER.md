@@ -6618,7 +6618,7 @@ data a caller is shown at all.
 Every type and every view is one of two kinds:
 
 - **business** — the estate itself: what a realm declares about the systems it reaches, and the views over it.
-- **infrastructure** — the appliance's own working data: the activity log (§17), the readings, flows and
+- **infrastructure** — the appliance's own working data: the activity log (§17, but for what rules found), the readings, flows and
   trails it keeps about its own operation, the records of its agents and routines, and anything a realm
   marks as its own machinery.
 
@@ -6628,7 +6628,8 @@ And every caller is one of two kinds:
 - **privileged** — an administrator of the appliance, or a routine the appliance itself is running (a
   scheduled job, a handler reacting to an event). Developer mode is not privilege.
 
-**What is infrastructure.** A type the host itself brings to a world is infrastructure. A type a realm
+**What is infrastructure.** A type the host itself brings to a world is infrastructure, but for the ones a caller finds their way with and
+`RuleCheck`, which is what the rules of a person's own world found. A type a realm
 declares is business unless the realm says otherwise:
 
 ```yaml
@@ -7112,7 +7113,10 @@ realms and settings it ran under, queryable like anything else. Nothing
 has to be declared for it, and each person sees only their own: another person's query reads none of it.
 
 The log is **infrastructure data** (§15.6): a routine the appliance runs and an administrator read it as described
-here; an ordinary caller is not listed these labels and is refused a query that names one.
+here; an ordinary caller is not listed these labels and is refused a query that names one. The exception is `RuleCheck`: what the rules of your
+own world found is yours to read. Ask for it by name: a pattern that names no label
+reaches nothing of the log. A run of a rule that touches a type withheld from ordinary callers is a `WithheldRuleCheck` instead, the same in
+every other way, and withheld like the rest of the log.
 
 ### 17.1 The labels
 
