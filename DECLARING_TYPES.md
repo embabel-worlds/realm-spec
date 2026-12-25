@@ -841,7 +841,8 @@ checked whatever the mode.
 included, and is then refused as `RULE_UNCHECKED`. All the rules over one query share `assistant.rules.read-time-limit` (500 ms unless
 set); its rows are returned, and records not judged by then are `RULE_UNCHECKED`. A rule that never ends is stopped.
 
-**Every run of a rule is recorded**, those that held too, as a [`RuleCheck`](VIRTUAL_CYPHER.md#171-the-labels) you can query.
+**Every run of a rule is recorded**, those that held too, as a [`RuleCheck`](VIRTUAL_CYPHER.md#171-the-labels) you can query. You read those of your own world. The runs of a
+rule that touches a type withheld from you are kept from you, as the rule is.
 
 **Requirements** of a rule that blocks, each an error at validation: the type, or a type below it, maps an `update` or a `create` (for a rule over a total, the type of the records counted will do); each operation is
 a write the realm declares; and each property in `fields` is declared.

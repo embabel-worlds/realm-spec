@@ -660,7 +660,7 @@ A type whose `parents:` includes `Signal` (the host-defined signal base type) is
   ordinary caller on any surface, and a query of theirs that names it is refused as withheld by policy.
   An administrator, and the realm's own routines, read it as before.
 
-The types the host brings to every world — the activity log, its readings, flows and trails, its agents'
+The types the host brings to every world — the activity log but for `RuleCheck`, its readings, flows and trails, its agents'
 records — are infrastructure without anybody declaring it. The full contract, including what a view
 over such a type becomes, is [VIRTUAL_CYPHER.md §15.6](VIRTUAL_CYPHER.md).
 
