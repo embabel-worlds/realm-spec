@@ -4786,7 +4786,7 @@ observed by issuing a query and reading what comes back:
   attempt, so two identical attempts never disagree about what was wrong, and a caller that rewrites
   against a refusal is never sent after a bound it has already cleared. Where the outcome genuinely
   depends on what a source or a deployment did — a throttled call, a source that is down, a time
-  bound one host sets and another does not — the result says which of those it was, and says it as
+  bound one host sets and another does not, a server short of memory — the result says which of those it was, and says it as
   something other than a fault in the statement.
 - **A bound is labelled as a bound.** Where a figure a refusal or a warning carries is a floor and
   not a total, it says so in its own words — "at least 50001 row(s)", "of the records the source
@@ -5379,10 +5379,10 @@ The planner budgets producer calls against it and, when a query can't fit, emits
 **advice** (push a predicate, add a `LIMIT`, narrow the anchor) rather than silently over-calling.
 
 **Bounds (per statement):** the caps above are declared per join and bound what a query asks of a
-SOURCE. Three further bounds belong to the statement itself and bound what it may spend in the engine.
+SOURCE. Four further bounds belong to the statement itself and bound what it may spend in the engine.
 None is declared in a realm, none can be raised from a query, and any one stopping a
 statement is reported as a refusal of kind `BUDGET_EXCEEDED` carrying the limit it exceeded and the
-unit that limit is in:
+unit that limit is in, with the one exception the memory bound states:
 
 - a **work** bound, counted in match steps — the candidate space a pattern walks. A statement that
   exceeds it returns nothing and is told which of the two causes is its own: a pattern with nothing
@@ -5396,6 +5396,18 @@ unit that limit is in:
   on parameters — in its property map or in the `WHERE` that reaches it (`WHERE c.method IN
   $methods`, `WHERE d.path STARTS WITH $dir`) — is applied before records are brought in, and is the
   lever; so is reading the source in parts, one statement per part. An aggregation or a `LIMIT` is not.
+- a **memory** bound, a percentage of the server's memory. It is judged on what is in use once
+  everything unused has been cleared, across every statement running. From a first threshold (80 percent
+  unless the host sets another) a statement that is itself holding a meaningful share — collected values,
+  lists, maps, buffered rows — is stopped and returns nothing; one beside it that holds little carries on
+  and answers. The levers are to hold less: aggregate to a number instead of collecting
+  (`WITH k, count(*) AS n`, not `collect({…})`), collect one key and not a map or a node, filter before the
+  join or aggregation, add a `LIMIT`, or ask in parts. A single list the memory has no room for is refused
+  before it is built, on the same terms. From a second threshold (90 percent) any statement may be
+  stopped and none is begun, except one that deletes. One that held little is not at fault, and is refused
+  as `SHORT_OF_MEMORY` rather than `BUDGET_EXCEEDED`: unanswered, never empty, and right to send again
+  unchanged. A read from a source stopped part-way for memory is refused the same way, never answered
+  with the part it had read. A write that is stopped leaves nothing behind.
 - a **time** bound, counted in milliseconds, off unless the host sets one. It is a **backstop**, not
   a second way to say the same thing: work is counted in match steps, and a statement whose cost
   lies somewhere those are not charged — a filter evaluated per candidate over a wide match is the
@@ -5404,7 +5416,7 @@ unit that limit is in:
   bound is told what is usually true of one that does, which is that it is unbounded in a shape the
   other bound cannot see.
 
-A host that sets no time bound has only the work and records bounds. Where a host does set one, it is a property of the deployment and not
+A host that sets no time bound has only the work, records and memory bounds. The time and memory bounds are a property of the deployment and not
 of the query: the same statement may be answered on one appliance and declined on another, and a
 realm cannot tell which from its own files. **So a realm must not rely on any of these bounds as control
 flow.** They exist to make a runaway statement fail loudly and diagnosably instead of spinning; a
@@ -5433,7 +5445,7 @@ showed can never be spent unasked. A warm anchor costs nothing. A query that mea
 (`{ai: {materialize: true}}`) or runs as a background job.
 
 **A bound that stops the run is `BUDGET_EXCEEDED`.** A statement that exceeds the graph engine's
-work, row or records budget, or a rule set that exceeds `maxRounds` or `maxPairs` (§13.7), is refused with
+work, row, records or memory budget, or a rule set that exceeds `maxRounds` or `maxPairs` (§13.7), is refused with
 `BUDGET_EXCEEDED`, naming the limit and its unit, and returns nothing: never a partial set presented
 as complete. A statement budget is fixed and cannot be raised from a query. The refusal names the
 levers: aggregate earlier, add a `LIMIT`, narrow the `MATCH`, filter before sorting.
@@ -5911,6 +5923,7 @@ already fixes. A field a realm may set takes the host's documented default when 
 | Work bound, in match steps | §9 | Always set. A statement past it returns nothing and is told why. |
 | Most rows, and most graph elements, a statement may return | §9, §8.4 | Always set. A statement past either returns nothing and is told its size and the limit; a result is never cut short. A caller may state tighter limits of its own for one request, and a view for its cached result; a looser one is held to the host's. Graph elements are distinct nodes plus relationships, counted where a client reads them as such. |
 | Time bound, in milliseconds | §9 | Off unless the host sets one. |
+| Memory bound, as a percentage of the server's memory: where a statement holding much of it is stopped, and where any statement is | §9 | Always set. The first is never above the second. A statement holding little is not stopped below the second. |
 | Deployment maximum for an annotation write limit | §12 | At least one. |
 | Dry-run plan lifetime | §12 | An expired plan applies nothing and needs a new dry-run. |
 | Default `rankWindowSize` and `rankConstant` | `elasticsearch` (§5.16) | None beyond the documented default. |
