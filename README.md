@@ -2089,6 +2089,13 @@ against the total the source declared. With `visibility: public` they are ordina
 `MATCH (c:AmlCompany) RETURN count(c)` counts them, and two mirrored labels join on their properties,
 even when the label is also the target of a join that fetches it.
 
+**A walk that stops says why.** A partition whose walk did not finish is recorded FAILED, never as an empty or
+complete mirror, and its `detail` names the cause: what the source answered when the source failed, or that the
+server was short of memory. A walk holds a partition's records until they are written, so a partition too large
+for the server is refused rather than allowed to bring it down. The `detail` then says how many records were
+written. Those stay, and the next walk that completes brings the partition whole, with no duplicates. If it stops
+again, split the collection with `partition`, so that each walk is smaller, or give the server more memory.
+
 A whole Elasticsearch index, mirrored on install, with the cluster's address supplied by the deployment
 ([§5.16](VIRTUAL_CYPHER.md)):
 
