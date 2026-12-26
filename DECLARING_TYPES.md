@@ -555,9 +555,13 @@ test and compute in the rule.
   Otherwise the rule is `RULE_UNCHECKED` for that record: the query filtered or limited what was fetched, or asked only whether
   there is any; a source did not answer for every key, or could not compute a property; the query followed only some of the
   edges, or only to a narrower type; or no record carried a property. A rule that follows one edge
-  repeatedly needs every record on the way read to its last.
+  repeatedly needs every record on the way read to its last. The warning says what was not read.
+- **An edge may be read from either end.** A rule on `Payment` that reads `(Payment)-[:FROM]->(Account)` is also asked by a query that
+  goes from accounts to their payments. It is judged there when `Account` declares the join from a payment by a property that holds the account's identity
+  (`keyField: account`, `recordKeyField: id`), as a payment then has that account and no other. Without that join it is `RULE_UNCHECKED`:
+  an account's payments do not say what else a payment is paid from.
 - **A rule that cannot run, or fails, never costs the query its answer.** Its records are `RULE_UNCHECKED`.
-- **A rule none of whose edges the query followed is not mentioned.** Reading depots alone says nothing about their pallets.
+- **A rule none of whose edges the query followed, from either end, is not mentioned.** Reading depots alone says nothing about their pallets.
 - **An edge leads only to records of its declared type.** A value the source gives no type, or another, is not counted.
 
 **A script may ask the same rules.** Where a deployment offers Prolog in code mode, which it does only when it names
