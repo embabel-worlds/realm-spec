@@ -823,7 +823,7 @@ RETURN r.realm, r.type, r.name, r.language, r.says, r.blocks, r.trial
 | `implements` | the keys of the [requirements](#what-a-rule-was-written-for) it was written for |
 | `says`, `severity`, `blocks`, `trial` | its words, how much a break matters, whether it blocks a write, and whether it is on [trial](#a-rule-on-trial), by the world's own setting where there is one |
 | `reads` | what it reads: properties and relationships for a check, labels for a rule set |
-| `source`, `file`, `line` | its text, and where that is. `file` and `line` are absent for a rule set |
+| `code`, `file`, `line` | its text, and where that is. `file` and `line` are absent for a rule set. `source` is the same as `code` |
 | `status`, `problem` | `ready`, or `refused` with why it cannot run |
 
 A rule that touches a type withheld from the caller has no row. What the rules found when they ran is `RuleCheck`
@@ -968,7 +968,23 @@ Each requirement is a `SpecRequirement`, and by its kind a `SpecConstraint`, `Sp
 `document`, `ref`, `section`, `wording`, `needs`, `missing` (what it needs and has not got) and `implementedBy` (such as `view overdue-invoices`).
 
 Everything a world is made of is a `ConfigPart`: a `ConfigView`, `ConfigAction`, `ConfigApp`, `ConfigType`, `ConfigVerb`, `ConfigSkill` or
-`ConfigRule`. Each has `implements` (the keys of requirements), `outdated` (those reworded since) and `because`.
+`ConfigRule`. Each has `name`, `implements` (the keys of requirements), `outdated` (those reworded since), `because`, and where and how it is written:
+
+| Property | What it holds |
+|---|---|
+| `realm` | the realm it is of, or `world` for the world's own |
+| `file`, `line` | the file that declares it, from the realm's folder, and the line it starts on |
+| `code` | its own text as written: a view's entry with its Cypher, a type's or verb's entry, the program an action names as its `module`, a skill's file, a rule |
+
+`code` is absent for an app, whose page is at its `url`, and `file`, `line` and `code` are absent for a part that no file of `views/`, `types/`, `actions/`,
+`skills/` or `apps/` declares by name, such as one written in the realm's `realm.ts`. `code` is also absent, though `file` is not, when the text names a type or view
+the caller is not told of.
+
+```cypher
+// The code behind a requirement
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(p:ConfigPart) WHERE 'billing/refund-window' IN p.implements
+RETURN labels(p) AS kind, p.name AS name, p.file AS file, p.line AS line, p.code AS code
+```
 
 ```cypher
 // What was asked for and is not there yet
