@@ -441,10 +441,11 @@ one such relationship, so it is the repo's type that declares it.
 Export writes `count` when the two bounds are equal, else `min_count` and `max_count`. Import, export and
 import again give the same declarations and the same counts.
 
-## 8. Requirements documents: Spec Kit and OpenSpec
+## 8. Requirements documents: Spec Kit, OpenSpec and Kiro
 
-A requirements document says what was asked for. Two Markdown conventions mark that plainly enough to read without interpreting prose:
-[Spec Kit](https://github.com/github/spec-kit)'s feature specifications and [OpenSpec](https://github.com/Fission-AI/OpenSpec)'s. An import adds
+A requirements document says what was asked for. Three Markdown conventions mark that plainly enough to read without interpreting prose:
+[Spec Kit](https://github.com/github/spec-kit)'s feature specifications, [OpenSpec](https://github.com/Fission-AI/OpenSpec)'s, and the
+`requirements.md` and `tasks.md` that [Kiro](https://kiro.dev/docs/specs/) keeps under `.kiro/specs/<feature>/`. An import adds
 entries to a realm's `requirements/` (DECLARING_TYPES.md §3.4c, "What a rule was written for") and changes nothing else in the realm.
 
 | In the document | Becomes |
@@ -453,18 +454,30 @@ entries to a realm's `requirements/` (DECLARING_TYPES.md §3.4c, "What a rule wa
 | Spec Kit `- **SC-001**: …` under *Success Criteria* | kind `outcome`, id `<feature>/SC-001` |
 | `[NEEDS CLARIFICATION: …]` in either | also a requirement of kind `question`, id `<feature>/FR-001/question-1` |
 | OpenSpec `### Requirement: <name>` under *Requirements* | kind `statement`, its text the sentences beneath it, id `<feature>/<name in kebab case>` |
-| OpenSpec scenarios, code blocks | **noted**: they stay in the source |
+| OpenSpec `#### Scenario: <name>` | a criterion of its requirement, id `<feature>/<requirement>/<scenario>` |
+| Kiro `### Requirement 1: <name>`, in whatever language | kind `statement`, its text the user story where there is one and else the name, id `<feature>/1` |
+| Kiro's numbered acceptance criteria | criteria, id `<feature>/1.2` for the second of requirement 1 |
+| `- [x] 1.2 …` in the `tasks.md` of Kiro or of an OpenSpec change | a task, done where it is ticked, id `<feature>/task-1.2`, part of the task it is indented under, with the paths it names in backticks as its `files` |
+| Kiro `_Requirements: 1.1, 2_` and `Validates: Requirements 1.2` beneath a task | what the task `implements`, and what it `checks` |
+| an OpenSpec change (`changes/<name>/`) not yet archived | a change, id `<name>`: its *Why*, and a proposal for each requirement it would add, modify, remove or rename |
+| a code block, a proposed scenario, a task's link that is no requirement's number (`Requirements: All`, `1.1–3.6`) or names one the document does not have | **noted**: it stays in the source |
 | an item with no id, and every other section | **noted** |
-| a requirement in a table, a repeated id (the first is kept), an unfilled template, an OpenSpec change (`## ADDED Requirements`), a document in neither convention | **refused** |
+| a requirement in a table, a repeated id (the first is kept), an unfilled template, one `spec.md` of an OpenSpec change without the change it is part of, a document in none of the conventions | **refused** |
 
-`<feature>` is the name of the folder that holds `spec.md`, or the file's own name where it is called something else. A directory is every
-`spec.md` under it, apart from those in `changes/`, `templates/`, `node_modules/` and hidden folders.
+`<feature>` is the name of the folder that holds `spec.md` or `requirements.md`, or the file's own name where it is called something else.
+A directory is every `spec.md` and every Kiro `requirements.md` under it, with the changes proposed and not archived. `templates/`,
+`node_modules/` and hidden folders other than `.kiro` are left out, and so is a `requirements.md` that has no numbered requirement with
+numbered criteria. One file is read alone: tasks and changes come with the folder that holds them.
+
+**A proposed change is not in force.** Its requirements are not requirements of the realm until it is archived and the specification
+imported again. A ticked task says that its author ticked it, and nothing more.
 
 **No statement is called a constraint.** The document does not say which of its statements are about the data. Whoever writes a rule for one
 decides that, and may name it under `implements` whatever its kind.
 
 Each document gives `requirements/<convention>-<feature>.yml`, every one of its sections in `requirements/sections/`, whether or not
-anything was taken from it, and a copy of itself in `requirements/source/`, with one report at
+anything was taken from it, its criteria in `requirements/criteria/`, its tasks in `requirements/tasks/`, a change in
+`requirements/changes/`, and a copy of itself in `requirements/source/`, with one report at
 `requirements/IMPORT-REPORT.md`. Importing it again replaces them, and a requirement whose id has not changed is the same requirement.
 
 ## 9. What has no standard

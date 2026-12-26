@@ -859,7 +859,7 @@ One requirement may need several rules, and one rule may serve several requireme
 nothing carries it out yet. An `implements` that names no requirement of the rule's own realm is an error at validation. An entry that
 cannot be read, or that repeats an id, is left out and reported; the rest of its file is read.
 
-A Spec Kit or OpenSpec specification can be [imported](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-and-openspec) as requirements.
+A Spec Kit or OpenSpec specification can be [imported](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-and-kiro) as requirements.
 
 A rule with `asked` and no `implements` needs no file: its words are a requirement of their own, under the rule's key.
 
@@ -890,7 +890,7 @@ A link to a requirement the realm does not have is an error at validation. A tra
 ##### The document, section by section
 
 The YAML files of `requirements/sections/` hold the documents themselves, divided at their headings, whether or not a section asks for
-anything. An [import](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-and-openspec) writes them:
+anything. An [import](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-and-kiro) writes them:
 
 ```yaml
 - { id: billing, title: Billing, level: 0, document: requirements/source/billing.md }
@@ -898,6 +898,34 @@ anything. An [import](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-and-op
 ```
 
 `level` 0 is the document; `text` is a section's own words, without those of the sections in it.
+
+##### How a requirement is met, what there is to do, and what is proposed
+
+Three more folders of `requirements/` hold what a specification says around its requirements. Each file is a list, and an importer writes
+them ([open standards](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-and-kiro)); they may be written by hand too.
+
+```yaml
+# requirements/criteria/billing.yml: what must be seen for a requirement to be met
+- { id: refund-window/late, requirement: refund-window, title: Late, text: "WHEN a refund is asked for on day 31 THEN it is refused" }
+
+# requirements/tasks/billing.yml: what there is to do for one
+- { id: refunds/task-1, title: Check the date, done: true, implements: [refund-window], files: [src/refunds.ts] }
+- { id: refunds/task-1.1, title: Test day 31, parent: refunds/task-1, checks: [refund-window/late] }
+
+# requirements/changes/billing.yml: what somebody would have changed, and is not in force
+- id: longer-refunds
+  why: Customers in the country get their parcels late
+  proposes:
+    - { modify: refund-window, text: Refunds are asked for within 45 days }
+    - { add: refund-notice, text: The window is printed on the receipt }
+```
+
+A proposal is one of `add`, `modify`, `remove` or `rename` (with `to:`). `optional: true` marks a task its plan can do without, and `change:`
+the change a task is for.
+
+**Whatever names a requirement may name one of its criteria**: a rule's `implements`, a trace's and a task's, with or without `@wording`.
+What is made for a criterion is made for its requirement too, and is out of date when the criterion is reworded. A criterion, task or
+change that names what the realm does not have is a warning when the realm is checked.
 
 ##### Asking what was asked for
 
@@ -929,6 +957,22 @@ A `SpecSection` has `key`, `title`, `level`, `order`, `parent`, `document`, `tex
 `size(s.states) = 0` finds the passages nothing was taken from. `(:SpecSection)-[:HAS_SECTION]->(:SpecSection)` goes down the document.
 Hop `IMPLEMENTS` from the kind of part (`ConfigView`), not from `ConfigPart`.
 
+| From | Edge | To |
+|---|---|---|
+| a requirement, `SpecSection`, `SpecCriterion`, `SpecTask`, `SpecChange` | `IN_DOCUMENT` | `SpecDocument` (`title`, `document`, and `requirements`, how many it states) |
+| a requirement, `SpecCriterion` | `STATED_IN` | `SpecSection` |
+| a requirement | `HAS_CRITERION` | `SpecCriterion` (`title`, `text`, `requirement`, `implementedBy`, `wording`) |
+| `SpecTask` | `IMPLEMENTS`, `CHECKS` | a requirement, `SpecCriterion` |
+| `SpecTask`, `SpecChange` | `HAS_TASK` | `SpecTask` (`title`, `done`, `optional`, `files`, `implements`, `checks`) |
+| `SpecChange` (`title`, `why`) | `PROPOSES` | `SpecProposal` (`action`, `text`, `requirement`, `to`) |
+| `SpecProposal` | `CHANGES` | the requirement as it is now; none for one to be added |
+
+```cypher
+// What that is already made would each proposed change affect?
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(c:SpecChange)-[:PROPOSES]->(p:SpecProposal)-[:CHANGES]->(q:SpecRequirement)
+RETURN c.title AS change, p.action AS action, q.text AS now, p.text AS proposed, q.implementedBy AS affects
+```
+
 The rules written for a requirement lead to it, and each run of a rule leads to the rule:
 
 ```cypher
@@ -936,7 +980,7 @@ MATCH (c:RuleCheck {outcome: 'broken'})-[:RAN]->(r:ConfigRule)-[:IMPLEMENTS]->(q
 RETURN c.at AS at, q.text AS asked, r.name AS rule, r.source AS source, c.named AS records ORDER BY at DESC
 ```
 
-A requirement that a rule over a type withheld from the caller was written for has no row, as the rule has none; nor has the section that states it.
+A requirement that a rule over a type withheld from the caller was written for has no row, as the rule has none; nor has the section that states it, nor a criterion, task or proposal that names it.
 
 ##### Whether rules are run
 
