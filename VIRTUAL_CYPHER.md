@@ -6744,7 +6744,8 @@ other data, each person's own records still theirs alone (§15.1 is unchanged by
 its views, types, realms, routines, settings and problems — the requirements it was built for (`SpecRequirement` and its kinds), and `Realm`, are infrastructure by nature and
 stay VISIBLE to every caller. Their rows are still filtered: a `ConfigView` row exists only for a view the
 caller is offered, a `ConfigType` row only for a type they are listed, a `ConfigRule` row only for a rule that
-touches no type withheld from them. This is current behaviour, stated
+touches no type withheld from them. A `ConfigProperty`, `ConfigRelationship` or `ConfigParameter` row is there only where every type
+it is of, starts at or leads to is listed. This is current behaviour, stated
 so that nobody relies on it as a guarantee.
 
 **A view's `audience:`** is separate and applies to everyone, privileged callers included: a view gated
