@@ -851,18 +851,20 @@ invariants:
 |---|---|---|
 | `id` | what tells it from the realm's others. Where the source has an id of its own, use it, so that reading the source again finds the same requirement | required |
 | `text` | what was asked for, as it was said | required |
-| `kind` | what kind of statement it is. `constraint`, something that must hold of the data, is the only one so far | `constraint` |
+| `kind` | `constraint`, something that must hold of the data; `statement`, something that must be so, as it was said and not yet sorted; `outcome`, a result to be measured; or `question`, something left open | `constraint` |
 | `source` | `document`, where it was stated, and `ref`, how that document names it: an IRI, a number or a heading | absent for one that was only said |
 
 One requirement may need several rules, and one rule may serve several requirements. A requirement no rule names is kept: it was asked for, and
 nothing carries it out yet. An `implements` that names no requirement of the rule's own realm is an error at validation. An entry that
 cannot be read, or that repeats an id, is left out and reported; the rest of its file is read.
 
+A Spec Kit or OpenSpec specification can be [imported](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-and-openspec) as requirements.
+
 A rule with `asked` and no `implements` needs no file: its words are a requirement of their own, under the rule's key.
 
 These are not the realms a realm needs, which are its [`requires`](REALM_REQUIREMENTS.md).
 
-**In a query**, each is a `SpecRequirement`, and by its kind a `SpecConstraint`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
+**In a query**, each is a `SpecRequirement`, and by its kind a `SpecConstraint`, `SpecStatement`, `SpecOutcome` or `SpecQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
 `document` and `ref`. The rules written for it lead to it, and each run of a rule leads to the rule:
 
 ```cypher
