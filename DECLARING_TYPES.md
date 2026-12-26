@@ -859,7 +859,7 @@ One requirement may need several rules, and one rule may serve several requireme
 nothing carries it out yet. An `implements` that names no requirement of the rule's own realm is an error at validation. An entry that
 cannot be read, or that repeats an id, is left out and reported; the rest of its file is read.
 
-A Spec Kit or OpenSpec specification can be [imported](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-and-kiro) as requirements.
+A Spec Kit or OpenSpec specification can be [imported](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-kiro-and-decision-records) as requirements.
 
 A rule with `asked` and no `implements` needs no file: its words are a requirement of their own, under the rule's key.
 
@@ -890,7 +890,7 @@ A link to a requirement the realm does not have is an error at validation. A tra
 ##### The document, section by section
 
 The YAML files of `requirements/sections/` hold the documents themselves, divided at their headings, whether or not a section asks for
-anything. An [import](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-and-kiro) writes them:
+anything. An [import](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-kiro-and-decision-records) writes them:
 
 ```yaml
 - { id: billing, title: Billing, level: 0, document: requirements/source/billing.md }
@@ -902,7 +902,7 @@ anything. An [import](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-opensp
 ##### How a requirement is met, what there is to do, and what is proposed
 
 Three more folders of `requirements/` hold what a specification says around its requirements. Each file is a list, and an importer writes
-them ([open standards](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-and-kiro)); they may be written by hand too.
+them ([open standards](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-kiro-and-decision-records)); they may be written by hand too.
 
 ```yaml
 # requirements/criteria/billing.yml: what must be seen for a requirement to be met
@@ -923,9 +923,44 @@ them ([open standards](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-opens
 A proposal is one of `add`, `modify`, `remove` or `rename` (with `to:`). `optional: true` marks a task its plan can do without, and `change:`
 the change a task is for.
 
+`document:` and `section:` say where any of these is stated, as they do for a requirement.
+
 **Whatever names a requirement may name one of its criteria**: a rule's `implements`, a trace's and a task's, with or without `@wording`.
-What is made for a criterion is made for its requirement too, and is out of date when the criterion is reworded. A criterion, task or
-change that names what the realm does not have is a warning when the realm is checked.
+What is made for a criterion is made for its requirement too, and is out of date when the criterion is reworded. A criterion, task,
+change or decision that names what the realm does not have is a warning when the realm is checked.
+
+##### What was decided
+
+A decision says why something is the way it is: what led to it, what was decided, and what was turned down. It is read from
+`requirements/decisions/`, written by hand or imported from [decision records](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-openspec-kiro-and-decision-records).
+
+```yaml
+# requirements/decisions/refunds.yml
+- id: adr/0007-refunds
+  title: Refunds wait for a person
+  status: accepted                      # proposed, accepted, rejected, deprecated or superseded
+  date: 2026-05-31
+  by: [finance]
+  context: A refund cannot be undone.
+  decided: A person approves each refund.
+  rejected: "Refunding at once: nobody could stop one."
+  consequences: Refunds are slower.
+  serves: [refund-window]               # the requirements it was taken for
+  upholds: [refund-approval]            # of requirements that cannot all be met, the ones that prevail
+  overrules: [refund-at-once]           # and the ones that give way
+  replaces: [adr/0002-refund-at-once]   # an earlier decision
+```
+
+`id` and `decided` are required. `considered` holds the options looked at where the record does not say which were rejected, and
+`amendments` what was changed later. A decision that `overrules` says what it `upholds`.
+
+**Whatever names a requirement may name a decision**: a view made because of one has `implements: [adr/0007-refunds]` in its trace, and a rule
+names it in the same place. With `@wording`, the link is out of date once what was decided, or an amendment, is reworded. The links to
+requirements may be pinned too, and the decision is then `outdated` when one is reworded. A decision serves a requirement; what is made for the decision is
+not taken to carry out the requirement, so name both where it does.
+
+**A decision is in force** when its `status` is `accepted` and no accepted decision replaces it. A conflict between requirements is not found by the
+appliance: a decision records how somebody settled it.
 
 ##### Asking what was asked for
 
@@ -953,19 +988,50 @@ MATCH (me:AssistantUser)-[:HAS_CONFIG]->(v:ConfigView {name: 'overdue-invoices'}
 RETURN q.text AS asked, s.title AS section, s.text AS words
 ```
 
-A `SpecSection` has `key`, `title`, `level`, `order`, `parent`, `document`, `text` and `states`, the keys of the requirements it states, so
-`size(s.states) = 0` finds the passages nothing was taken from. `(:SpecSection)-[:HAS_SECTION]->(:SpecSection)` goes down the document.
+**Everything a document was found to say is a `SpecElement`**, whatever its format: a requirement, `SpecCriterion`, `SpecTask`, `SpecChange`, `SpecProposal` or
+`SpecDecision`. Each has `element` (which it is, such as `'criterion'`), `title`, `document` and `section`.
+
+```cypher
+// What elements does each document have, whatever its format?
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(d:SpecDocument)-[:HAS_ELEMENT]->(e:SpecElement)
+RETURN d.title AS document, e.element AS element, count(e) AS how_many ORDER BY document, element
+```
+
+A `SpecSection` has `key`, `title`, `level`, `order`, `parent`, `document`, `text` and `states`, the keys of the elements stated in it, so
+`size(s.states) = 0` finds the passages nothing was taken from. A change and a decision are the whole of their document, and so are stated in its first section. `(:SpecSection)-[:HAS_SECTION]->(:SpecSection)` goes down the document.
 Hop `IMPLEMENTS` from the kind of part (`ConfigView`), not from `ConfigPart`.
 
 | From | Edge | To |
 |---|---|---|
-| a requirement, `SpecSection`, `SpecCriterion`, `SpecTask`, `SpecChange` | `IN_DOCUMENT` | `SpecDocument` (`title`, `document`, and `requirements`, how many it states) |
-| a requirement, `SpecCriterion` | `STATED_IN` | `SpecSection` |
+| any `SpecElement`, `SpecSection` | `IN_DOCUMENT` | `SpecDocument` (`title`, `document`, and `requirements`, how many it states) |
+| any `SpecElement` | `STATED_IN` | `SpecSection` |
+| `SpecDocument`, `SpecSection` | `HAS_ELEMENT` | any `SpecElement` |
 | a requirement | `HAS_CRITERION` | `SpecCriterion` (`title`, `text`, `requirement`, `implementedBy`, `wording`) |
 | `SpecTask` | `IMPLEMENTS`, `CHECKS` | a requirement, `SpecCriterion` |
 | `SpecTask`, `SpecChange` | `HAS_TASK` | `SpecTask` (`title`, `done`, `optional`, `files`, `implements`, `checks`) |
 | `SpecChange` (`title`, `why`) | `PROPOSES` | `SpecProposal` (`action`, `text`, `requirement`, `to`) |
 | `SpecProposal` | `CHANGES` | the requirement as it is now; none for one to be added |
+| `SpecDecision` (as above, with `replacedBy`, `implementedBy`, `outdated` and `wording`) | `SERVES`, `UPHOLDS`, `OVERRULES` | a requirement |
+| `SpecDecision` | `REPLACES` | `SpecDecision` |
+| a kind of part, `ConfigRule`, `SpecTask` | `IMPLEMENTS` | `SpecDecision` |
+
+```cypher
+// Why is the view overdue-invoices the way it is, and what was rejected?
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(d:SpecDecision) WHERE 'view overdue-invoices' IN d.implementedBy
+RETURN d.title AS decision, d.context AS because, d.decided AS decided, d.rejected AS rejected, d.date AS date ORDER BY date
+```
+
+```cypher
+// Which decisions rest on a requirement that has been reworded since?
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(d:SpecDecision) WHERE size(d.outdated) > 0
+RETURN d.title AS decision, d.outdated AS requirements, d.implementedBy AS affects ORDER BY decision
+```
+
+```cypher
+// Which requirements were in conflict, which prevailed, and who decided?
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(d:SpecDecision)-[:OVERRULES]->(q:SpecRequirement)
+RETURN q.text AS gaveWay, d.upholds AS prevailed, d.title AS decision, d.by AS by, d.date AS date ORDER BY date, gaveWay
+```
 
 ```cypher
 // What that is already made would each proposed change affect?
@@ -980,7 +1046,7 @@ MATCH (c:RuleCheck {outcome: 'broken'})-[:RAN]->(r:ConfigRule)-[:IMPLEMENTS]->(q
 RETURN c.at AS at, q.text AS asked, r.name AS rule, r.source AS source, c.named AS records ORDER BY at DESC
 ```
 
-A requirement that a rule over a type withheld from the caller was written for has no row, as the rule has none; nor has the section that states it, nor a criterion, task or proposal that names it.
+A requirement that a rule over a type withheld from the caller was written for has no row, as the rule has none; nor has the section that states it, nor a criterion, task, proposal or decision that names it. The section that states such an element is left out with it, and all of such a decision's document.
 
 ##### Whether rules are run
 
