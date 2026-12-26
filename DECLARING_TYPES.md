@@ -901,7 +901,7 @@ anything. An [import](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-and-op
 
 ##### Asking what was asked for
 
-Each requirement is a `ConfigRequirement`, and by its kind a `ConfigConstraint`, `ConfigStatement`, `ConfigOutcome` or `ConfigQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
+Each requirement is a `SpecRequirement`, and by its kind a `SpecConstraint`, `SpecStatement`, `SpecOutcome` or `SpecQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
 `document`, `ref`, `section`, `wording`, `needs`, `missing` (what it needs and has not got) and `implementedBy` (such as `view overdue-invoices`).
 
 Everything a world is made of is a `ConfigPart`: a `ConfigView`, `ConfigAction`, `ConfigApp`, `ConfigType`, `ConfigVerb`, `ConfigSkill` or
@@ -909,7 +909,7 @@ Everything a world is made of is a `ConfigPart`: a `ConfigView`, `ConfigAction`,
 
 ```cypher
 // What was asked for and is not there yet
-MATCH (me:AssistantUser)-[:HAS_CONFIG]->(q:ConfigRequirement) WHERE size(q.implementedBy) = 0 OR size(q.missing) > 0
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(q:SpecRequirement) WHERE size(q.implementedBy) = 0 OR size(q.missing) > 0
 RETURN q.id AS id, q.text AS asked, q.missing AS missing
 ```
 
@@ -921,18 +921,18 @@ RETURN labels(p) AS kind, p.name AS name
 
 ```cypher
 // Why a view is there, in the words of the document
-MATCH (me:AssistantUser)-[:HAS_CONFIG]->(v:ConfigView {name: 'overdue-invoices'})-[:IMPLEMENTS]->(q:ConfigRequirement)-[:STATED_IN]->(s:ConfigSection)
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(v:ConfigView {name: 'overdue-invoices'})-[:IMPLEMENTS]->(q:SpecRequirement)-[:STATED_IN]->(s:SpecSection)
 RETURN q.text AS asked, s.title AS section, s.text AS words
 ```
 
-A `ConfigSection` has `key`, `title`, `level`, `order`, `parent`, `document`, `text` and `states`, the keys of the requirements it states, so
-`size(s.states) = 0` finds the passages nothing was taken from. `(:ConfigSection)-[:HAS_SECTION]->(:ConfigSection)` goes down the document.
+A `SpecSection` has `key`, `title`, `level`, `order`, `parent`, `document`, `text` and `states`, the keys of the requirements it states, so
+`size(s.states) = 0` finds the passages nothing was taken from. `(:SpecSection)-[:HAS_SECTION]->(:SpecSection)` goes down the document.
 Hop `IMPLEMENTS` from the kind of part (`ConfigView`), not from `ConfigPart`.
 
 The rules written for a requirement lead to it, and each run of a rule leads to the rule:
 
 ```cypher
-MATCH (c:RuleCheck {outcome: 'broken'})-[:RAN]->(r:ConfigRule)-[:IMPLEMENTS]->(q:ConfigRequirement)
+MATCH (c:RuleCheck {outcome: 'broken'})-[:RAN]->(r:ConfigRule)-[:IMPLEMENTS]->(q:SpecRequirement)
 RETURN c.at AS at, q.text AS asked, r.name AS rule, r.source AS source, c.named AS records ORDER BY at DESC
 ```
 
