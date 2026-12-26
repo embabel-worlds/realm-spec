@@ -930,6 +930,47 @@ the change a task is for.
 What is made for a criterion is made for its requirement too, and is out of date when the criterion is reworded. A criterion, task,
 change or decision that names what the realm does not have is a warning when the realm is checked.
 
+##### Examples a criterion is tested on
+
+A criterion may have `examples`: made-up records, and which of them go against the requirement. They are tried on the rules made for it, so a
+requirement that a rule carries out can be **tested**, by examples that somebody can check without reading the rule.
+
+```yaml
+# requirements/criteria/payments.yml
+- id: limit/over
+  requirement: limit
+  text: A payment of more than 20% of the balance breaks the limit, and one of exactly 20% does not
+  examples:
+    - name: just over
+      records: { Account: [{ id: a1, balance: 1000 }], Payment: [{ id: p1, account: a1, amount: 201 }] }
+      breaks: [p1]
+      agreed: { by: the finance lead, date: 2026-06-01, of: 5b1f0c2e }
+    - name: exactly 20%
+      records: { Account: [{ id: a1, balance: 1000 }], Payment: [{ id: p1, account: a1, amount: 200 }] }
+      breaks: []
+```
+
+| Field | What it says |
+|---|---|
+| `name` | what it shows; no two of a criterion are alike |
+| `records` | by type, each with the properties that matter; at most 200. Records are linked by the properties their types join on |
+| `links` | links that no property makes, as `"(p1)-[:FROM]->(a1)"` |
+| `breaks` | the ids that go against the requirement; `[]` when all are as they should be. Required |
+| `agreed` | who said that it is right (`by`), which day (`date`), and the example's `wording` that day (`of`). Absent while nobody has |
+
+An example is tried on every rule whose `implements` names the criterion or its requirement; a rule that names only another criterion is not asked.
+It **passes** when those rules find exactly the ids in `breaks`, and **fails** when they do not. It is **untried** when no rule is made for it, so what a view, action or app
+carries out is not tested by examples yet, and when it cannot be tried as it is written. The examples of a realm have 20 seconds between them, and those not reached are untried.
+
+A requirement is `tested` when each of its criteria has examples and all of them pass, `failing` when one fails, and `untested` otherwise. That is
+true of the examples and proves nothing of other records.
+
+**An example is somebody's reading of the words until a person agrees to it.** `notAgreed` counts those nobody has agreed to. An agreement is `of` one wording: change the
+example, or the criterion's text, and it is no longer agreed to. Nothing is stopped for want of one. The appliance does not check who wrote `agreed`: write it only when that person has said so.
+
+Validating or installing the realm warns of each example that fails or cannot be tried, and says why; it stops neither. In a query the results are of the rules and requirements in force. They are worked out
+after a change, when first asked for, and until then each example is `untried`, with a `problem` that says so. A query of the world's own records does not run them.
+
 ##### What was decided
 
 A decision says why something is the way it is: what led to it, what was decided, and what was turned down. It is read from
@@ -988,7 +1029,7 @@ issue exists.
 ##### Asking what was asked for
 
 Each requirement is a `SpecRequirement`, and by its kind a `SpecConstraint`, `SpecStatement`, `SpecOutcome` or `SpecQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
-`document`, `ref`, `section`, `wording`, `needs`, `missing` (what it needs and has not got) and `implementedBy` (such as `view overdue-invoices`).
+`document`, `ref`, `section`, `wording`, `needs`, `missing` (what it needs and has not got), `implementedBy` (such as `view overdue-invoices`), `tested` and `notAgreed`.
 
 Everything a world is made of is a `ConfigPart`: a `ConfigView`, `ConfigAction`, `ConfigApp`, `ConfigType`, `ConfigVerb`, `ConfigSkill` or
 `ConfigRule`. Each has `name`, `implements` (the keys of requirements), `outdated` (those reworded since), `because`, and where and how it is written:
@@ -1052,7 +1093,8 @@ Hop `IMPLEMENTS` from the kind of part (`ConfigView`), not from `ConfigPart`.
 | any `SpecElement`, `SpecSection` | `IN_DOCUMENT` | `SpecDocument` (`title`, `document`, and `requirements`, how many it states) |
 | any `SpecElement` | `STATED_IN` | `SpecSection` |
 | `SpecDocument`, `SpecSection` | `HAS_ELEMENT` | any `SpecElement` |
-| a requirement | `HAS_CRITERION` | `SpecCriterion` (`title`, `text`, `requirement`, `implementedBy`, `wording`) |
+| a requirement | `HAS_CRITERION` | `SpecCriterion` (`title`, `text`, `requirement`, `implementedBy`, `tested`, `wording`) |
+| `SpecCriterion` | `HAS_EXAMPLE` | `SpecExample` (`name`, `criterion`, `requirement`, `records` as JSON, `breaks`, `broken`, `outcome`, `problem`, `agreed`, `agreedBy`, `agreedOn`, `wording`) |
 | `SpecTask` | `IMPLEMENTS`, `CHECKS` | a requirement, `SpecCriterion` |
 | `SpecTask`, `SpecChange` | `HAS_TASK` | `SpecTask` (`title`, `done`, `optional`, `files`, `implements`, `checks`) |
 | `SpecChange` (`title`, `why`) | `PROPOSES` | `SpecProposal` (`action`, `text`, `requirement`, `to`) |
