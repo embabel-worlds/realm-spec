@@ -6723,7 +6723,7 @@ that they misspelled it. A label they misspell is never corrected TO a withheld 
 other data, each person's own records still theirs alone (§15.1 is unchanged by any of this).
 
 **The exception today: the configuration catalog.** The `Config*` types — the world's own description of
-its views, types, realms, routines, settings and problems — and `Realm` are infrastructure by nature and
+its views, types, realms, routines, settings and problems — the requirements it was built for (`SpecRequirement` and its kinds), and `Realm`, are infrastructure by nature and
 stay VISIBLE to every caller. Their rows are still filtered: a `ConfigView` row exists only for a view the
 caller is offered, a `ConfigType` row only for a type they are listed, a `ConfigRule` row only for a rule that
 touches no type withheld from them. This is current behaviour, stated
@@ -7237,7 +7237,8 @@ MATCH (c:RuleCheck) WHERE c.key = r.key AND c.outcome = 'broken'
 RETURN c.at AS at, r.name AS rule, r.asked AS asked, r.source AS source, c.named AS records, c.because AS because ORDER BY at DESC
 ```
 
-`ConfigRule` is the rule as it is now. `RuleCheck.asked` is the sentence as it was then.
+`ConfigRule` is the rule as it is now. `RuleCheck.asked` is the sentence as it was then. The same is `(:RuleCheck)-[:RAN]->(:ConfigRule)`, and what the
+rule was written for `(:ConfigRule)-[:IMPLEMENTS]->(:SpecRequirement)` ([declaring types](DECLARING_TYPES.md#what-a-rule-was-written-for)).
 
 **`HostConfiguration`** is what the host was when a call ran. There is one for each distinct configuration a person's
 calls ran under, so two calls joined to the same one ran under the same build, realms and switches.

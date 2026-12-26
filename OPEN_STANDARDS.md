@@ -327,6 +327,11 @@ leads to, 0, 1, or 2 for more. The relationship names it under `untyped`, and a 
 No row is added or left out, and no request is made for it. A realm imported before this has no such property: import it again to get it. An appliance that
 predates `untyped` reads type files strictly and refuses one that has it.
 
+**What the shapes ask for is kept, apart from the rules.** Each constraint that becomes a function or a Prolog rule is also a requirement in
+`requirements/shapes.yml` (DECLARING_TYPES.md §3.4c, "What a rule was written for"): its text is the shape's `sh:message`, or the constraint as
+written where there is none, and its `ref` the shape's IRI. A constraint stated on several types is one requirement, which each of their rules
+names. One that a property's or relationship's declaration states whole is none: it is part of what the type is.
+
 **Every constraint has one row in the report**, those inside `sh:or` and its like included. A constraint stated on
 one type and refused on another is refused, and the row names both. The shapes documents are kept under
 `ontology/source/`, and `invariants:` in the alignment says which shape, constraint and path each function came from.
