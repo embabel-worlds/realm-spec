@@ -864,11 +864,11 @@ A rule with `asked` and no `implements` needs no file: its words are a requireme
 
 These are not the realms a realm needs, which are its [`requires`](REALM_REQUIREMENTS.md).
 
-**In a query**, each is a `ConfigRequirement`, and by its kind a `ConfigConstraint`, `ConfigStatement`, `ConfigOutcome` or `ConfigQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
+**In a query**, each is a `SpecRequirement`, and by its kind a `SpecConstraint`, `SpecStatement`, `SpecOutcome` or `SpecQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
 `document` and `ref`. The rules written for it lead to it, and each run of a rule leads to the rule:
 
 ```cypher
-MATCH (c:RuleCheck {outcome: 'broken'})-[:RAN]->(r:ConfigRule)-[:IMPLEMENTS]->(q:ConfigRequirement)
+MATCH (c:RuleCheck {outcome: 'broken'})-[:RAN]->(r:ConfigRule)-[:IMPLEMENTS]->(q:SpecRequirement)
 RETURN c.at AS at, q.text AS asked, r.name AS rule, r.source AS source, c.named AS records ORDER BY at DESC
 ```
 
