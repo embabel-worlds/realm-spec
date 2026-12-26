@@ -429,6 +429,7 @@ VIRTUAL_CYPHER.md §7.8.
 | `blocks` | whether a write that would break the rule is refused before it is sent ([below](#a-rule-that-blocks-a-write)) | `false` |
 | `trial` | with `blocks`, whether it only records what it would have refused ([below](#a-rule-on-trial)) | `false` |
 | `asked` | the words of the person the rule was written for, kept beside it | — |
+| `implements` | the ids of the realm's [requirements](#what-a-rule-was-written-for) it was written for | none |
 
 A bare name is short for `{ holds: name }`. A type also keeps its parents' invariants.
 
@@ -819,6 +820,7 @@ RETURN r.realm, r.type, r.name, r.language, r.says, r.blocks, r.trial
 | `kind` | `check`, or `derivation` for a rule set |
 | `type`, `types` | the type whose records it checks, and with it those below it, or the label or relationship it derives (`types` is then empty) |
 | `asked` | the words of the person it was written for, where they were kept |
+| `implements` | the keys of the [requirements](#what-a-rule-was-written-for) it was written for |
 | `says`, `severity`, `blocks`, `trial` | its words, how much a break matters, whether it blocks a write, and whether it is on [trial](#a-rule-on-trial), by the world's own setting where there is one |
 | `reads` | what it reads: properties and relationships for a check, labels for a rule set |
 | `source`, `file`, `line` | its text, and where that is. `file` and `line` are absent for a rule set |
@@ -826,6 +828,49 @@ RETURN r.realm, r.type, r.name, r.language, r.says, r.blocks, r.trial
 
 A rule that touches a type withheld from the caller has no row. What the rules found when they ran is `RuleCheck`
 ([the activity log](VIRTUAL_CYPHER.md#17-the-activity-log--what-was-called-and-what-it-cost)).
+
+#### What a rule was written for
+
+A requirement is one thing somebody asked for, in the words they asked in. A realm lists its requirements in the YAML files of
+`requirements/`, and a rule names those it was written for under `implements`:
+
+```yaml
+# requirements/policy.yml
+- id: payment-limit
+  text: No payment may be over 20% of the balance of the account it is from
+  kind: constraint
+  source: { document: ontology/source/policy.ttl, ref: "2.1" }
+```
+
+```yaml
+invariants:
+  - { breaks: too_large, reads: ["(Payment)-[:FROM]->(Account)", Payment.amount, Account.balance], implements: [payment-limit] }
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `id` | what tells it from the realm's others. Where the source has an id of its own, use it, so that reading the source again finds the same requirement | required |
+| `text` | what was asked for, as it was said | required |
+| `kind` | what kind of statement it is. `constraint`, something that must hold of the data, is the only one so far | `constraint` |
+| `source` | `document`, where it was stated, and `ref`, how that document names it: an IRI, a number or a heading | absent for one that was only said |
+
+One requirement may need several rules, and one rule may serve several requirements. A requirement no rule names is kept: it was asked for, and
+nothing carries it out yet. An `implements` that names no requirement of the rule's own realm is an error at validation. An entry that
+cannot be read, or that repeats an id, is left out and reported; the rest of its file is read.
+
+A rule with `asked` and no `implements` needs no file: its words are a requirement of their own, under the rule's key.
+
+These are not the realms a realm needs, which are its [`requires`](REALM_REQUIREMENTS.md).
+
+**In a query**, each is a `ConfigRequirement`, and by its kind a `ConfigConstraint`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
+`document` and `ref`. The rules written for it lead to it, and each run of a rule leads to the rule:
+
+```cypher
+MATCH (c:RuleCheck {outcome: 'broken'})-[:RAN]->(r:ConfigRule)-[:IMPLEMENTS]->(q:ConfigRequirement)
+RETURN c.at AS at, q.text AS asked, r.name AS rule, r.source AS source, c.named AS records ORDER BY at DESC
+```
+
+A requirement that a rule over a type withheld from the caller was written for has no row, as the rule has none.
 
 ##### Whether rules are run
 

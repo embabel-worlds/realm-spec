@@ -7192,7 +7192,8 @@ MATCH (c:RuleCheck) WHERE c.key = r.key AND c.outcome = 'broken'
 RETURN c.at AS at, r.name AS rule, r.asked AS asked, r.source AS source, c.named AS records, c.because AS because ORDER BY at DESC
 ```
 
-`ConfigRule` is the rule as it is now. `RuleCheck.asked` is the sentence as it was then.
+`ConfigRule` is the rule as it is now. `RuleCheck.asked` is the sentence as it was then. The same is `(:RuleCheck)-[:RAN]->(:ConfigRule)`, and what the
+rule was written for `(:ConfigRule)-[:IMPLEMENTS]->(:ConfigRequirement)` ([declaring types](DECLARING_TYPES.md#what-a-rule-was-written-for)).
 
 **`HostConfiguration`** is what the host was when a call ran. There is one for each distinct configuration a person's
 calls ran under, so two calls joined to the same one ran under the same build, realms and switches.
