@@ -262,6 +262,7 @@ tags:
 | `capabilities` | No | Captured realms only. What the realm asks the owner to grant at admission beyond its handlers and resources. The one value is `model`, which asks for [the model call](HOSTED_EXECUTION.md#the-model-call). The owner may grant none of them. |
 | `optionalLabels` | No | Labels this realm's views read but do not need: each owned by a companion realm that may be absent, and read only under `OPTIONAL MATCH`. See [Optional labels](#optional-labels-reading-a-companion-realm-that-may-be-absent). |
 | `vocabulary` | No | A file the realm ships, relative to the realm root, listing the things it holds one per line, so a host can route a question that names one of them to this realm. See [Vocabulary](#vocabulary). |
+| `codeLanguages` | No | The scripting languages the realm is written for, by the names a host gives them: `codeLanguages: [prolog]` for a realm whose rules are Prolog. A world the realm is installed in offers each to scripts, with what the realm ships for it, without the host's operator naming it. An operator who has named the host's languages and left one of these out still decides: validation and install then warn that the realm asks for it, naming the setting that would offer it, and the realm's data, views and type invariants work as before. A name the host has no language for is warned about too, with the names it has. |
 | `requires` | No | Realms this realm needs: a map of realm name to a version range in Maven notation, such as `crm-core: "[2.0.0,3.0.0)"`, or a bare version that is only recommended. Keys follow the realm name rule (kebab-case, at most 64 characters). Versions are ordered by Semantic Versioning, and a realm's published versions are its `v<version>` Git tags. A host that does not know the field ignores it with an unknown-field note. Proposed. See [Realm requirements](REALM_REQUIREMENTS.md). |
 
 ### Icons
@@ -2084,6 +2085,25 @@ first. Two declarations do that:
   `partitionProperty`, and every walk reads all of it. A partitioned source walks the partitions
   `sync.partitions` names (`partitions: [Inner West Council, Waverley Council]`); naming none leaves its
   partitions to be walked as questions reach them.
+- **A mirror reads through a producer that can read a partition whole.** Three kinds can: `remote`
+  (a paged feed, read to its last page whatever `maxPages` says), `elasticsearch` with
+  `retrieval: { mode: scan }`, and `tabular` (a file, read to its end). A `tabular` producer with no
+  `keyColumn` and no `{key}` in its URL is one partition, the whole file; with a `keyColumn`, each key
+  is a partition. A source that names any other producer is refused by `realm_validate`, which says
+  what the producer lacks; a declaration that reached a world anyway records its walk FAILED with the
+  same sentence.
+- **A walk lifts the caps that bound one key's read, and keeps the ones that protect the host.**
+  `maxPages` and `maxRowsPerKey` do not apply to a walk. `maxRows` does: a walk that stops at it holds a
+  prefix of the file, so it is recorded PARTIAL with the cap named, never COMPLETE — raise `maxRows` to
+  the size of the file.
+- **What the graph holds is what a query through the producer is given.** The producer's `governance:`
+  and `compute:` are applied before a record is written, so a withheld field is not on the node and a
+  computed property is. `identityProperty` may be a computed property. A walk in which no record
+  carries `identityProperty` is recorded FAILED, naming the property and the fields a record has.
+- **`realm_status` reports each mirror source** under `mirrorSources`: every partition a walk has
+  recorded, with its status (COMPLETE / PARTIAL / FAILED), what is held against what the source
+  declared, when, and the reason a walk gave for ending short. A source with no partition listed and
+  `walking: false` has never been walked.
 
 The records land exactly as a first-use walk lands them: real nodes of `label`, merged on
 `identityProperty` (so a second walk updates, never duplicates), each partition's `Coverage` recorded
@@ -2127,6 +2147,34 @@ sources:
     - { variable: AML_ES_URL, displayName: Cluster URL, secret: false }
     - { variable: AML_ES_API_KEY, displayName: API key }
 ```
+
+A published file, mirrored whole. The keyed producers a join reads stay as they are; the mirror reads
+through one that declares no key, and its identity is computed because the file has none:
+
+```yaml
+# producers/annotations.yml
+- name: allAnnotations
+  kind: tabular
+  url: "https://example.org/annotations.tsv"
+  maxRows: 400000                        # the file's size; a walk that stops here is PARTIAL
+  compute:
+    id: "r.subject + '|' + r.term"       # no column identifies a row, so the pair does
+```
+
+```yaml
+# sources.yml
+sources:
+  - name: annotations
+    producer: allAnnotations
+    label: Annotation
+    identityProperty: id
+    shape: bounded
+    visibility: public
+    sync: { strategy: mirror, trigger: on-install, maxAge: 30d }
+```
+
+`MATCH (a:Annotation) RETURN a.term, count(*)` then scans the mirrored rows, which no keyed read of the
+file could answer.
 
 ### Source authority profile
 
