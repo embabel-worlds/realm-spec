@@ -458,8 +458,9 @@ description: >-
 ### V9 — SHOULD: the obvious variation is a param, with its default stated. *Review.*
 
 *Why:* a status or a date window is the first thing a caller changes. A view that fixes it is either
-misused or rewritten. Return the property as a column too: a param holds one value, so "open and won" is
-`status: all` with the rows told apart by `status`.
+misused or rewritten. Return the property as a column too, so `status: all` gives rows told apart by
+`status`. Where callers ask for several values at once ("open and won"), declare a list
+([Virtual Cypher §8.1](VIRTUAL_CYPHER.md#81-no-new-grammar--usage-is-a-label-definition-is-metadata)).
 
 ```yaml
 params:
