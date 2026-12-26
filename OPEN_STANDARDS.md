@@ -459,15 +459,32 @@ one such relationship, so it is the repo's type that declares it.
 Export writes `count` when the two bounds are equal, else `min_count` and `max_count`. Import, export and
 import again give the same declarations and the same counts.
 
-## 8. Requirements documents: Spec Kit, OpenSpec and Kiro
+## 8. Requirements documents: Spec Kit, OpenSpec, Kiro and decision records
 
 A requirements document says what was asked for. Three Markdown conventions mark that plainly enough to read without interpreting prose:
 [Spec Kit](https://github.com/github/spec-kit)'s feature specifications, [OpenSpec](https://github.com/Fission-AI/OpenSpec)'s, and the
-`requirements.md` and `tasks.md` that [Kiro](https://kiro.dev/docs/specs/) keeps under `.kiro/specs/<feature>/`. An import adds
+`requirements.md` and `tasks.md` that [Kiro](https://kiro.dev/docs/specs/) keeps under `.kiro/specs/<feature>/`. A decision record (ADR), in
+Nygard's form or [MADR](https://adr.github.io/madr/)'s, says what was decided and why. An import adds
 entries to a realm's `requirements/` (DECLARING_TYPES.md §3.4c, "What a rule was written for") and changes nothing else in the realm.
+
+**Every format is divided the same way.** Each document, whatever is taken from it, is kept whole as its sections, one for each heading. What is
+taken is one of six elements, and each names the section it is in:
+
+| | Requirement | Criterion | Task | Change and proposals | Decision |
+|---|---|---|---|---|---|
+| Spec Kit | user stories, `FR-001`, `SC-001`, open questions | acceptance scenarios | `tasks.md` | – | – |
+| OpenSpec | `### Requirement:` | `#### Scenario:` | a change's `tasks.md` | `changes/<name>/` | – |
+| Kiro | `### Requirement 1:` | acceptance criteria | `tasks.md` | – | – |
+| Decision record | – | – | – | – | the record |
+
+A dash is something the format does not have. `design.md`, `plan.md`, `research.md` and `data-model.md` beside a specification or a change are divided too, and
+nothing is taken from them.
 
 | In the document | Becomes |
 |---|---|
+| Spec Kit `### User Story 1 - <name>` | a requirement of kind `statement`, its text the story as told and else the name, id `<feature>/US1` |
+| the numbered acceptance scenarios beneath it | criteria, id `<feature>/US1.2` for the second of story 1 |
+| Spec Kit `- [ ] T012 [P] [US1] …` in `tasks.md` | a task, id `<feature>/task-T012`, which `implements` story 1; the paths it names are its `files`, and `[P]` stays in the source |
 | Spec Kit `- **FR-001**: …` under *Requirements*, whatever its letters | a requirement of kind `statement`, id `<feature>/FR-001` |
 | Spec Kit `- **SC-001**: …` under *Success Criteria* | kind `outcome`, id `<feature>/SC-001` |
 | `[NEEDS CLARIFICATION: …]` in either | also a requirement of kind `question`, id `<feature>/FR-001/question-1` |
@@ -478,24 +495,30 @@ entries to a realm's `requirements/` (DECLARING_TYPES.md §3.4c, "What a rule wa
 | `- [x] 1.2 …` in the `tasks.md` of Kiro or of an OpenSpec change | a task, done where it is ticked, id `<feature>/task-1.2`, part of the task it is indented under, with the paths it names in backticks as its `files` |
 | Kiro `_Requirements: 1.1, 2_` and `Validates: Requirements 1.2` beneath a task | what the task `implements`, and what it `checks` |
 | an OpenSpec change (`changes/<name>/`) not yet archived | a change, id `<name>`: its *Why*, and a proposal for each requirement it would add, modify, remove or rename |
+| a decision record: `## Context`, `## Decision` or `## Decision Outcome`, `## Consequences`, `## Rejected`, `## Considered Options`, `## Amendment` | a decision, id `adr/<file name>`, with the words under each as `context`, `decided`, `consequences`, `rejected`, `considered` and `amendments` |
+| its status, date and deciders, in front matter, a line such as `Date: 2026-05-31` or a *Status* section | `status`, `date`, `by` |
+| `serves`, `upholds`, `overrules` in its front matter | the same, each an id in the realm |
+| `Supersedes …` or `Superseded by …` in its status, or `supersedes` in its front matter | `replaces`, on the later of the two, where it names one record read with it by file or number |
 | a code block, a proposed scenario, a task's link that is no requirement's number (`Requirements: All`, `1.1–3.6`) or names one the document does not have | **noted**: it stays in the source |
-| an item with no id, and every other section | **noted** |
-| a requirement in a table, a repeated id (the first is kept), an unfilled template, one `spec.md` of an OpenSpec change without the change it is part of, a document in none of the conventions | **refused** |
+| an item with no id, every other section, a status in other words, a date not written year first | **noted** |
+| a requirement in a table, a repeated id (the first is kept), an unfilled template, one `spec.md` of an OpenSpec change without the change it is part of, a document in none of the conventions, a file beside decision records that is none | **refused** |
 
 `<feature>` is the name of the folder that holds `spec.md` or `requirements.md`, or the file's own name where it is called something else.
-A directory is every `spec.md` and every Kiro `requirements.md` under it, with the changes proposed and not archived. `templates/`,
+A directory is every `spec.md`, every Kiro `requirements.md` and every decision record under it, with the changes proposed and not archived. `templates/`,
 `node_modules/` and hidden folders other than `.kiro` are left out, and so is a `requirements.md` that has no numbered requirement with
 numbered criteria. One file is read alone: tasks and changes come with the folder that holds them.
 
 **A proposed change is not in force.** Its requirements are not requirements of the realm until it is archived and the specification
 imported again. A ticked task says that its author ticked it, and nothing more.
 
+**Options that were considered are not called rejected**, since the chosen one is often among them. Only what stands under a heading that says so is `rejected`.
+
 **No statement is called a constraint.** The document does not say which of its statements are about the data. Whoever writes a rule for one
 decides that, and may name it under `implements` whatever its kind.
 
 Each document gives `requirements/<convention>-<feature>.yml`, every one of its sections in `requirements/sections/`, whether or not
 anything was taken from it, its criteria in `requirements/criteria/`, its tasks in `requirements/tasks/`, a change in
-`requirements/changes/`, and a copy of itself in `requirements/source/`, with one report at
+`requirements/changes/`, a decision in `requirements/decisions/`, and a copy of itself in `requirements/source/`, with one report at
 `requirements/IMPORT-REPORT.md`. Importing it again replaces them, and a requirement whose id has not changed is the same requirement.
 
 ## 9. What has no standard

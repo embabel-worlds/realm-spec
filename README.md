@@ -95,7 +95,7 @@ realm-name/
 │   └── my-reference.yml
 ├── views/                # Named Cypher views (YAML, optional): runnable by name, and a node view composes as a label
 │   └── my-views.yml
-├── requirements/         # What the realm was asked for (YAML, optional): each entry named by what carries it out; with the documents they came from in sections/, how each is told to be met in criteria/, what there is to do in tasks/, what is proposed in changes/, and what each view, action or app was made for in traces/
+├── requirements/         # What the realm was asked for (YAML, optional): each entry named by what carries it out; with the documents they came from in sections/, how each is told to be met in criteria/, what there is to do in tasks/, what is proposed in changes/, what was decided in decisions/, and what each view, action or app was made for in traces/
 │   └── my-policy.yml
 ├── rules/                # DERIVE rule sets (YAML, optional): derived labels/relationships, one rule set per file
 │   └── my-rules.yml
