@@ -853,6 +853,7 @@ invariants:
 | `text` | what was asked for, as it was said | required |
 | `kind` | `constraint`, something that must hold of the data; `statement`, something that must be so, as it was said and not yet sorted; `outcome`, a result to be measured; or `question`, something left open | `constraint` |
 | `source` | `document`, where it was stated; `ref`, how that document names it: an IRI, a number or a heading; and `section`, the id of the section it is in (below) | absent for one that was only said |
+| `issues` | the issues and pull requests it is [worked on in](#where-it-is-worked-on) | none |
 | `needs` | the kinds of part it takes to carry it out, of `rule`, `view`, `action`, `app`, `type`, `verb` and `skill` | any one will do |
 
 One requirement may need several rules, and one rule may serve several requirements. A requirement nothing names is kept: it was asked for, and
@@ -962,6 +963,28 @@ not taken to carry out the requirement, so name both where it does.
 **A decision is in force** when its `status` is `accepted` and no accepted decision replaces it. A conflict between requirements is not found by the
 appliance: a decision records how somebody settled it.
 
+##### Where it is worked on
+
+A requirement, criterion, task, change or decision may list the `issues` and pull requests it is worked on in:
+
+```yaml
+- id: refund-window
+  text: Refunds are asked for within 30 days
+  issues: ["acme/shop#123", "https://github.com/acme/shop/pull/130", "SHOP-77"]
+```
+
+| Written | Is the issue |
+|---|---|
+| `acme/shop#123`, or the address of its page on GitHub | `github.com/acme/shop#123` |
+| `gitlab.example.com/acme/shop#123`, or the address of an issue or merge request there | `gitlab.example.com/acme/shop#123` |
+| `SHOP-123` | `SHOP-123`, the tracker's own key |
+
+A query sees the second column, in lower case but for a tracker's key, so the same issue is the same text however it was written. `#123` alone
+does not say which repository, and an entry that has one is left out and reported.
+
+The link from a requirement to code is a commit that names the same issue, so it is as good as the commit messages are. Nothing checks that the
+issue exists.
+
 ##### Asking what was asked for
 
 Each requirement is a `SpecRequirement`, and by its kind a `SpecConstraint`, `SpecStatement`, `SpecOutcome` or `SpecQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
@@ -1005,7 +1028,14 @@ RETURN q.text AS asked, s.title AS section, s.text AS words
 ```
 
 **Everything a document was found to say is a `SpecElement`**, whatever its format: a requirement, `SpecCriterion`, `SpecTask`, `SpecChange`, `SpecProposal` or
-`SpecDecision`. Each has `element` (which it is, such as `'criterion'`), `title`, `document` and `section`.
+`SpecDecision`. Each has `element` (which it is, such as `'criterion'`), `title`, `document`, `section` and `issues`, a list that is empty where
+none is named. A proposal has its change's.
+
+```cypher
+// What asked for the work in pull request 123 of acme/shop?
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(e:SpecElement) WHERE 'github.com/acme/shop#123' IN e.issues
+RETURN e.element AS element, e.id AS id, e.title AS title
+```
 
 ```cypher
 // What elements does each document have, whatever its format?
