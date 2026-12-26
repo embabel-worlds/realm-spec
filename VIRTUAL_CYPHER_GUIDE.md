@@ -795,6 +795,37 @@ RETURN statement, calls ORDER BY calls DESC
 
 The full contract is [§18 of the spec](VIRTUAL_CYPHER.md#18-reading-json-text--embabeljsongettext-path).
 
+### 3.22 A view that takes a set of values — list params
+
+A view that looks up several ids, or filters by several tags, declares a list: the item type followed by `[]`.
+
+```yaml
+# views/issues-by-id.yml
+- name: IssuesById
+  description: The issues with the given ids, in the given states.
+  params:
+    ids:    { type: "string[]", description: "Issue ids." }
+    states: { type: "string[]", default: [open], choices: [open, closed] }
+  cypher: |
+    MATCH (i:Issue)
+    WHERE i.id IN $ids AND i.state IN $states
+    RETURN i.id AS id, i.title AS title
+```
+
+**Means:** "Which of these issues are open, and what are they called?" The caller passes an array:
+
+```
+view_run({name: "IssuesById", params: {ids: ["A-1", "A-2"]}})
+```
+
+- **Do not take a comma-separated `string` and `split` it.** Every value is then text, a value with a comma in
+  it breaks, and each caller has to know the convention.
+- **To answer once per value**, start from the list: `UNWIND $years AS year MATCH (d:Doc) WHERE d.year = year
+  RETURN year, count(d) AS docs`.
+- A form field that can only send text sends `A-1, A-2` or `["A-1", "A-2"]`, and the view reads the same list.
+
+The full contract is [§8.1 of the spec](VIRTUAL_CYPHER.md#81-no-new-grammar--usage-is-a-label-definition-is-metadata).
+
 ## Where to go next
 
 - Something you wrote was rejected? [§4 of the spec](VIRTUAL_CYPHER.md#4-what-is-not-possible--and-why)

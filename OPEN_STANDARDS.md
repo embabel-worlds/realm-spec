@@ -179,6 +179,7 @@ terminology server does instead is serve the published hierarchy, and that is wh
 | `R value i`, a hasValue to a named individual (the Cell Ontology's exemplar data) | an edge named after R when `i` is also a term of the vocabulary (punned); counted when it is not | exact; noted for the individuals no term stands for |
 | any other form: union, universal, cardinality, `Self`, a complement anywhere else | — | refused, counted by form |
 | obsolete terms | rows with `deprecated: true`, so old codes resolve | exact |
+| `rdfs:subClassOf`, closed: a term and everything it is a kind of | a row of a second type, `<Prefix>TermAncestor` (`term`, `ancestor`, `distance`; a term is its own ancestor at 0), in `data/closure.csv`, declared as a mirror source filled on install | inferred: subsumption is transitive |
 | the cross-references, reversed | `data/xrefs.csv` (one row per code and term), a `<Prefix>Code {code}` anchor type and a `CODES` join read by a code-keyed `tabular` producer, and a `TermsByCode` view: `MATCH (c:MondoCode {code: 'ICD10CM:E10'})-[:CODES]->(t)` is one keyed read where `WHERE t.xrefs CONTAINS …` would be a refused scan | exact; written only when the vocabulary has cross-references |
 | every live term's name and exact synonyms | `vocabulary.txt`, one per line, declared as the realm's `vocabulary` ([README](README.md#vocabulary)), so a host routes "the SNOMED code for asthma" to the realm although the question never says "disease"; the realm's description names the dozen words its terms use most and its code systems | exact |
 
@@ -186,7 +187,24 @@ The terms and edges are written as CSV under the realm's `data/` and served by `
 from a URL the realm owner publishes (`--data-url-base`); subsumption is `-[:IS_A*]->`. The draft
 ships `Ancestors`, `Descendants`, `IsA`, `TermsNamed` and `Related` views. To hold the vocabulary in
 the world graph instead of reading the files per query, declare the collection in `sources.yml` with
-`sync: {strategy: mirror}`.
+`sync: {strategy: mirror}`, read by a `tabular` producer over the same file that declares no
+`keyColumn` ([README, *Filling a mirror before anyone asks*](README.md)). A question over every term or
+edge — a count, a naked `MATCH (t:Term)-[:IS_A]->(a)`, the facts of a rule — needs that mirror: a keyed
+read answers one term at a time.
+
+The closure is the one collection the draft mirrors itself, because the question it answers cannot be
+asked a term at a time: "everything stated of this term or of any kind of it", for many terms at once,
+is a join between the closure and whatever carries a term id.
+
+```cypher
+MATCH (c:HpoTermAncestor), (a:PhenotypeAnnotation)
+WHERE c.ancestor IN $terms AND a.termId = c.term
+RETURN c.ancestor AS term, count(DISTINCT a.diseaseId) AS diseases
+```
+
+Write the two labels in one `MATCH` and the equality between them in its `WHERE`, as here. For one
+term's ancestors or descendants, walk `IS_A` or run the `Ancestors` and `Descendants` views: they read
+a handful of rows where the closure holds every pair.
 
 A licensed terminology (SNOMED CT) ships no content: the owner runs the import on their own licensed
 file and the realm is theirs.
