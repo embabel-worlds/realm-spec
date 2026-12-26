@@ -852,9 +852,10 @@ invariants:
 | `id` | what tells it from the realm's others. Where the source has an id of its own, use it, so that reading the source again finds the same requirement | required |
 | `text` | what was asked for, as it was said | required |
 | `kind` | `constraint`, something that must hold of the data; `statement`, something that must be so, as it was said and not yet sorted; `outcome`, a result to be measured; or `question`, something left open | `constraint` |
-| `source` | `document`, where it was stated, and `ref`, how that document names it: an IRI, a number or a heading | absent for one that was only said |
+| `source` | `document`, where it was stated; `ref`, how that document names it: an IRI, a number or a heading; and `section`, the id of the section it is in (below) | absent for one that was only said |
+| `needs` | the kinds of part it takes to carry it out, of `rule`, `view`, `action`, `app`, `type`, `verb` and `skill` | any one will do |
 
-One requirement may need several rules, and one rule may serve several requirements. A requirement no rule names is kept: it was asked for, and
+One requirement may need several rules, and one rule may serve several requirements. A requirement nothing names is kept: it was asked for, and
 nothing carries it out yet. An `implements` that names no requirement of the rule's own realm is an error at validation. An entry that
 cannot be read, or that repeats an id, is left out and reported; the rest of its file is read.
 
@@ -864,15 +865,78 @@ A rule with `asked` and no `implements` needs no file: its words are a requireme
 
 These are not the realms a realm needs, which are its [`requires`](REALM_REQUIREMENTS.md).
 
-**In a query**, each is a `ConfigRequirement`, and by its kind a `ConfigConstraint`, `ConfigStatement`, `ConfigOutcome` or `ConfigQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
-`document` and `ref`. The rules written for it lead to it, and each run of a rule leads to the rule:
+##### What the rest of a realm was made for
+
+Views, actions, apps, types, verbs and skills say what they were made for in the YAML files of `requirements/traces/`:
+
+```yaml
+# requirements/traces/billing.yml
+- { view: overdue-invoices, implements: [billing/FR-004] }
+- { action: chase-late-payers, implements: [billing/FR-005@3f0c91aa] }
+- { action: rotate-logs, because: "The disk fills without it" }
+```
+
+An entry names **one** part, by the name its declaration gives it, under `view`, `action`, `app`, `type`, `verb` or `skill`. It says what the
+part was made for (`implements`, requirements of the same realm), or why it is there although nobody asked for it (`because`), or both. A
+scheduled job is its action. A rule keeps its own `implements` and is not named here.
+
+**A link may be pinned to the words it was made against**, in a trace or on a rule: `<id>@<wording>`, where the wording is the requirement's
+`wording` in a query. When the requirement's text changes, other than in its spacing, so does its wording, and every link pinned to the old one is **out of date** until
+somebody has checked the part and pinned it again. Validation warns of each, with the new text and the pin to write. A link with no wording
+is never known to be out of date.
+
+A link to a requirement the realm does not have is an error at validation. A trace of a view or a type that is not declared is a warning.
+
+##### The document, section by section
+
+The YAML files of `requirements/sections/` hold the documents themselves, divided at their headings, whether or not a section asks for
+anything. An [import](OPEN_STANDARDS.md#8-requirements-documents-spec-kit-and-openspec) writes them:
+
+```yaml
+- { id: billing, title: Billing, level: 0, document: requirements/source/billing.md }
+- { id: billing/late-payment, title: Late payment, level: 2, parent: billing, document: requirements/source/billing.md, text: "…" }
+```
+
+`level` 0 is the document; `text` is a section's own words, without those of the sections in it.
+
+##### Asking what was asked for
+
+Each requirement is a `ConfigRequirement`, and by its kind a `ConfigConstraint`, `ConfigStatement`, `ConfigOutcome` or `ConfigQuestion`, with `key` (`<realm>/<id>`), `id`, `text`, `kind`, `realm`,
+`document`, `ref`, `section`, `wording`, `needs`, `missing` (what it needs and has not got) and `implementedBy` (such as `view overdue-invoices`).
+
+Everything a world is made of is a `ConfigPart`: a `ConfigView`, `ConfigAction`, `ConfigApp`, `ConfigType`, `ConfigVerb`, `ConfigSkill` or
+`ConfigRule`. Each has `implements` (the keys of requirements), `outdated` (those reworded since) and `because`.
+
+```cypher
+// What was asked for and is not there yet
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(q:ConfigRequirement) WHERE size(q.implementedBy) = 0 OR size(q.missing) > 0
+RETURN q.id AS id, q.text AS asked, q.missing AS missing
+```
+
+```cypher
+// What is there and nobody can explain
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(p:ConfigPart) WHERE size(p.implements) = 0 AND p.because IS NULL
+RETURN labels(p) AS kind, p.name AS name
+```
+
+```cypher
+// Why a view is there, in the words of the document
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(v:ConfigView {name: 'overdue-invoices'})-[:IMPLEMENTS]->(q:ConfigRequirement)-[:STATED_IN]->(s:ConfigSection)
+RETURN q.text AS asked, s.title AS section, s.text AS words
+```
+
+A `ConfigSection` has `key`, `title`, `level`, `order`, `parent`, `document`, `text` and `states`, the keys of the requirements it states, so
+`size(s.states) = 0` finds the passages nothing was taken from. `(:ConfigSection)-[:HAS_SECTION]->(:ConfigSection)` goes down the document.
+Hop `IMPLEMENTS` from the kind of part (`ConfigView`), not from `ConfigPart`.
+
+The rules written for a requirement lead to it, and each run of a rule leads to the rule:
 
 ```cypher
 MATCH (c:RuleCheck {outcome: 'broken'})-[:RAN]->(r:ConfigRule)-[:IMPLEMENTS]->(q:ConfigRequirement)
 RETURN c.at AS at, q.text AS asked, r.name AS rule, r.source AS source, c.named AS records ORDER BY at DESC
 ```
 
-A requirement that a rule over a type withheld from the caller was written for has no row, as the rule has none.
+A requirement that a rule over a type withheld from the caller was written for has no row, as the rule has none; nor has the section that states it.
 
 ##### Whether rules are run
 
