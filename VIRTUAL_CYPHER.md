@@ -1281,6 +1281,11 @@ producers:
 - **One copy per deployment, not per world or per key.** The file is cached by resolved URL and
   revalidated conditionally, so an unchanged register is not re-transferred. A batch of anchor
   keys reads one file.
+- **A file can be mirrored whole.** A keyed read answers one key; a question over every row (a count,
+  a scan, a rule body) needs the rows in the graph. A `sources.yml` source that reads a `tabular`
+  producer may declare `sync: { strategy: mirror }`, and its walk reads the file to its end
+  ([README, *Filling a mirror before anyone asks*](README.md)): `maxRowsPerKey` does not apply to it,
+  `maxRows` does and is reported as a PARTIAL walk.
 - **`fileCacheSeconds` is THIS producer's, and an unknown field voids the whole file.** It caches a
   downloaded document, so it exists only on `tabular`. A `remote` producer caches with
   `cache: { kind: ttl, seconds: … }` alone. Putting it on a remote producer is not ignored, and the
