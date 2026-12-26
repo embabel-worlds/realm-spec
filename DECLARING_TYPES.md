@@ -1068,6 +1068,54 @@ MATCH (me:AssistantUser)-[:HAS_CONFIG]->(v:ConfigView {name: 'overdue-invoices'}
 RETURN q.text AS asked, s.title AS section, s.text AS words
 ```
 
+##### Asking how a world is made
+
+A world's own schema is records too, joined to its parts, so one query goes from a type to the rules that read it and on to what they were
+written for:
+
+| From | Relationship | To |
+|---|---|---|
+| `ConfigType` | `HAS_PROPERTY` | `ConfigProperty`: `key` (`Payment.amount`), `name`, `type`, `valueType`, `description`, `identity`, `required`, `many`, `values` |
+| `ConfigType` | `HAS_RELATIONSHIP` | `ConfigRelationship`: `key` (`(Payment)-[:FROM]->(Account)`), `name`, `from`, `to`, `description`, `producers`, `many`, `required` |
+| `ConfigRelationship` | `POINTS_TO` | the `ConfigType` at its end |
+| `ConfigRelationship` | `FETCHED_BY` | each `ConfigProducer` that gets those records; none when they are only stored |
+| `ConfigType` | `EXTENDS` | every `ConfigType` above it, near and far; its own `parents` names the nearest |
+| `ConfigType` | `HAS_METHOD` | `ConfigVerb`: `key` (`Payment.hold`) |
+| `ConfigVerb` | `HAS_PARAMETER` | `ConfigParameter`: `key` (`Payment.hold.reason`), `name`, `method`, `valueType`, `optional`, `position` |
+| `ConfigVerb` | `RETURNS` | each `ConfigType` its result names |
+| `ConfigView`, `ConfigAction`, `ConfigApp`, `ConfigVerb`, `ConfigRule` | `READS` | the `ConfigType`, `ConfigProperty` and `ConfigRelationship` it reads |
+| the same | `USES` | each `ConfigView` it is written over |
+
+All of the first kind are `(me:AssistantUser)-[:HAS_CONFIG]->` as well, and each has `realm`. Two types may have a method of one name: `key` tells
+them apart, and `name` does not.
+
+A property, relationship or method is of the type that declares it. What a type has from one above it is that one's, and one `EXTENDS` finds it. `many`
+and `required` on a relationship are absent when the type it starts at does not declare them.
+
+`system` on a `ConfigType` says that the host brings it to every world: `AssistantUser`, `Person` and `Organization`, for instance, and these types
+too, so the schema describes itself. Those that are not declared in a file have their plain properties, and `(AssistantUser)-[:MADE_PAYMENT]->(Payment)` is a
+relationship like any other: it says how the world comes by payments.
+
+**What a part reads is what its text shows.** For a view that is its Cypher, for a rule its `reads:` and its type, and for an app, action or method the Cypher
+and the calls to views written out in its source, with the views an app's manifest requires. It has a part's `touches` (the names and keys `READS`
+leads to) and `views` (the names `USES` leads to). A query that is put together as the program runs, or passed through a function, is not found, so an empty `touches` on an app,
+action or method means that nothing could be told, not that it reads nothing. What a view it uses reads is that view's.
+
+What the caller is not told of is in none of this: a type withheld from them has no properties or methods here, no relationship leads to or from it,
+and no part says it reads it.
+
+```cypher
+// What would a change to an account's balance affect, and what was each of those made for?
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(r:ConfigRule)-[:READS]->(b:ConfigProperty {key: 'Account.balance'})
+RETURN r.realm AS realm, r.name AS rule, r.implements AS requirements
+```
+
+```cypher
+// How the types realms declare connect
+MATCH (me:AssistantUser)-[:HAS_CONFIG]->(t:ConfigType)-[:HAS_RELATIONSHIP]->(r:ConfigRelationship) WHERE NOT t.system
+RETURN r.key AS relationship, r.producers AS fetched_by, r.realm AS realm ORDER BY relationship
+```
+
 **Everything a document was found to say is a `SpecElement`**, whatever its format: a requirement, `SpecCriterion`, `SpecTask`, `SpecChange`, `SpecProposal` or
 `SpecDecision`. Each has `element` (which it is, such as `'criterion'`), `title`, `document`, `section` and `issues`, a list that is empty where
 none is named. A proposal has its change's.
