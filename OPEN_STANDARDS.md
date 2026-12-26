@@ -500,6 +500,7 @@ nothing is taken from them.
 | `serves`, `upholds`, `overrules` in its front matter | the same, each an id in the realm |
 | `Supersedes …` or `Superseded by …` in its status, or `supersedes` in its front matter | `replaces`, on the later of the two, where it names one record read with it by file or number |
 | a code block, a proposed scenario, a task's link that is no requirement's number (`Requirements: All`, `1.1–3.6`) or names one the document does not have | **noted**: it stays in the source |
+| an issue or pull request the document mentions, outside a code block | **noted**, one row for the document. A mention does not say that the work is done there, so nothing is linked: write it under [`issues`](DECLARING_TYPES.md#where-it-is-worked-on) where it is |
 | an item with no id, every other section, a status in other words, a date not written year first | **noted** |
 | a requirement in a table, a repeated id (the first is kept), an unfilled template, one `spec.md` of an OpenSpec change without the change it is part of, a document in none of the conventions, a file beside decision records that is none | **refused** |
 
