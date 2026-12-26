@@ -441,7 +441,32 @@ one such relationship, so it is the repo's type that declares it.
 Export writes `count` when the two bounds are equal, else `min_count` and `max_count`. Import, export and
 import again give the same declarations and the same counts.
 
-## 8. What has no standard
+## 8. Requirements documents: Spec Kit and OpenSpec
+
+A requirements document says what was asked for. Two Markdown conventions mark that plainly enough to read without interpreting prose:
+[Spec Kit](https://github.com/github/spec-kit)'s feature specifications and [OpenSpec](https://github.com/Fission-AI/OpenSpec)'s. An import adds
+entries to a realm's `requirements/` (DECLARING_TYPES.md §3.4c, "What a rule was written for") and changes nothing else in the realm.
+
+| In the document | Becomes |
+|---|---|
+| Spec Kit `- **FR-001**: …` under *Requirements*, whatever its letters | a requirement of kind `statement`, id `<feature>/FR-001` |
+| Spec Kit `- **SC-001**: …` under *Success Criteria* | kind `outcome`, id `<feature>/SC-001` |
+| `[NEEDS CLARIFICATION: …]` in either | also a requirement of kind `question`, id `<feature>/FR-001/question-1` |
+| OpenSpec `### Requirement: <name>` under *Requirements* | kind `statement`, its text the sentences beneath it, id `<feature>/<name in kebab case>` |
+| OpenSpec scenarios, code blocks | **noted**: they stay in the source |
+| an item with no id, and every other section | **noted** |
+| a requirement in a table, a repeated id (the first is kept), an unfilled template, an OpenSpec change (`## ADDED Requirements`), a document in neither convention | **refused** |
+
+`<feature>` is the name of the folder that holds `spec.md`, or the file's own name where it is called something else. A directory is every
+`spec.md` under it, apart from those in `changes/`, `templates/`, `node_modules/` and hidden folders.
+
+**No statement is called a constraint.** The document does not say which of its statements are about the data. Whoever writes a rule for one
+decides that, and may name it under `implements` whatever its kind.
+
+Each document gives `requirements/<convention>-<feature>.yml` and a copy of itself in `requirements/source/`, with one report at
+`requirements/IMPORT-REPORT.md`. Importing it again replaces them, and a requirement whose id has not changed is the same requirement.
+
+## 9. What has no standard
 
 A verb — an action on an entity with preconditions, a permission resolved per user and a
 confirmation — has no form in OWL, SKOS or Ossie. Neither does a producer, evidence per hop, or the
