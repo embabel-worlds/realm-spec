@@ -481,7 +481,8 @@ entries to a realm's `requirements/` (DECLARING_TYPES.md §3.4c, "What a rule wa
 **No statement is called a constraint.** The document does not say which of its statements are about the data. Whoever writes a rule for one
 decides that, and may name it under `implements` whatever its kind.
 
-Each document gives `requirements/<convention>-<feature>.yml` and a copy of itself in `requirements/source/`, with one report at
+Each document gives `requirements/<convention>-<feature>.yml`, every one of its sections in `requirements/sections/`, whether or not
+anything was taken from it, and a copy of itself in `requirements/source/`, with one report at
 `requirements/IMPORT-REPORT.md`. Importing it again replaces them, and a requirement whose id has not changed is the same requirement.
 
 ## 9. What has no standard
