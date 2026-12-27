@@ -709,7 +709,7 @@ program content; editing source files does not change them. Declarations do not 
 sandbox, registry, command, path or credential.
 
 The reference host's Node bundle executors, native Node and Docker, which run no Realm Function
-there now, accept bundled npm packages with matching name and exact
+now, accept bundled npm packages with matching name and exact
 semantic version in `dist/node_modules/<name>/package.json`. Metadata is strict JSON with
 a 64 KiB limit. The entrypoint must exist within the package, using supported CommonJS/JSON
 file or index resolution. Exports maps, ESM and `gypfile: true` are refused; native modules
@@ -751,7 +751,7 @@ import { defineRealm } from "@embabel/realm-types";
 export default defineRealm({
   name: "greeter",
   version: "0.1.0",
-  host: "wasm", // published realm-types and the reference host accept "wasm"; the reference host places this on Wasm but binds no Python executor yet
+  host: "wasm", // published realm-types and the reference host accept "wasm"
   runtime: "python",
   execution: "captured",
   handlers: {
@@ -2154,5 +2154,5 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Captured CommonJS dependencies in Node bundles (native Node or Docker) | Not run. A realm whose functions would run in a Node bundle needs an update. |
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
-| [Python handlers](#python-handlers) | Not implemented. The reference host runs Python code-mode scripts but binds no executor to installed Python handlers. It places `wasm/handlers.py` on Wasm and leaves it unbound, which it reports as `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` with any runtime. A realm with functions that says `host: "docker"` needs an update, whatever its `runtime`. |
+| [Python handlers](#python-handlers) | Partly. The reference host runs installed `wasm/handlers.py` handlers on Wasm, where `ctx` offers `log` alone and the proposed pinned packages are not supported. A build without the Python runtime leaves them unbound, which it reports as `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` with any runtime. A realm with functions that says `host: "docker"` needs an update, whatever its `runtime`. |
 | Function routines of realm.ts agents, [agent wake](#agent-wake-profile) and `invocation_caller` | Not implemented. The reference host does not yet run a function routine of a realm.ts agent or answer `agent_wake` or `invocation_caller`. |

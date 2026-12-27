@@ -594,7 +594,7 @@ there: `acme.addNote(...)`, `issue.close()`. Write one in TypeScript whenever a 
 something to DO, including YAML-declared types and ones a virtual join materializes. The class
 name must equal the type's name.
 
-**The reference host does not run a `src/` build**, so the `src/api/` layout below is for hosts that
+**The reference host does not run a Node build of `src/`**, so the `src/api/` layout below is for hosts that
 do. For the reference host, export the class from `wasm/handlers.ts` in a `host: wasm` realm, import
 `Entity` from `@embabel/realm-types`, and import no other package. A realm whose functions would run
 in Node or a container stays installed but is marked "Needs an update", and they do not run.
@@ -741,7 +741,7 @@ Run these in order. Each catches a failure the next one cannot see.
 npm install && npm run typecheck && npm test && npm run build   # only if the realm has src/
 ```
 
-The reference host does not run a `src/` build: its functions go in `wasm/handlers.ts` with
+The reference host does not run a Node build of `src/`: its functions go in `wasm/handlers.ts` with
 `host: wasm`. The two points below on `@embabel/runtime-types` and `dist/` concern a `src/` build.
 
 - `@embabel/runtime-types` gives `Entity`, `mockGateway`, `entityForTest`, `hydrate*`, and

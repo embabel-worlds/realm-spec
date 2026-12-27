@@ -18,8 +18,8 @@ and the owner approvals each one needs.
 
 **Writing a captured realm in Python?** [Python handlers](HOSTED_EXECUTION.md#writing-a-python-handler)
 shows the `realm.ts` declaration, the handler signature, a call and its reply, and where the
-handler runs. The reference host runs Python code-mode scripts but binds no executor to installed
-Python realm handlers; the profile applies to hosts that claim Python support.
+handler runs. The profile applies to hosts that claim Python support; the reference host runs Python
+realm handlers on Wasm, where `ctx` offers `log` alone.
 
 **Exposing an existing application to worlds?** The
 [Realm Publishing Protocol](https://github.com/embabel-worlds/publisher) (proposal, Apache 2.0) lets an
@@ -105,7 +105,7 @@ realm-name/
 │   └── my-api.yml
 ├── keys.yml              # The API keys the realm needs, and how to check them (optional)
 ├── credentials.yml       # Captured realms: the credentials the owner binds (optional)
-├── src/                  # Hand-authored TypeScript handlers, built for Node (optional; not run by the reference host)
+├── src/                  # Hand-authored TypeScript handlers (optional; the reference host runs no Node build of them)
 │   └── api/
 │       └── my-handlers.ts
 ├── tests/                # Vitest specs for handlers
@@ -3514,14 +3514,15 @@ Node or a container, because it says `host: docker` or ships only a Node bundle,
 - a call to one answers "The realm '<name>' needs an update before its functions can run.";
 - a query that reads through one reports `REALM_NEEDS_UPDATE`.
 
-To bring the functions back, move them to `wasm/handlers.ts` (or `wasm/handlers.py` for Python)
-and declare `host: wasm`. A Wasm handler cannot import npm packages, and takes `(input, ctx)`,
+To bring the functions back, move them to `wasm/handlers.ts` (or `wasm/handlers.py`, with
+`runtime: python`) and declare `host: wasm`. A Python handler's `ctx` offers only `log` there, so
+it cannot call the gateway. A Wasm handler cannot import npm packages, and takes `(input, ctx)`,
 not `(ctx, args)` ([authoring a wasm realm](#authoring-a-wasm-realm)). A realm without functions is
 unaffected. The `native` rows and examples below take effect on a host once it accepts `native`.
 Moving a realm between `docker` and `native` is an edit to the realm, reviewed like any other:
 under `native` the host may run the code outside a container. `host` values are compared exactly,
 so `Docker` and `Native` are unrecognized. The reference host also trims and lower-cases `host`
-before comparing it, so it accepts `Docker` and `WASM`.
+before comparing it, so it reads `Docker` as `docker` and `WASM` as `wasm`.
 
 The portable contract is capability-based on every host: no sockets, DNS, arbitrary `fetch`, process
 environment, inherited file descriptors, or ambient credentials. External access goes through the
@@ -3552,8 +3553,8 @@ Adding a host that consumes an existing artifact class changes nothing for a Rea
 
 On a host that does not accept `native`, an absent `host` with no wasm bundle and no handler
 source under `wasm/` runs on that host's Node bundle host, and a declared `native` is an
-unrecognized value. The reference host runs neither that Node bundle nor `docker`: such a realm
-needs an update, whether or not the table above calls it a conflict.
+unrecognized value. The reference host runs neither that Node bundle nor `docker`: a realm that
+would use either needs an update, even where the table above calls it a conflict.
 
 For `runtime: "python"`, the [Python handlers](HOSTED_EXECUTION.md#python-handlers) table replaces these rows.
 
@@ -3793,7 +3794,7 @@ Hosts must bound dispatch, memory and payloads, and crossing a bound is an error
 | Limit | Default | Behaviour at the limit |
 |---|---|---|
 | dispatch timeout | 90 seconds | The dispatch is interrupted and returns an error. Work longer than the budget cannot run on this host. |
-| guest memory | Chosen by the host for the executor that runs the call, never from the module: 8192 pages (512 MiB) for the host's own Python Wasm executor, which runs Python code-mode scripts only; 1024 pages (64 MiB) for every other module, reactor or command. A module a realm ships never gets the Python cap. | A module or call that needs more than its cap is refused with a clear message. |
+| guest memory | Chosen by the host for the executor that runs the call, never from the module: 8192 pages (512 MiB) for the host's own Python Wasm executor, which runs Python code-mode scripts and Python realm handlers; 1024 pages (64 MiB) for every other module, reactor or command. A module a realm ships never gets the Python cap. | A module or call that needs more than its cap is refused with a clear message. |
 | guest I/O | 8 MiB per payload, an eighth of the host's general guest memory setting (64 MiB), unless the operator sets the payload limit directly | The executor's transport ceiling. The Python executor's larger memory cap does not raise it: a Python code-mode script gets the same payload limit as every other run, so size Python payloads against that limit, not against an eighth of 512 MiB. Raising the setting raises the limit only up to the frame cap, 32 MiB less 64 KiB: a deployment configured for 40 MiB still carries at most that. Each of the function's args, its result, and every host-call request and response is bounded, at the payload limit or the module's memory cap, whichever is smaller. Oversized payloads error rather than truncate. It is not the size a captured handler can take or return: the [captured handler schema profile](#captured-handler-schema-profile) holds its input and its result to 1 MiB each, so size handler batches against that. |
 
 ### Shipping a compiled module
