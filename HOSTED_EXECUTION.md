@@ -678,9 +678,11 @@ and refusal behavior. A remote backend must preserve those checks and authentica
 transport; backend placement does not grant access to credentials.
 
 Captured execution of a Node bundle, on `native` (however the host runs it) or on `docker`, can
-load bundled CommonJS and JSON artifacts from `dist/node_modules/`. The reference host verifies
-at most 256 runtime entries totaling 8 MiB and resolves package main/index, subpaths, relative
-modules and cycles inside the captured bundle.
+load bundled CommonJS and JSON artifacts from `dist/node_modules/`. The reference host no longer
+runs Node bundles: a realm whose functions would run in one needs an update
+([execution hosts](README.md#execution-hosts)). Its Node bundle executors verify at most 256
+runtime entries totaling 8 MiB and resolve package main/index, subpaths, relative modules and
+cycles inside the captured bundle.
 Missing imports have no host fallback. Package exports maps, ESM and native module loading
 are unsupported. Bundled code receives no additional authority or credentials.
 
@@ -706,7 +708,8 @@ with no package support refuses nonempty requests. Requirements remain bound to 
 program content; editing source files does not change them. Declarations do not select a
 sandbox, registry, command, path or credential.
 
-The reference host's Node bundle executors, native Node and Docker, accept bundled npm packages with matching name and exact
+The reference host's Node bundle executors, native Node and Docker, which run no Realm Function
+now, accept bundled npm packages with matching name and exact
 semantic version in `dist/node_modules/<name>/package.json`. Metadata is strict JSON with
 a 64 KiB limit. The entrypoint must exist within the package, using supported CommonJS/JSON
 file or index resolution. Exports maps, ESM and `gypfile: true` are refused; native modules
@@ -748,7 +751,7 @@ import { defineRealm } from "@embabel/realm-types";
 export default defineRealm({
   name: "greeter",
   version: "0.1.0",
-  host: "wasm", // published realm-types and the reference host accept "wasm"; the reference host places this on Wasm but binds no Python executor yet
+  host: "wasm", // published realm-types and the reference host accept "wasm"
   runtime: "python",
   execution: "captured",
   handlers: {
@@ -2067,7 +2070,7 @@ and physical overhead are host infrastructure concerns. Graph operations have a 
 server deadline. Hosts unable to provide bounded atomic storage refuse this profile rather
 than falling back to the legacy mirror writer.
 
-The Docker adapter permits two active invocations per installation within the configured
+The reference host runs no Realm Function in a container now. Its Docker adapter permits two active invocations per installation within the configured
 global container cap (default four), allowing a querying handler to call its captured
 producer. Further nesting and exhausted global capacity refuse immediately. Container teardown
 always releases its capacity reservation and invocation slot once removal has been asked
@@ -2135,7 +2138,7 @@ host's support is narrower than some trusted-host examples in the main specifica
 
 | Capability | State |
 | --- | --- |
-| Captured Wasm and Node bundle handlers (on native Node or in a container with `host` absent, in a container with `host: docker`), type methods and schedules | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
+| Captured Wasm handlers, type methods and schedules. Node and container handlers are not run: such a realm [needs an update](README.md#execution-hosts) | Retained approval checks. The bounded handler schema profile validates inputs before dispatch and outputs before final admission. |
 | [Captured command aliases](README.md#commands) | Not dispatched. A valid captured command file, such as `commands/read-notes.yml`, is validated and then binds no alias, so its slash name does nothing in chat. A realm command file in the owner-managed `actionName` form is refused as a realm declaration. Chat commands dispatch `actionName` mappings only from the owner's own command configuration, a separate surface. |
 | Approved provider lifecycle and durable journal delivery | Implemented for Discord, Slack and Telegram. |
 | Captured source/consumer approval and publication | Implemented with World-load source discovery. |
@@ -2148,8 +2151,8 @@ host's support is narrower than some trusted-host examples in the main specifica
 | Collection sources and mirrors | Captured complete-snapshot receiver with separate read/storage grants, atomic private records and coverage, authority-partitioned caches and finite capacity. Public declarations need matching host policy and never publish shared nodes. |
 | Captured Virtual Cypher | Implemented owned reads and same-installation captured producers/collections with retained resource grants and rollback materialization. |
 | Owner database target approval | Owner database connections use the learning and connection APIs. No direct captured `DATA_SOURCE` receiver exists. |
-| Captured CommonJS dependencies in Node bundles (native Node or Docker) | Implemented for bounded, verified bundles; no runtime package installation. |
+| Captured CommonJS dependencies in Node bundles (native Node or Docker) | Not run. A realm whose functions would run in a Node bundle needs an update. |
 | Additional dependency ecosystems and VFS | Not implemented on this path. SQLite dependency persistence is separately specified. |
 | Firecracker, generalized remote backends and resumable arbitrary computation | Not implemented. |
-| [Python handlers](#python-handlers) | Not implemented. The reference host runs Python code-mode scripts but binds no executor to installed Python handlers. It places `wasm/handlers.py` on Wasm and leaves it unbound, which it reports as `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` with any runtime and for `host: "docker"` with `runtime: "python"`. A `realm.yml` realm with `wasm/handlers.py`, `host: docker` and no `runtime` is placed as a Node bundle realm, and its Python source never runs. |
+| [Python handlers](#python-handlers) | Partly. The reference host runs installed `wasm/handlers.py` handlers on Wasm, where `ctx` offers `log` alone and the proposed pinned packages are not supported. A build without the Python runtime leaves them unbound, which it reports as `EXECUTOR_UNBOUND`, a reference-host name rather than a portable code. It refuses handler binding for `host: "native"` with any runtime. A realm with functions that says `host: "docker"` needs an update, whatever its `runtime`. |
 | Function routines of realm.ts agents, [agent wake](#agent-wake-profile) and `invocation_caller` | Not implemented. The reference host does not yet run a function routine of a realm.ts agent or answer `agent_wake` or `invocation_caller`. |
