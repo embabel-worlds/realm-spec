@@ -32,7 +32,7 @@ write into an invisible draft and publish it:
 
 Two things about this path that nothing else tells you:
 - `wasm/handlers.ts` is where TypeScript goes. Not `agents/` (that is YAML: agents and
-  the routines that call into it), not `src/api/*.ts` (that is the checkout build, which this path does not run).
+  the routines that call into it), not `src/api/*.ts` (a Node build, which the reference host does not run on either path).
 - **`realm_install` consumes the draft.** After a successful install the next
   `realm_write` starts a NEW empty draft, so a follow-up write, on its own, produces
   "realm.yml is missing" for a file you wrote minutes ago. Re-write the whole realm, or
@@ -46,7 +46,7 @@ checkout is mounted.
 - **Start declarative.** If a declaration (an `actions/` step, a `types/` type, an
   `apis/` OpenAPI entry, a `producers/` virtual join) expresses it, use that: no build
   step, the host's planner reasons over it directly.
-- **Reach for `src/` TypeScript handlers** only when there are invariants YAML can't hold:
+- **Reach for TypeScript handlers** (`wasm/handlers.ts`, `host: wasm`) only when there are invariants YAML can't hold:
   revision/optimistic-lock guards, multi-call orchestration, shaping a rich API into
   idiomatic methods, or giving a type *behaviour* (verbs). Handlers are separate from the realm definition.
 
@@ -445,7 +445,7 @@ fix:
 | query the graph from a code_mode script or skill | `gateway.kg.query` | "CypherScript" |
 | query the graph from a WASM HANDLER | `ctx.gateway.cypher.query` | "CypherScript" and "Captured realms" |
 | a CAPTURED realm written in TypeScript (`defineRealm`) | `realm.ts`, read directly by the host | TYPESCRIPT_REALMS.md, and "Captured realms" below |
-| hand-authored gateway methods / **verbs** | `src/api/*.ts` + `tests/` | "`src/` and `tests/`" |
+| hand-authored gateway methods / **verbs** | `wasm/handlers.ts` + `tests/` | "Execution hosts"; design advice in "`src/` and `tests/`" |
 | prove the answer surface survives the author | `tests/questions.yml` + `tests/verify.sh` | "`tests/`"; REQUIRED once anything takes words from a person |
 | an MCP server (last resort; prefer `apis/` for anything API-backed) | `mcp/` | "`mcp/`" |
 | a slash command | `commands/` | "`commands/`" |
@@ -594,6 +594,11 @@ there: `acme.addNote(...)`, `issue.close()`. Write one in TypeScript whenever a 
 something to DO, including YAML-declared types and ones a virtual join materializes. The class
 name must equal the type's name.
 
+**The reference host does not run a `src/` build**, so the `src/api/` layout below is for hosts that
+do. For the reference host, export the class from `wasm/handlers.ts` in a `host: wasm` realm, import
+`Entity` from `@embabel/realm-types`, and import no other package. A realm whose functions would run
+in Node or a container stays installed but is marked "Needs an update", and they do not run.
+
 ```ts
 // src/api/customer.ts: the file name is the namespace; the class name is the type
 import { Entity } from "@embabel/runtime-types";
@@ -735,6 +740,9 @@ Run these in order. Each catches a failure the next one cannot see.
 ```bash
 npm install && npm run typecheck && npm test && npm run build   # only if the realm has src/
 ```
+
+The reference host does not run a `src/` build: its functions go in `wasm/handlers.ts` with
+`host: wasm`. The two points below on `@embabel/runtime-types` and `dist/` concern a `src/` build.
 
 - `@embabel/runtime-types` gives `Entity`, `mockGateway`, `entityForTest`, `hydrate*`, and
   `embabel-build-manifest` (writes `dist/manifest.json`). Tests run hermetically in Node.

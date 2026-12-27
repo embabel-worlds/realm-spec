@@ -119,7 +119,9 @@ Dropbox `list_folder/continue`) for unattended freshness; the read-time answer c
 ## 6. The handler recipe
 
 One exported realm function per content type (see `realm-google/src/api/drive-ingest.ts` for the
-reference implementation):
+reference implementation). That file and the sketch below use the Node `(ctx, args)` form, which the
+reference host does not run: there, write the function in `wasm/handlers.ts` as `(input, ctx)`
+([execution hosts](README.md#execution-hosts)).
 
 ```ts
 export async function ingestDoc(ctx: Ctx, args: { fileId: string }) {
