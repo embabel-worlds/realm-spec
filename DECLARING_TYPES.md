@@ -133,6 +133,41 @@ Four property-level keys realms have written were considered and are deliberatel
 | `examples` | Example values for an open set are prose; a closed set already has a home. | `values:` for a closed set; sample values in the description; a worked question in the type's `examples:`. |
 | `dimension` | Marking an axis does not tell a model what to do with it. | Say in the description that the property is an axis to filter on, and never to sum across. |
 
+### Periods — `validTime` and `systemTime`
+
+*Specified ahead of the host: no host reads `periods` yet, and validation warns about the key until one does.*
+
+When a record is true in the business, and when the source held it, are two different times. Two columns
+do not say which they are, nor whether the end date counts.
+
+```ts
+periods: {
+  validTime: { start: 'valid_from', end: 'valid_until', endIs: 'included' },
+}
+```
+
+A type MAY declare periods with the meaning SQL:2011 gives them. A period includes its start and excludes
+its end, and an empty end means it is still open. Where a source's end date is itself included, the type
+says so (`endIs: 'included'`), and the host converts it when reading. The source's own columns keep their values.
+
+**Valid time** is queried with ordinary conditions or the standard's period predicates:
+
+```cypher
+MATCH (p:PartyRecord) WHERE p.validTime CONTAINS date($asOf)
+```
+
+**System time** needs both a start and an end. A query reads the current records unless it is run as of an
+earlier moment, and the result names that moment. A source that keeps only when a record was entered has no
+system time: that is an ordinary column, with an ordinary condition.
+
+**Validation** reports a view that reads a type with a valid-time period and puts no condition on it.
+
+**What follows the standard, and what cannot.** GQL (ISO/IEC 39075:2024) has dates, times and durations and no
+periods, so SQL:2011 is the standard followed. Its `FOR SYSTEM_TIME AS OF` is a clause Cypher does not have, so
+the moment is set on the view or the request. `CONTAINS` is already a Cypher operator; the other period predicates,
+such as `OVERLAPS`, are functions. How the moment and those functions are written is not yet specified. The source
+keeps system time, and the host reads it as given.
+
 ## Legacy declarations
 
 The rest of this document describes the supported legacy type forms.
@@ -1258,6 +1293,8 @@ nothing checks them for you in either form.
 ---
 
 ## Changelog
+
+**0.6.0** — periods, with SQL:2011's meaning: `validTime` and `systemTime` on a type. Specified ahead of the host.
 
 **0.5.0** — rules on a type another realm declares, `trial: true`, `asked` and `rule_check` (§3.4c).
 
