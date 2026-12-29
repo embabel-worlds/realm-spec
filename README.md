@@ -9,6 +9,9 @@ guest to bypass those checks.
 
 > **Status: living draft.** Sections marked _forward-looking_ describe shape that is settled but may still be in implementation across hosts. Other sections describe portable declarations and trusted-host formats; capability support differs by host profile. Where this document cites concrete defaults or behaviour of "the reference host", it means the host implementation this spec is developed against; those values are informative, not part of the contract.
 
+**Standards first.** Where a standard says what something means, a realm means the same.
+[Standards](#standards) lists each one, how closely it is followed, and every known departure.
+
 **Licence.** The specification text in this repository (this document, [Virtual Cypher](VIRTUAL_CYPHER.md) and their companions) is [CC BY-ND 4.0](LICENSE); the embedded code, YAML and Cypher samples are [Apache 2.0](LICENSE-SAMPLES-APACHE-2.0). Authoring realms and building software that uses them is free and unconditional; implementing these specifications in another engine or platform requires a written agreement. [NOTICE.md](NOTICE.md) states the rights in full, and [License](#license) summarizes them.
 
 **Writing a captured realm in TypeScript?** [TypeScript realms](TYPESCRIPT_REALMS.md) walks through
@@ -57,6 +60,43 @@ block a reviewing run ends with, the receipts the host keeps from it, and the ca
 publish and ready a delivery.
 
 ---
+
+## Standards
+
+A realm uses a standard's own meaning wherever one exists, and SQL's first where several do. Something is
+defined here only when no standard covers it. A departure is written down with its reason.
+
+**Followed.** The standard defines the meaning, and this specification only selects from it.
+
+| For | Standard | How closely | Where |
+|---|---|---|---|
+| What a value is: types, null, comparison, arithmetic | SQL, ISO/IEC 9075-2, and GQL, ISO/IEC 39075:2024, which takes its value types from it | each type is one SQL type; the differences are listed with reasons | [Types](TYPES.md) |
+| When a record is true, and when its source held it | SQL:2011 periods | the start is included and the end is not; `CONTAINS` so far | [Periods](DECLARING_TYPES.md#periods--validtime-and-systemtime) |
+| Queries | [openCypher](https://opencypher.org/) | the whole language for reading, with additions marked as ours | [Virtual Cypher](VIRTUAL_CYPHER.md) |
+| Dates and times as text | ISO 8601, and RFC 3339 for a moment | | [Types](TYPES.md#3-reading-a-value-from-a-source) |
+| Currencies | ISO 4217 | the three-letter code | [Property measures](DECLARING_TYPES.md#property-measures--unit-currency-format) |
+| What a handler takes and returns | [JSON Schema 2020-12](https://json-schema.org/draft/2020-12/json-schema-validation) | a stated subset | [Schema profile](#captured-handler-schema-profile) |
+| Versions of a realm | [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) | in full | [Requirements between realms](REALM_REQUIREMENTS.md) |
+| MUST and SHOULD | RFC 2119 | | [Realm quality](REALM_QUALITY.md) |
+
+**Spoken.** A realm reaches a system through the interface it already has: OpenAPI, GraphQL, SPARQL, SQL, Bolt,
+the Model Context Protocol and OAuth.
+
+**Read and written.** OWL 2, RDFS, SHACL, SKOS, Schema.org, Apache Ossie and the Open Knowledge Format are
+imported or exported, with a report of what each could not carry. See [Open standards](OPEN_STANDARDS.md).
+
+**Known departures**
+
+| Here | Standard | Plan |
+|---|---|---|
+| dates are held as text, and `decimal` as a floating-point number | SQL | being changed: the rules marked **Next** in [Types](TYPES.md) |
+| two moments written in different offsets are not equal | SQL compares the moments | being decided: [Types §4](TYPES.md#4-comparing) |
+| a schedule is cron with six fields, seconds first | POSIX `crontab` has five and no seconds | kept, since both forms are in wide use; the fields are always named |
+| some durations are written `30d` and others `P30D` | ISO 8601 | accept `P30D` everywhere and keep reading `30d` |
+| a version range is written in Maven's notation | Semantic Versioning defines no ranges | kept |
+
+**Defined here,** because no standard covers it: a producer, evidence for each step of an answer, and an action
+with its preconditions, its permission for each user and its confirmation.
 
 ## Repository convention
 
