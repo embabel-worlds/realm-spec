@@ -90,7 +90,7 @@ imported or exported, with a report of what each could not carry. See [Open stan
 | Here | Standard | Plan |
 |---|---|---|
 | dates are held as text, and `decimal` as a floating-point number | SQL | being changed: the rules marked **Next** in [Types](TYPES.md) |
-| two moments written in different offsets are not equal | SQL compares the moments | being decided: [Types §4](TYPES.md#4-comparing) |
+| two moments written in different offsets are not equal | SQL compares the moments | being changed to SQL's rule: [Types §4](TYPES.md#4-comparing) |
 | a schedule is cron with six fields, seconds first | POSIX `crontab` has five and no seconds | kept, since both forms are in wide use; the fields are always named |
 | some durations are written `30d` and others `P30D` | ISO 8601 | accept `P30D` everywhere and keep reading `30d` |
 | a version range is written in Maven's notation | Semantic Versioning defines no ranges | kept |
