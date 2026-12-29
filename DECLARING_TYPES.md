@@ -135,7 +135,8 @@ Four property-level keys realms have written were considered and are deliberatel
 
 ### Periods — `validTime` and `systemTime`
 
-*Specified ahead of the host: no host reads `periods` yet, and validation warns about the key until one does.*
+*A host reads `validTime` and `systemTime` conditions. It does not yet read only the current records of a type with
+`systemTime` when a query says nothing: such a query reads every version, and validation says so.*
 
 When a record is true in the business, and when the source held it, are two different times. Two columns
 do not say which they are, nor whether the end date counts.
@@ -155,6 +156,12 @@ says so (`endIs: 'included'`), and the host converts it when reading. The source
 ```cypher
 MATCH (p:PartyRecord) WHERE p.validTime CONTAINS date($asOf)
 ```
+
+Both columns declare the same kind of moment: `type: date` for days, asked with `date(…)`, or `type: datetime` for
+instants, asked with `datetime(…)`. Text written as `yyyy-MM-dd` may say `format: yyyy-MM-dd` instead. Anything else
+asked of a period is refused with the form to write, never answered as a test on text. Say `required: true` on an end
+the source always fills in: the host then sends the source both bounds, where an end that may be empty is tested after
+the fetch. A child type inherits its nearest ancestor's periods. A rule body does not read them; compare the columns there.
 
 **System time** needs both a start and an end. A query reads the current records unless it is run as of an
 earlier moment, and the result names that moment. A source that keeps only when a record was entered has no
