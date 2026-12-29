@@ -36,7 +36,7 @@ export default {
 
 The record key is the label. `properties` is a record keyed by property name. A string value
 is shorthand for a property's description; an object can declare `description`, `type`
-(`string`, `int`, `number`, `boolean`), `identity`, `required`, `cardinality`, `validation`,
+(any of [the types](TYPES.md)), `identity`, `required`, `cardinality`, `validation`,
 `values`, `metadata`, `annotatable`, `annotationVersion`, `unit`, `currency` and `format`
 (see [Property measures](#property-measures--unit-currency-format)). `parents` names ancestor labels.
 `visibility: 'internal'` corresponds to legacy `internal: true`; absent visibility is public.

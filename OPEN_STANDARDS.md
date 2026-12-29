@@ -9,7 +9,9 @@ have to retype an ontology to get a realm, and nobody should be unable to leave 
 
 This page is the contract. It says, for each standard, what maps onto what, what is refused, and what
 a round trip preserves. **Import, never conform:** a realm reads these standards; it does not adopt
-their vocabulary as its own, join their committees, or let them govern the type system. A host that
+their vocabulary as its own, join their committees, or let an ontology decide what types it has. This is about
+the *things* a realm describes. What a *value* is, such as a `decimal` or a `date`, does come from a standard:
+[SQL's](TYPES.md). [Standards](README.md#standards) lists every one a realm follows. A host that
 offers an importer must publish the mapping report described in §1 and honour the rules in §2.
 
 ## 1. The mapping report
@@ -525,6 +527,7 @@ anything was taken from it, its criteria in `requirements/criteria/`, its tasks 
 ## 9. What has no standard
 
 A verb — an action on an entity with preconditions, a permission resolved per user and a
-confirmation — has no form in OWL, SKOS or Ossie. Neither does a producer, evidence per hop, or the
-difference between when a fact was true and when it was recorded. The realm spec is the open reference
-for those; this page will say "import" for them the day another standard describes them.
+confirmation — has no form in OWL, SKOS or Ossie. Neither does a producer, or evidence per hop. The realm
+spec is the open reference for those; this page will say "import" for them the day another standard
+describes them. When a fact was true and when it was recorded have no form in those three either, but they do
+in SQL:2011, which a realm's [periods](DECLARING_TYPES.md#periods--validtime-and-systemtime) follow.
