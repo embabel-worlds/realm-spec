@@ -5521,6 +5521,8 @@ spelling that answers. A rule body (§13) meets the nesting and regular-expressi
   `(\w|\d)+`) — or whose pattern is longer than 4,096 characters, is refused as `BUDGET_EXCEEDED`.
   A match cannot be stopped once it has started, so it is refused rather than tried. `([a-z]+,)*`
   and `(cat|car)+` are linear and run.
+  A realm view holding such a pattern is refused when the realm is validated or installed, as an
+  error at that view, rather than each time the view is called.
 
 What an expression costs is bounded as it runs, too. A regular-expression
 match is charged to the statement's work budget for every character it reads, and a STRING is
