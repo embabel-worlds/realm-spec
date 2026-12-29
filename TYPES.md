@@ -33,7 +33,6 @@ accepted in silence).
 
 **Next**, by row:
 
-- `decimal` is held as a `double` now, so a total can be out in its last digits, and `(p,s)`, `numeric` and `bigint` are not read.
 - `date`, `time`, `timestamp`, `datetime` and `duration` are held as text now, except where an SQL source sends a
   date or a time of its own.
 - `timestamp` is read as another name for `datetime` now. In SQL and in GQL a bare `TIMESTAMP` has no time zone.
@@ -51,7 +50,7 @@ and `double` for a measurement. `number` means `double`, whatever its name sugge
 |---|---|
 | `string` | any Unicode text. The empty string is a value and is not null |
 | `int` | −2⁶³ to 2⁶³−1 |
-| `decimal(p,s)` | exactly the numbers of at most `p` digits, `s` of them after the point. `decimal(p)` is `decimal(p,0)`, as in SQL. A bare `decimal` has no limit of its own |
+| `decimal(p,s)` | exactly the numbers of at most `p` digits, `s` of them after the point. `decimal(p)` is `decimal(p,0)`, as in SQL. A bare `decimal` has no limit of its own; hosts refuse one past 1,000 digits |
 | `double` | IEEE 754 binary64: about 15 digits, with infinities and NaN |
 | `date` | a day in the proleptic Gregorian calendar, from 0001-01-01 to 9999-12-31 |
 | `time`, `timestamp` | as `date` with hours, minutes and seconds, to nanoseconds. No zone, and none is ever assumed |
@@ -68,7 +67,7 @@ A source's value is read as the declared type when its record is fetched, once, 
 | Type | Read from text | Now |
 |---|---|---|
 | `int` | the first number in the text: `1,240`, `175 min` | yes. A fraction is dropped, and the record is reported |
-| `decimal`, `double` | the same: `$120,000.50`, `(2.50)` is −2.50, `1.2E3` | yes, as `double` |
+| `decimal`, `double` | the same: `$120,000.50`, `(2.50)` is −2.50, `1.2E3` | yes. A JSON source's number is read as a `double` first, so a `decimal` past 15 digits must be sent as text |
 | `boolean` | `true` `yes` `y` `1`, `false` `no` `n` `0` | yes |
 | `date` | `2026-03-31`, or as `format:` says | text is kept |
 | `time` | `09:00`, `09:00:30.5` | text is kept |
@@ -82,14 +81,15 @@ A source's value is read as the declared type when its record is fetched, once, 
   and on `time` and `timestamp` next.
 - **A `datetime` with no offset** is read as UTC, and validation of the record says so (**Next**). SQL would use the
   session's zone, which would make one stored record mean different moments to different callers.
-- **A value is never rounded to fit.** One with more digits than `decimal(p,s)` allows is kept whole and reported
-  (**Next**). SQL leaves the choice of rounding or truncating to each product.
+- **A value is never rounded to fit.** One with more digits than `decimal(p,s)` allows is kept whole and reported.
+  SQL leaves the choice of rounding or truncating to each product.
 
 ## 4. Comparing
 
 - **Null is unknown**, as in SQL. `x = null` is never true. Use `IS NULL`. A condition that is unknown keeps no row.
 - **Numbers compare by value across types**: `1`, `1.0` and `decimal` `1.00` are equal. Two `decimal`s, or a `decimal`
-  and an `int`, compare exactly (**Next**). With a `double` on either side, both are compared as `double`, as in SQL.
+  and an `int`, compare exactly. With a `double` on either side, both are compared as `double`, as in SQL. A number
+  sent down to an SQL source is still sent as a `double`, so past its 15th digit such a comparison is not yet exact (**Next**).
 - **Text compares by Unicode code point**, with no collation, no case folding and no padding: `'a'` and `'a '` differ.
 - **A date is not text.** `date` compares with `date`, `timestamp` with `timestamp`. A comparison of two different
   types is unknown.
@@ -105,13 +105,13 @@ A source's value is read as the declared type when its record is fetched, once, 
 | | Result |
 |---|---|
 | `int` with `int` | `int`. Past the range is an error, as in SQL. `/` drops the remainder |
-| `decimal` with `decimal` or `int` | `decimal`, exact for `+`, `-` and `*` (**Next**) |
-| `decimal` `/` | `decimal` to 34 digits, rounded half to even (**Next**). SQL leaves this to each product |
+| `decimal` with `decimal` or `int` | `decimal`, exact for `+`, `-` and `*` |
+| `decimal` `/` | `decimal` to 34 digits, rounded half to even. SQL leaves this to each product |
 | anything with `double` | `double` |
-| a number written in a query, such as `1.1` | exact beside a `decimal`, as SQL reads it; otherwise `double` (**Next**; now always `double`) |
+| a number written in a query, such as `1.1` | exact beside a `decimal`, as SQL reads it; otherwise `double` |
 | `date` with `duration` | `date`. A month added to 31 January is the last day of February |
 
-`sum` keeps the type of what it adds, so a total of `decimal` is exact (**Next**). `avg` of `decimal` is `decimal`, and
+`sum` keeps the type of what it adds, so a total of `decimal` is exact. `avg` of `decimal` is `decimal`, and
 of `int` is `double`. `count` is `int`. `min` and `max` give one of the values.
 
 **Money.** Declare `decimal(p,s)` and a [`currency`](DECLARING_TYPES.md#property-measures--unit-currency-format), or an
@@ -139,7 +139,7 @@ The number of minor units in a currency is [ISO 4217](https://www.iso.org/iso-42
 |---|---|---|
 | `SMALLINT`, `INTEGER`, `BIGINT` | `int` | yes |
 | `NUMERIC(p,0)`, `DECIMAL(p,0)`, `p` up to 18 | `int` | yes |
-| any other `NUMERIC(p,s)`, `DECIMAL(p,s)` | `decimal(p,s)` | `number`, so digits past the 15th are lost |
+| any other `NUMERIC(p,s)`, `DECIMAL(p,s)` | `decimal(p,s)` | learned as `number`, so digits past the 15th are lost until the realm declares `decimal(p,s)` |
 | `REAL`, `FLOAT`, `DOUBLE PRECISION` | `double` | yes, written `number` |
 | `CHARACTER`, `CHARACTER VARYING`, `CLOB` | `string` | yes |
 | `BOOLEAN` | `boolean` | yes |
@@ -152,7 +152,7 @@ The number of minor units in a currency is [ISO 4217](https://www.iso.org/iso-42
 Products use the names differently. MySQL's and SQL Server's `DATETIME` has no zone, so it is a `timestamp` here;
 MySQL's `TIMESTAMP` is a moment, so it is a `datetime`. The column decides, never its name alone.
 
-**In JSON.** `int`, `decimal` and `double` are numbers, and `decimal` is written with all its digits (**Next**). A date
+**In JSON.** `int`, `decimal` and `double` are numbers, and `decimal` is written with all its digits. A date
 or a time is a string in its ISO 8601 form. JavaScript reads every JSON number as a `double`, so a program that needs a
 `decimal`'s 16th digit, or an `int` past 2⁵³, must not go through a JavaScript number. The
 [publisher protocol](PUBLISHERS.md) sends them as strings for that reason.
