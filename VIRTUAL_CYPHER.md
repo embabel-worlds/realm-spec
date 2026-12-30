@@ -4546,6 +4546,26 @@ MATCH (v:IssuesById {ids: ['A-1', 'A-2'], states: ['closed']}) RETURN v.title AS
 query only; the world plans the steps that reach it, compiles and pins them, and runs the pinned statement
 (§16.10).
 
+**A parameter that selects by a column.** `column` (optional) names the column of the view that this parameter
+selects by. A caller's `=` filter on that column is run as this parameter, so the view reads only what the
+parameter reads:
+
+```yaml
+- name: InvoiceTotals
+  params:
+    invoice: { type: string, default: "", column: invoice_id }
+```
+
+`MATCH (v:InvoiceTotals) WHERE v.invoice_id = 'I-7' …` runs as `(v:InvoiceTotals {invoice: 'I-7'})`, and the
+filter still applies.
+
+- For any value, the parameter must return exactly the rows the view has with that value when the parameter is left
+  out. A parameter that also lifts one of the view's own conditions must not name a column. A host cannot check this,
+  so the realm's tests should ask both ways and compare.
+- A host does not apply it when the caller supplied the parameter, when the parameter would refuse the value, or when
+  the view has a `LIMIT` or `SKIP`.
+- A list parameter cannot name a column.
+
 ### 8.2 Output typing — identity preservation is the rule
 
 A view you can **traverse from** always yields nodes of exactly ONE type. Whether it composes is governed by a
