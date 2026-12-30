@@ -681,6 +681,11 @@ Checklist, with the reason for each:
   description: "open (the default), won, lost, or all for every deal." }` with
   `WHERE $status = 'all' OR d.status = $status`, which is still sent to the source. A param holds one
   value, so return `status` as a column too: `all` then answers "everything except lost".
+- **Values are bind variables, always.** Write `$customer` in the query, declare it in `params`, and pass the
+  value beside the text. Never build query text around a value: no concatenation, no `${customer}` in a template
+  literal, no `.replace("$x", value)`, no view generated per value. A value pasted in can change what the query
+  means, and every new value makes a new query to parse and plan. A `realm.ts` may compose a view's text from its
+  own fixed fragments; a caller's or a record's value never goes into it. The same holds for SQL and SPARQL.
 - **Name params match exactly by default.** "Acme" must not return "Acme Holdings". Partial or
   case-insensitive matching is a separate, documented param, with each near match flagged (above).
 - **Near-named entities are distinct; join on keys.** Two customers can share a name, and two
@@ -722,6 +727,7 @@ Run these in order. Each catches a failure the next one cannot see.
    - no relationship is named for a filter, and none sends callers to a narrower view;
    - each view's description states every restriction, and no restricted view claims the whole question;
    - the obvious variation (status, dates) is a param with its default stated;
+   - no query text is built around a value: every value is a bind variable;
    - a name lookup flags near matches per row, and says when there is no exact match.
 5. **`requires:` names every realm whose labels you read.** *Why:* the realm installs and then
    reports itself degraded.
