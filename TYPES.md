@@ -93,9 +93,11 @@ A source's value is read as the declared type when its record is fetched, once, 
 - **Text compares by Unicode code point**, with no collation, no case folding and no padding: `'a'` and `'a '` differ.
 - **A date is not text.** `date` compares with `date`, `timestamp` with `timestamp`. A comparison of two different
   types is unknown.
-- **A date written as text in a query** is read as the type of the property beside it:
-  `WHERE p.startsOn >= '2026-01-01'` means `>= date('2026-01-01')`. SQL requires `DATE '2026-01-01'`. This is so now for
-  the dates of an SQL source, and **next** for every declared date, so that a query written before still answers.
+- **Text compared with a property declared as a date or time**, whether written in the query, passed as a parameter or
+  worked out by it, is read as the property's type, as SQL's `CAST` reads it: `WHERE p.startsOn >= '2026-01-01'` means
+  `>= date('2026-01-01')`. Text that cannot be read so is refused, with the reason. A stored value that cannot be read is
+  kept as sent and reported, and matches nothing. An identity or join-key property keeps the source's spelling and is
+  compared as text.
 - **`datetime` values compare as moments**: `10:00+02:00` equals `08:00Z`, as in SQL (**Next**). Now `=` also needs the
   same offset, as Neo4j does, and `<` puts one of the two first. `timestamp` and `datetime` do not compare.
 - **`duration` values** of months and of seconds do not compare with each other, as SQL's two kinds of `INTERVAL` do not.
@@ -166,7 +168,7 @@ or a time is a string in its ISO 8601 form. JavaScript reads every JSON number a
 | SQL | Realm | Why |
 |---|---|---|
 | a value that does not convert fails the statement | it is kept and reported | one bad row in a live source must not hide the others |
-| a comparison of text with a date is an error | text in a query is read as the property's type; otherwise unknown | queries are Cypher, and are often written by a model |
+| a comparison of text with a date is an error | text beside a declared date or time is read as the property's type, and refused when it cannot be; otherwise unknown | queries are Cypher, and are often written by a model |
 | `sum` over no rows is null | 0 | openCypher |
 | a `sum` of integers past the range is an error | it carries on as `double` | openCypher. `+` is an error, as in SQL |
 | text compares under a collation | by code point | the answer must not depend on the machine |
