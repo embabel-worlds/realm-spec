@@ -1642,7 +1642,8 @@ others inferred:
 ```
 
 `invoice` has the type `BillingInvoice` declares for `invoiceNumber`, `amountDue` is a number, and
-`risk`, a `CASE` the host cannot type, is what `returns:` says. A captured realm writes the same map as `returns` on the view in `realm.ts`.
+`risk`, a `CASE` the host cannot type, is what `returns:` says. A `?` after a type, `int?`, says the
+column may be absent. A captured realm writes the same map as `returns` on the view in `realm.ts`.
 
 **Where the types show.** Each view is a typed function at `gateway.views.<Name>(params?)` in
 `code_mode`. Its parameters come from the view's `params`: one with a `default` or `required: false`
@@ -1814,6 +1815,49 @@ the CRM" when `CrmAccount` is merely unowned. Declare a label optional only when
 columns empty and changes no row.
 
 ## `lenses/`
+
+### Program lenses: a typed lens in any language
+
+A lens is a named program: it reads through Virtual Cypher, decides, and returns typed rows. A
+question Cypher answers by itself is a [view](#views-saved-queries-and-the-two-shapes-they-come-in);
+`language: cypher` is refused.
+
+```yaml
+# lenses/limit-decisions.yml
+id: limit-decisions
+name: Credit limit decisions
+description: Approved commitment limits against the lender's share, with the reason for each decision.
+params:
+  asOf: { type: date }
+  status: { type: 'string[]', required: false, choices: [breach, review, within limit] }
+spec:
+  kind: program
+  language: lisp             # a language the host runs in code mode
+  function: limit-decisions  # a function of the realm's, or `file:`, a file of the realm
+returns:
+  decision_id: string
+  observed_minor: int?       # `?`: may be absent
+  status: string
+```
+
+- **`returns` is required.** It names every column and its type, in the words a view's `returns:`
+  uses ([typed rows](#typed-rows-what-a-views-columns-are)); `?` marks a column that may be absent.
+  `unknown`, a bare `map` and a bare `list` are refused.
+- **The types are checked, not trusted.** Where the host can type-check the language, the program is
+  checked against `returns` at install, and a realm whose lens does not fit is refused. In every
+  language each row is checked as the lens runs: one that does not fit fails the lens, naming the
+  column. Rows are never returned partly checked.
+- **A lens is called as a view is.** Each is a typed function, `gateway.lenses.LimitDecisions(params)`
+  for the id `limit-decisions`, giving the same result envelope as `gateway.views`. When two ids give
+  one name, neither gets a function and the host says so. A lens is not a label: a Cypher query
+  cannot read one.
+- **It runs as the caller.** Every read is scoped to the caller's rights. `params` are declared as a
+  view's are, a map by name, and their values are bound, never written into query text.
+- **One lens may call another.** A cycle is refused, and the whole call has one deadline.
+
+A host states which languages it runs and which of them it type-checks. A lens of any other kind keeps
+its own shape, `params` as a list included, and has no typed function. A captured World does not run
+program lenses yet: there, bind a lens to a handler, as below.
 
 ### Captured handler binding
 
