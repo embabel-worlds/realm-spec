@@ -1827,33 +1827,66 @@ question Cypher answers by itself is a [view](#views-saved-queries-and-the-two-s
 id: limit-decisions
 name: Credit limit decisions
 description: Approved commitment limits against the lender's share, with the reason for each decision.
-params:
-  asOf: { type: date }
-  status: { type: 'string[]', required: false, choices: [breach, review, within limit] }
 spec:
   kind: program
   language: lisp             # a language the host runs in code mode
-  function: limit-decisions  # a function of the realm's, or `file:`, a file of the realm
-returns:
-  decision_id: string
-  observed_minor: int?       # `?`: may be absent
-  status: string
+  function: limit-decisions  # one of the realm's own, in functions/; or `file:`, a file beside this one
+  params:
+    asOf: { type: date }
+    status: { type: "string[]", required: false, choices: [breach, review, within limit] }
+  returns:
+    decision_id: string
+    observed_minor: int?     # `?`: may be absent
+    status: string
 ```
 
+**What it declares**
+
 - **`returns` is required.** It names every column and its type, in the words a view's `returns:`
-  uses ([typed rows](#typed-rows-what-a-views-columns-are)); `?` marks a column that may be absent.
-  `unknown`, a bare `map` and a bare `list` are refused.
-- **The types are checked, not trusted.** Where the host can type-check the language, the program is
-  checked against `returns` at install, and a realm whose lens does not fit is refused. In every
-  language each row is checked as the lens runs: one that does not fit fails the lens, naming the
-  column. Rows are never returned partly checked.
-- **A lens is called as a view is.** Each is a typed function, `gateway.lenses.LimitDecisions(params)`
-  for the id `limit-decisions`, giving the same result envelope as `gateway.views`. When two ids give
-  one name, neither gets a function and the host says so. A lens is not a label: a Cypher query
+  uses ([typed rows](#typed-rows-what-a-views-columns-are)), or `list<…>` of one of them. `?` marks a
+  column that may be absent. `unknown`, a bare `map` and a bare `list` are refused. Write one column a
+  line: inside `{ … }`, YAML needs quotes round `"int?"`.
+- **`params` are a view's**: a map by name, with `type`, `default`, `required`, `choices` and
+  `description`. The program takes each by name, and its value is bound, never written into query text.
+- **A lens only reads.** A program that gives back changes to make is refused.
+- **It comes from a file**, a realm's or the world's own. A user cannot save one.
+
+**What is checked**
+
+- **At install**, where the host can type-check the language: a realm whose program does not fit
+  `returns` is refused, at the program's own line. A property counts as possibly absent unless its type
+  declares it `required` or the read itself shows it is there, so a column made from it needs `?`, or a
+  default in the program. Declare `required` only where the source guarantees the value.
+- **On every run, in every language**, each row: the declared columns and no others, each of its type. One
+  that does not fit fails the lens, naming the row and the column and never the value. Rows are never
+  returned partly checked.
+- **`decimal` takes an exact value only.** A language that computes with binary fractions, as Lisp does
+  for now, is refused a `decimal` column: count whole minor units in an `int`, such as cents.
+
+**How it is called**
+
+- **From a script**, as a typed function: `gateway.lenses.LimitDecisions(params)` for the id
+  `limit-decisions`. It resolves to `{ rows, warnings, cost }`, as a view's function does, without the
+  fields that [say what a view leaves out](#a-views-result-says-what-it-leaves-out). A warning can
+  mean that a read under the lens failed or stopped short, so few rows, or none, may not be all there are.
+- **When two ids give one name**, neither gets a function: each is still opened by its id.
+- **The same everywhere.** Opened by its id or called from a script, a lens takes the same arguments and
+  refuses the same mistakes in the same words, before anything runs.
+- **It is listed beside the views**, in `view_run`, under its realm. It is not a label: a Cypher query
   cannot read one.
-- **It runs as the caller.** Every read is scoped to the caller's rights. `params` are declared as a
-  view's are, a map by name, and their values are bound, never written into query text.
 - **One lens may call another.** A cycle is refused, and the whole call has one deadline.
+
+**Who may call it**
+
+- **It runs as the caller.** Every read is scoped to the caller's rights.
+- **A lens over something withheld from a caller does not exist for them.** It is not listed, has no
+  function, and naming it is answered as an id that does not exist. A lens whose reads the host cannot
+  tell, such as one that no longer checks, is hidden in the same way from any caller something is
+  withheld from. No refusal names what was withheld.
+
+**When an edit takes effect.** A host may keep a lens as it checked. An edit to a file in `functions/`
+then reaches a lens that checks when the world is next loaded, and one that did not check as soon as
+the file changes. What is kept holds no caller, right or argument.
 
 A host states which languages it runs and which of them it type-checks. A lens of any other kind keeps
 its own shape, `params` as a list included, and has no typed function. A captured World does not run
