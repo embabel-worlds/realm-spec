@@ -5215,6 +5215,13 @@ what the source did *not* take — is what decides whether a `LIMIT` may be push
 may be asked of the source instead of fetched. A rule that claimed a filter it did not send would
 license the engine to read one page and call it the whole answer.
 
+**A number held as text.** A `sql` producer's filter on a property its type declares a number compares numbers,
+even where the column holds text: `1000` finds `1000.00` and `1000 GBP`. Text whose number the database cannot
+read, such as `1,000` or `1e3`, is fetched too, and the graph decides; a total that meets such text is worked
+out from the records. A quoted value, `'1000'`, is compared only with text that states no number. If no other
+key narrows the read, the database searches the whole table. Use a numeric column, or create the indexes that
+explain gives.
+
 **A pushed `LIMIT` is a count of records that suffice, and a `SKIP` adds to it.** When every
 predicate on the target is absorbed, a terminal `LIMIT n` bounds the fetch at `n` records and the
 page walk stops at the page that holds them. `SKIP s LIMIT n` bounds it at `s + n`: the skipped rows
